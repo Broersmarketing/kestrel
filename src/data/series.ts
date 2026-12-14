@@ -29,6 +29,7 @@ import { request, withAbort } from './transport';
 import { KLINE_LIMITS, klineStreamName, klinesPath, parseKlines, roundCandle } from './binance';
 import { binanceMarket, findInstrument, findInstrumentByTicker, findYahooInstrumentByStreamId, requireInstrument, unknownSymbolMessage } from './universe';
 import type { Instrument } from './universe';
+import { pendingCheck } from './world';
 import { chartPath, parseChart, repairDailyForexCloses } from './yahoo';
 
 const DAY_MS = 86_400_000;
@@ -232,15 +233,19 @@ export function fetchCandles(symbol: string, interval: Interval, req?: CandleReq
   const key = keyOf(instrument.symbol, interval);
 
   const work = async (): Promise<Candle[]> => {
+    // A listing found abroad gets its price decimals from Yahoo Finance first: bars are rounded to them.
+    const checking = cache.has(key) ? null : pendingCheck(instrument.symbol);
+    if (checking) await checking;
+    const current = findInstrument(instrument.symbol) ?? instrument;
     for (let round = 0; round < MAX_ROUNDS; round += 1) {
       const series = cache.get(key);
       if (!series) {
-        await enqueue(key, () => loadInitial(instrument, interval));
+        await enqueue(key, () => loadInitial(current, interval));
         continue;
       }
       const available = Number.isFinite(before) ? lowerBound(series.bars, before) : series.bars.length;
       if (available >= count || series.exhausted) break;
-      await enqueue(key, () => loadOlder(instrument, interval));
+      await enqueue(key, () => loadOlder(current, interval));
     }
     return sliceBefore(cache.get(key)?.bars ?? [], before, count);
   };

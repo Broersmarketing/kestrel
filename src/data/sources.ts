@@ -4,9 +4,11 @@
  * The wording here is what the UI shows next to prices, so it must stay accurate:
  *
  *  - Yahoo Finance, for US stocks, ETFs and indices, currency pairs and coins in US dollars:
- *    described as real-time only while Yahoo's price stream is connected and delivering
- *    (`isStreamLive('yahoo')`). Whenever it is not, they are fetched every 15 seconds and
- *    described so.
+ *    a symbol is described as real-time only while Yahoo's price stream is connected and
+ *    delivering regular-hours prices (`isStreamLive('yahoo')`) AND has delivered one for that
+ *    symbol on the current connection (`hasStreamDelivered`): the connection being live proves
+ *    nothing about a ticker the stream does not recognise. Until then, they are fetched every 15
+ *    seconds and described so. `listDataSources` describes the connection.
  *  - Yahoo Finance, for exchanges outside the US: Yahoo only has those prices with a delay set by
  *    each exchange, so they are always described as delayed, streamed or not.
  *  - Binance (futures and spot, each with its own stream): described as real-time only while that
@@ -18,7 +20,7 @@
  * `subscribeDataSources` reports a change. `DATA_SOURCES` holds each provider's polled description.
  */
 import type { DataSourceId, DataSourceInfo } from '../types';
-import { isStreamLive, subscribeStreamState } from './stream';
+import { hasStreamDelivered, isStreamLive, subscribeStreamState, yahooStreamId } from './stream';
 import { findInstrument } from './universe';
 import type { Instrument } from './universe';
 
@@ -113,21 +115,24 @@ function current(id: DataSourceId): DataSourceInfo {
 }
 
 function currentFor(instrument: Instrument): DataSourceInfo {
-  return instrument.delayed ? YAHOO_DELAYED : current(instrument.source);
+  if (instrument.delayed) return YAHOO_DELAYED;
+  if (instrument.source !== 'yahoo') return current(instrument.source);
+  return hasStreamDelivered(yahooStreamId(instrument.ticker), 'yahoo') ? YAHOO_STREAMED : DATA_SOURCES.yahoo;
 }
 
 /**
  * Every provider as it is right now, in display order, one entry each. Yahoo Finance is described
- * by its US prices (exchanges elsewhere, and the Russell 2000 and VIX, are always {@link YAHOO_DELAYED}). Returns a new array;
- * the objects are shared and frozen.
+ * by its connection for US prices (exchanges elsewhere, and the Russell 2000 and VIX, are always
+ * {@link YAHOO_DELAYED}); a single symbol can still be polled while it is live (see
+ * {@link getDataSource}). Returns a new array; the objects are shared and frozen.
  */
 export function listDataSources(): DataSourceInfo[] {
   return [current('yahoo'), current('binance-spot'), current('binance')];
 }
 
 /**
- * Calls `listener` when a provider's description changes (a stream connected or stopped
- * delivering). Returns an unsubscribe function.
+ * Calls `listener` when a provider's or a symbol's description changes (a stream connected,
+ * stopped delivering, or delivered a symbol's first price). Returns an unsubscribe function.
  */
 export function subscribeDataSources(listener: () => void): () => void {
   return subscribeStreamState(listener);
@@ -146,7 +151,8 @@ export function getDataSource(symbol: string): DataSourceInfo {
 
 /**
  * The descriptions behind a set of symbols, in display order and without repeats: Yahoo Finance
- * can appear twice, as real-time (US) and as delayed (elsewhere). Unknown tickers are ignored; an
+ * can appear up to three times, as real-time and as polled (US symbols whose prices the stream
+ * has or has not delivered yet), and as delayed (elsewhere). Unknown tickers are ignored; an
  * empty result means none of the symbols is known.
  */
 export function dataSourcesOf(symbols: Iterable<string>): DataSourceInfo[] {
@@ -155,6 +161,6 @@ export function dataSourcesOf(symbols: Iterable<string>): DataSourceInfo[] {
     const instrument = findInstrument(symbol);
     if (instrument) used.add(currentFor(instrument));
   }
-  const order = [current('yahoo'), YAHOO_DELAYED, current('binance-spot'), current('binance')];
+  const order = [YAHOO_STREAMED, DATA_SOURCES.yahoo, YAHOO_DELAYED, current('binance-spot'), current('binance')];
   return order.filter((source) => used.has(source));
 }

@@ -5,6 +5,11 @@ import type { Fill } from './trading/types';
 import type { OrderEvent } from './tradingStore';
 import { onFill, onOrderEvent, resetTradingStore, useTradingStore } from './tradingStore';
 import { resetUiStore, useUiStore } from './uiStore';
+import { resetAlertsStore, useAlertsStore } from './alertsStore';
+import { resetChartStore, useChartStore } from './chartStore';
+import { resetChartPrefsStore } from './chartPrefsStore';
+import { resetLayoutStore } from './layoutStore';
+import { resetWatchlistStore, useWatchlistStore } from './watchlistStore';
 
 vi.mock('../data', async () => (await import('./testing/fakeData')).fakeDataModule);
 
@@ -81,6 +86,46 @@ describe('startServices', () => {
     expect(third).not.toBe(first);
     expect(document.documentElement.getAttribute('data-theme')).toBe('light');
     expect(quoteServiceStats().subscriptions).toBe(1);
+  });
+});
+
+describe('symbols in use', () => {
+  beforeEach(() => {
+    resetChartStore();
+    resetChartPrefsStore();
+    resetWatchlistStore();
+    resetLayoutStore();
+    resetAlertsStore();
+  });
+
+  const latest = (): string[] => fakeMarket.keptReports().at(-1) ?? [];
+
+  it('reports every symbol saved state refers to, at start and whenever it changes', () => {
+    start();
+    expect(fakeMarket.keptReports()).toHaveLength(1);
+    expect(latest()).toContain(useChartStore.getState().symbol);
+    for (const symbol of useWatchlistStore.getState().lists.flatMap((list) => list.symbols)) expect(latest()).toContain(symbol);
+
+    useChartStore.getState().setSymbol('NVDA');
+    expect(latest()).toContain('NVDA');
+    useAlertsStore.getState().addAlert({ symbol: 'ETHUSD', condition: 'above', price: 5_000 });
+    expect(latest()).toContain('ETHUSD');
+    trading().placeOrder({ symbol: 'TLT', side: 'buy', type: 'limit', qty: 1, limitPrice: 50 });
+    expect(latest()).toContain('TLT');
+
+    // Changes that touch no symbol report nothing new.
+    const reports = fakeMarket.keptReports().length;
+    useUiStore.getState().setTheme('light');
+    useChartStore.getState().setInterval('1h');
+    expect(fakeMarket.keptReports()).toHaveLength(reports);
+  });
+
+  it('stops reporting when the services stop', () => {
+    const stop = start();
+    stop();
+    const reports = fakeMarket.keptReports().length;
+    useChartStore.getState().setSymbol('NVDA');
+    expect(fakeMarket.keptReports()).toHaveLength(reports);
   });
 });
 

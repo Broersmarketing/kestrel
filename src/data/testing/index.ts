@@ -405,10 +405,12 @@ export const FAKE_SEARCH_LISTINGS: readonly Record<string, string>[] = [
 
 /**
  * What the fake chart metadata reports for listings whose currency or decimals differ from what the
- * search implies: CSPX trades in US dollars on the London Stock Exchange, not in pence (as Yahoo Finance reports it).
+ * search implies: CSPX trades in US dollars on the London Stock Exchange, not in pence (as Yahoo Finance reports it),
+ * and Toyota is quoted to one decimal, not two.
  */
 export const FAKE_LISTING_FACTS: Readonly<Record<string, { currency: string; priceHint: number }>> = {
   'CSPX.L': { currency: 'USD', priceHint: 2 },
+  '7203.T': { currency: 'JPY', priceHint: 1 },
 };
 
 function searchJson(query: string): unknown {

@@ -1,4 +1,5 @@
 import {
+  dataSourcesOf,
   fetchCandles,
   getDataSource,
   getLiveCandle,
@@ -100,33 +101,88 @@ describe('Yahoo Finance stream', () => {
     expect(yahooStreamId('BRK-B')).toBe('BRK-B');
   });
 
-  it('calls US prices real-time only while messages arrive, and never the exchanges abroad', async () => {
+  it('calls a US price real-time only once the stream delivered it, and never the exchanges abroad', async () => {
     const [asml] = await searchWorldwide('asml.as');
     expect(asml?.symbol).toBe('ASML.AS');
     expect(getDataSource('AAPL')).toMatchObject({ kind: 'polled', label: 'Yahoo Finance · 15 s refresh' });
 
     getQuote('AAPL');
+    getQuote('SPX');
     await poll();
     const socket = stream.socket();
     socket.accept();
     expect(isStreamLive('yahoo')).toBe(false);
     socket.pushPrice('BTCUSD');
     expect(isStreamLive('yahoo')).toBe(true);
-    expect(getDataSource('AAPL')).toMatchObject({ kind: 'live', label: 'Yahoo Finance · real-time' });
-    expect(getDataSource('EURUSD').kind).toBe('live');
     expect(listDataSources()[0].label).toBe('Yahoo Finance · real-time');
+    expect(getDataSource('BTCUSD')).toMatchObject({ kind: 'live', label: 'Yahoo Finance · real-time' });
+    // The connection delivers, but nothing for these yet: a ticker the stream does not know is never sent.
+    expect(getDataSource('AAPL').kind).toBe('polled');
+    expect(getDataSource('SPX').kind).toBe('polled');
+    socket.pushPrice('AAPL');
+    socket.pushPrice('SPX');
+    expect(getDataSource('AAPL')).toMatchObject({ kind: 'live', label: 'Yahoo Finance · real-time' });
+    expect(getDataSource('SPX').kind).toBe('live');
+    expect(dataSourcesOf(['AAPL', 'MSFT', 'ASML.AS']).map((source) => source.label)).toEqual([
+      'Yahoo Finance · real-time',
+      'Yahoo Finance · 15 s refresh',
+      'Yahoo Finance · delayed',
+    ]);
     // Delayed by the exchange, streamed or not.
     expect(getDataSource('ASML.AS')).toMatchObject({ kind: 'delayed', label: 'Yahoo Finance · delayed' });
-    // Yahoo Finance has these two indices only 15 minutes late, on the stream too; the others are current.
+    // Yahoo Finance has these two indices only 15 minutes late, on the stream too.
     expect(getDataSource('VIX').kind).toBe('delayed');
     expect(getDataSource('RUT').kind).toBe('delayed');
-    expect(getDataSource('SPX').kind).toBe('live');
 
     // Quiet for longer than the live window: no longer real-time.
     advance(13_000);
     await poll();
     expect(isStreamLive('yahoo')).toBe(false);
     expect(getDataSource('AAPL').label).toBe('Yahoo Finance · 15 s refresh');
+  });
+
+  it('is not live on pre-market and after-hours prices, which the quotes do not use, but keeps the connection', async () => {
+    getQuote('AAPL');
+    await poll();
+    const socket = stream.socket();
+    socket.accept();
+    socket.pushPrice('BTCUSD', { marketHours: 0 });
+    socket.pushPrice('AAPL', { marketHours: 2 });
+    expect(isStreamLive('yahoo')).toBe(false);
+    expect(getDataSource('AAPL').kind).toBe('polled');
+    expect(listDataSources()[0].label).toBe('Yahoo Finance · 15 s refresh');
+
+    // The socket delivers, so it is not replaced as silent, however long only those arrive.
+    for (let i = 0; i < 4; i += 1) {
+      advance(10_000);
+      getQuote('AAPL');
+      socket.pushPrice('AAPL', { marketHours: 2 });
+      await poll();
+    }
+    expect(socket.closed).toBe(false);
+    expect(isStreamLive('yahoo')).toBe(false);
+
+    socket.pushPrice('AAPL');
+    expect(isStreamLive('yahoo')).toBe(true);
+    expect(getDataSource('AAPL').kind).toBe('live');
+  });
+
+  it('starts over after a reconnect: each symbol proves itself again', async () => {
+    const socket = await connect();
+    socket.pushPrice('AAPL');
+    expect(getDataSource('AAPL').kind).toBe('live');
+    socket.drop();
+    expect(getDataSource('AAPL').kind).toBe('polled');
+    advance(2_000);
+    getQuote('AAPL');
+    await poll();
+    const next = stream.socket();
+    expect(next).not.toBe(socket);
+    next.accept();
+    next.pushPrice('BTCUSD');
+    expect(getDataSource('AAPL').kind).toBe('polled');
+    next.pushPrice('AAPL');
+    expect(getDataSource('AAPL').kind).toBe('live');
   });
 
   it('moves the quote with each regular-hours price and ignores pre-market and after-hours prices', async () => {

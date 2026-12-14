@@ -1,9 +1,18 @@
-import { adoptSymbol, canSearchWorldwide, getDataSource, getSymbol, searchSymbols, searchWorldwide } from './index';
+import { adoptSymbol, canSearchWorldwide, fetchCandles, getDataSource, getSymbol, keepSymbolsInUse, searchSymbols, searchWorldwide } from './index';
 import { NOW_OPEN, installFakeSources } from './testing';
 import type { FakeSources } from './testing';
 import { ADDED_INSTRUMENTS_KEY } from './world';
 
 let fake: FakeSources;
+
+async function settle(): Promise<void> {
+  for (let i = 0; i < 30; i += 1) await Promise.resolve();
+}
+
+/** A kept entry as the app stores it, on the Tokyo exchange. */
+function tokyo(symbol: string, overrides: Record<string, unknown> = {}): Record<string, unknown> {
+  return { symbol, name: `Company ${symbol}`, kind: 'stock', exchange: 'JPX', category: 'Stock', currency: 'JPY', pricePrecision: 1, checked: true, ...overrides };
+}
 
 function stored(): { symbol: string; currency: string; pricePrecision: number; checked: boolean }[] {
   return JSON.parse(localStorage.getItem(ADDED_INSTRUMENTS_KEY) ?? '[]') as { symbol: string; currency: string; pricePrecision: number; checked: boolean }[];
@@ -93,12 +102,50 @@ describe('adoptSymbol', () => {
     expect(stored()).toEqual([expect.objectContaining({ symbol: 'SAP.DE', currency: 'EUR', checked: true })]);
   });
 
+  it('rounds bars to the decimals Yahoo Finance confirmed, not the two a search result starts with', async () => {
+    await searchWorldwide('toyota');
+    expect(getSymbol('7203.T')?.pricePrecision).toBe(2);
+    // Charted straight away: the bars wait for the check.
+    const bars = await fetchCandles('7203.T', '1D', { count: 50 });
+    expect(getSymbol('7203.T')?.pricePrecision).toBe(1);
+    expect(bars.length).toBeGreaterThan(0);
+    for (const bar of bars) expect(Math.round(bar.close * 10) / 10).toBe(bar.close);
+  });
+
   it('leaves the symbols the app ships with alone', async () => {
     await adoptSymbol('AAPL');
     await adoptSymbol('BTCUSDT.P');
     await adoptSymbol('NOPE.XX');
     expect(localStorage.getItem(ADDED_INSTRUMENTS_KEY)).toBeNull();
     expect(fake.requests).toEqual([]);
+  });
+});
+
+describe('keepSymbolsInUse', () => {
+  it('keeps a symbol saved state refers to, however it got there, and checks it', async () => {
+    await searchWorldwide('cspx');
+    keepSymbolsInUse(['AAPL', 'CSPX.L', 'NOPE.XX']);
+    expect(stored()).toEqual([expect.objectContaining({ symbol: 'CSPX.L', checked: false })]);
+    await settle();
+    expect(stored()).toEqual([expect.objectContaining({ symbol: 'CSPX.L', currency: 'USD', checked: true })]);
+    expect(getSymbol('CSPX.L')?.tradable).toBe(true);
+  });
+
+  it('checks a symbol whose check failed again a minute later', async () => {
+    await searchWorldwide('cspx');
+    fake.failWith('network', 'yahoo');
+    await adoptSymbol('CSPX.L');
+    fake.failWith(null);
+    const asked = fake.requests.length;
+    keepSymbolsInUse(['CSPX.L']);
+    await settle();
+    expect(fake.requests.length).toBe(asked);
+    expect(getSymbol('CSPX.L')?.tradable).toBe(false);
+
+    vi.setSystemTime(NOW_OPEN + 61_000);
+    keepSymbolsInUse(['CSPX.L']);
+    await settle();
+    expect(getSymbol('CSPX.L')).toMatchObject({ currency: 'USD', tradable: true });
   });
 });
 
@@ -120,6 +167,35 @@ describe('kept symbols', () => {
     expect(reloaded.getSymbol('AAPL')?.name).toBe('Apple Inc.');
     expect(reloaded.getSymbol('BAD.T')).toBeUndefined();
     expect(reloaded.getSymbol('LOWER.T')).toBeUndefined();
+  });
+
+  it('are view-only until Yahoo Finance confirmed their currency', async () => {
+    localStorage.setItem(ADDED_INSTRUMENTS_KEY, JSON.stringify([tokyo('1111.T', { currency: 'USD', checked: false }), tokyo('2222.T', { currency: 'USD' })]));
+    vi.resetModules();
+    const reloaded = await import('./index');
+    expect(reloaded.getSymbol('1111.T')).toMatchObject({ currency: 'USD', tradable: false });
+    expect(reloaded.getSymbol('2222.T')).toMatchObject({ currency: 'USD', tradable: true });
+  });
+
+  it('never drop one saved state refers to to make room, and drop none before the stores have said which', async () => {
+    const many = Array.from({ length: 301 }, (_, i) => tokyo(`A${String(i).padStart(3, '0')}.T`));
+    localStorage.setItem(ADDED_INSTRUMENTS_KEY, JSON.stringify(many));
+    vi.resetModules();
+    let reloaded = await import('./index');
+    await reloaded.adoptSymbol('A150.T');
+    expect(stored()).toHaveLength(301);
+
+    vi.resetModules();
+    reloaded = await import('./index');
+    reloaded.keepSymbolsInUse(['A000.T', 'AAPL']);
+    await reloaded.adoptSymbol('A100.T');
+    const symbols = stored().map((entry) => entry.symbol);
+    expect(symbols).toHaveLength(300);
+    // The least recently used that nothing refers to goes; the oldest, still in use, stays.
+    expect(symbols[0]).toBe('A000.T');
+    expect(symbols).not.toContain('A001.T');
+    expect(symbols[symbols.length - 1]).toBe('A100.T');
+    expect(reloaded.getSymbol('A001.T')).toBeDefined();
   });
 
   it('survive a corrupt store', async () => {

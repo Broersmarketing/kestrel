@@ -133,9 +133,10 @@ export function AboutDataDialog() {
           <p>
             US stocks and ETFs (every one listed on Nasdaq, NYSE, NYSE American, NYSE Arca and Cboe), US indices, currency pairs and eight coins in US dollars (tickers
             such as BTCUSD): chart bars, volumes and the previous close are requested from Yahoo Finance, about every {pollSeconds} seconds for the symbols on screen. Kestrel
-            also opens Yahoo Finance’s price stream for the symbols on screen, and while it is connected their prices update as they trade during regular hours, and the
-            label reads “real-time”. {yahooLive ? 'The Yahoo Finance stream is connected right now.' : 'The Yahoo Finance stream is not connected right now.'} When it
-            is not, prices are only as fresh as the last request, at most {pollSeconds} seconds old, and the label says “{DATA_SOURCES.yahoo.note}”. Pre-market and
+            also opens Yahoo Finance’s price stream for the symbols on screen, and while it is connected their prices update as they trade during regular hours. A
+            symbol’s label reads “real-time” once the stream has delivered a price for that symbol.{' '}
+            {yahooLive ? 'The Yahoo Finance stream is connected right now.' : 'The Yahoo Finance stream is not connected right now.'} Until then, and whenever it is
+            not connected, prices are only as fresh as the last request, at most {pollSeconds} seconds old, and the label says “{DATA_SOURCES.yahoo.note}”. Pre-market and
             after-hours prices are left out, as they are on the chart. The logos of companies and funds come from Parqet’s logo service (assets.parqet.com),
             which learns the tickers of the logos shown; a ticker it has no logo for keeps its letter. Two indices are the exception: Yahoo Finance only has the Russell 2000 and the VIX 15
             minutes late, so they are always labelled “delayed”.

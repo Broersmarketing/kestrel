@@ -2,7 +2,7 @@
  * The stores' only doorway to the market-data layer. Each helper swallows errors from that
  * layer, so a store action, a hydration pass or the quote ticker can never be crashed by it.
  */
-import { getQuote, getSymbol, listSymbols, subscribeMarketData } from '../data';
+import { getQuote, getSymbol, keepSymbolsInUse, listSymbols, subscribeMarketData } from '../data';
 import type { Quote, SymbolInfo } from '../types';
 
 /** Loose shape of a ticker; used only when the universe cannot be consulted. */
@@ -56,6 +56,15 @@ export function quoteOrNull(symbol: string, now?: number): Quote | null {
     return quote && typeof quote === 'object' && Number.isFinite(quote.price) ? quote : null;
   } catch {
     return null;
+  }
+}
+
+/** Tells the data layer every symbol saved state refers to, so none of them is forgotten after a reload. */
+export function keepSymbols(symbols: Iterable<string>): void {
+  try {
+    keepSymbolsInUse(symbols);
+  } catch {
+    // The symbols stay known for this visit.
   }
 }
 

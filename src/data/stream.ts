@@ -21,11 +21,17 @@
  * be opened or goes quiet, polling resumes by itself within seconds.
  *
  * `isStreamLive(source)` is what allows the UI to call that market's prices real-time, so it is
- * strict: the socket must be open and a market-data message must have arrived within the market's
- * live window. To tell a delivering connection from a silent one even when the wanted markets are
- * not trading, busy streams are always part of the subscription: Bitcoin's mark price on futures
- * (every second), Bitcoin's daily candlestick on spot (every two seconds), and on Yahoo three coins
- * (about every five seconds, around the clock) and the euro (about every second on weekdays).
+ * strict: the socket must be open and a market-data message the app uses must have arrived within
+ * the market's live window (on Yahoo, a regular-hours price: the only kind the app uses). To tell a
+ * delivering connection from a silent one even when the wanted markets are not trading, busy
+ * streams are always part of the subscription: Bitcoin's mark price on futures (every second),
+ * Bitcoin's daily candlestick on spot (every two seconds), and on Yahoo three coins (about every
+ * five seconds, around the clock) and the euro (about every second on weekdays).
+ *
+ * On Yahoo that only proves the connection: each ticker is known to the stream by an id of its own,
+ * and one the stream does not recognise is silently never sent. So a Yahoo symbol is only called
+ * real-time once the stream has delivered a regular-hours price for that very id on the current
+ * connection (`hasStreamDelivered(id, 'yahoo')`).
  *
  * Endpoints: wss://fstream.binance.com/market/stream (futures; host: VITE_BINANCE_WS),
  * wss://data-stream.binance.vision/stream (spot, Binance's market-data-only host;
@@ -97,6 +103,13 @@ interface MarketConfig {
   unsubscribe: (names: readonly string[], id: () => number) => string[];
   /** The market-data event in one received message, or null for anything else. */
   parse: (data: string) => MarketEvent | null;
+  /** Whether an event is market data the app uses: only those keep the connection live. */
+  counts: (event: MarketEvent) => boolean;
+  /**
+   * For a market whose streams each have to prove themselves (Yahoo): the stream an event belongs
+   * to. Absent where the connection being live is proof enough.
+   */
+  streamOf?: (event: MarketEvent) => string;
   liveWindowMs: number;
   staleMs: number;
 }
@@ -127,6 +140,7 @@ const binanceConfig = (url: () => string, heartbeat: string): MarketConfig => ({
   subscribe: (names, id) => binanceRequests('SUBSCRIBE', names, id),
   unsubscribe: (names, id) => binanceRequests('UNSUBSCRIBE', names, id),
   parse: parseBinance,
+  counts: () => true,
   liveWindowMs: LIVE_WINDOW_MS,
   staleMs: STALE_MS,
 });
@@ -140,6 +154,9 @@ const MARKETS: Readonly<Record<StreamSource, MarketConfig>> = {
     subscribe: (names) => [JSON.stringify({ subscribe: names })],
     unsubscribe: (names) => [JSON.stringify({ unsubscribe: names })],
     parse: parseYahoo,
+    // Quotes and bars only take regular-hours prices: pre-market and after-hours ones prove nothing.
+    counts: (event) => event.type === 'price' && event.marketHours === 'regular',
+    streamOf: (event) => (event.type === 'price' ? event.ticker : ''),
     liveWindowMs: YAHOO_LIVE_WINDOW_MS,
     staleMs: YAHOO_STALE_MS,
   },
@@ -200,6 +217,9 @@ class MarketStream {
   private socket: StreamSocket | null = null;
   private open = false;
   private startedAt = 0;
+  /** Last message with market data of any kind: an open socket without any is replaced. */
+  private lastMessageAt = 0;
+  /** Last message with market data the app uses: the connection is live while this is recent. */
   private lastEventAt = 0;
   private lastWantedAt = 0;
   private failures = 0;
@@ -209,6 +229,8 @@ class MarketStream {
   private readonly wanted = new Map<string, number>();
   /** Streams this socket has been asked to deliver. */
   private readonly subscribed = new Set<string>();
+  /** Subscribed streams that have delivered on this socket (markets with `streamOf` only). */
+  private readonly delivered = new Set<string>();
 
   constructor(
     readonly source: StreamSource,
@@ -224,6 +246,11 @@ class MarketStream {
 
   get hasSocket(): boolean {
     return this.socket !== null;
+  }
+
+  /** Whether the connection is live and the stream `name` has proved itself on it (see `MarketConfig.streamOf`). */
+  hasDelivered(name: string): boolean {
+    return this.liveNow && (this.config.streamOf === undefined || this.delivered.has(name));
   }
 
   private setLive(next: boolean): void {
@@ -242,8 +269,10 @@ class MarketStream {
     const current = this.socket;
     this.socket = null;
     this.open = false;
+    this.lastMessageAt = 0;
     this.lastEventAt = 0;
     this.subscribed.clear();
+    this.delivered.clear();
     if (current) {
       current.onopen = null;
       current.onmessage = null;
@@ -317,7 +346,10 @@ class MarketStream {
       return;
     }
     for (const name of add) this.subscribed.add(name);
-    for (const name of remove) this.subscribed.delete(name);
+    for (const name of remove) {
+      this.subscribed.delete(name);
+      this.delivered.delete(name);
+    }
   }
 
   private handleMessage(data: unknown): void {
@@ -325,8 +357,18 @@ class MarketStream {
     const event = this.config.parse(data);
     if (!event) return;
     const now = Date.now();
-    this.lastEventAt = now;
-    this.refreshLive(now);
+    this.lastMessageAt = now;
+    if (this.config.counts(event)) {
+      this.lastEventAt = now;
+      const name = this.config.streamOf?.(event);
+      const first = name !== undefined && this.subscribed.has(name) && !this.delivered.has(name);
+      if (first) this.delivered.add(name);
+      const wasLive = this.liveNow;
+      this.refreshLive(now);
+      // A stream proving itself changes what may be called real-time; refreshLive has already said
+      // so when the connection itself just became live.
+      if (first && this.liveNow && wasLive) emitState();
+    }
     for (const listener of Array.from(eventListeners)) {
       try {
         listener(event, now, this.source);
@@ -382,7 +424,7 @@ class MarketStream {
       return;
     }
     // Open but silent: the connection is not delivering. Replace it.
-    if (now - Math.max(this.lastEventAt, this.startedAt) > this.config.staleMs) {
+    if (now - Math.max(this.lastMessageAt, this.startedAt) > this.config.staleMs) {
       this.drop(true);
       return;
     }
@@ -453,7 +495,17 @@ export function isStreamLive(source: StreamSource = 'binance'): boolean {
   return markets[source].live;
 }
 
-/** Calls `listener` whenever {@link isStreamLive} changes for any market. Returns an unsubscribe function. */
+/**
+ * True while the stream of `source` is live (see {@link isStreamLive}) and, on Yahoo, the stream
+ * `name` (a stream id, see {@link yahooStreamId}) has delivered a regular-hours price since the
+ * connection opened and is still subscribed. Only then may that Yahoo symbol be described as
+ * real-time. On Binance the same as {@link isStreamLive}.
+ */
+export function hasStreamDelivered(name: string, source: StreamSource = 'binance'): boolean {
+  return markets[source].hasDelivered(name);
+}
+
+/** Calls `listener` whenever {@link isStreamLive} or {@link hasStreamDelivered} changes for any market. Returns an unsubscribe function. */
 export function subscribeStreamState(listener: () => void): () => void {
   stateListeners.add(listener);
   return () => {

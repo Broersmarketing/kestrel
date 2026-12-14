@@ -54,7 +54,7 @@ export { isStreamLive, setStreamSocketFactory } from './stream';
 export { listSymbols, getSymbol, getUniverseVersion, subscribeUniverse } from './universe';
 export { logoUrl } from './logos';
 export { searchSymbols } from './search';
-export { adoptSymbol, canSearchWorldwide, searchWorldwide } from './world';
+export { adoptSymbol, canSearchWorldwide, keepSymbolsInUse, searchWorldwide } from './world';
 export type { WorldExchange } from './exchanges';
 export { listWorldExchanges } from './exchanges';
 export type { CandleRequest } from './series';

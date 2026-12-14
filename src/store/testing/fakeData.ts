@@ -85,6 +85,7 @@ interface QuoteOverride {
 const overrides = new Map<string, QuoteOverride>();
 let failing = false;
 let quoteCalls: string[] = [];
+let keptReports: string[][] = [];
 
 /** Builds a complete Quote around a price; `bid` / `ask` default to one cent either side. */
 export function makeQuote(symbol: string, partial: QuoteOverride = {}): Quote {
@@ -124,10 +125,15 @@ export const fakeMarket = {
   clearCalls(): void {
     quoteCalls = [];
   },
+  /** Every set of symbols reported to `keepSymbolsInUse` since the last `reset`, oldest first. */
+  keptReports(): string[][] {
+    return keptReports;
+  },
   reset(): void {
     overrides.clear();
     failing = false;
     quoteCalls = [];
+    keptReports = [];
   },
 };
 
@@ -180,6 +186,9 @@ export const fakeDataModule = {
   canSearchWorldwide: (): boolean => false,
   searchWorldwide: async (): Promise<SymbolInfo[]> => [],
   adoptSymbol: async (): Promise<void> => {},
+  keepSymbolsInUse: (symbols: Iterable<string>): void => {
+    keptReports.push(Array.from(symbols));
+  },
   listSymbols(): SymbolInfo[] {
     guard();
     return [...FAKE_SYMBOLS];
