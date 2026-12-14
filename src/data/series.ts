@@ -69,6 +69,8 @@ export interface CandleRequest {
 
 interface Series {
   bars: Candle[];
+  /** The price decimals the bars are rounded to: the instrument's when the series was loaded. */
+  precision: number;
   /** Everything from this instant onwards has been requested. */
   coveredFrom: number;
   /** No older bars can be loaded. */
@@ -87,6 +89,21 @@ const wanted = new Map<string, { instrument: Instrument; interval: Interval; at:
 
 function keyOf(symbol: string, interval: Interval): string {
   return `${symbol}|${interval}`;
+}
+
+/**
+ * The cached series of `instrument`, which the caller has just looked up. A series rounded to
+ * other decimals than the instrument has now is dropped, so that it is loaded again: a listing
+ * found abroad gets its decimals from Yahoo Finance, and when that failed at first, its bars were
+ * loaded before the decimals were known.
+ */
+function cachedSeries(key: string, instrument: Instrument): Series | undefined {
+  const series = cache.get(key);
+  if (series !== undefined && series.precision !== instrument.pricePrecision) {
+    cache.delete(key);
+    return undefined;
+  }
+  return series;
 }
 
 /** Oldest instant the instrument's source serves for this interval; 0 when it has no fixed limit. */
@@ -150,7 +167,15 @@ async function loadInitial(instrument: Instrument, interval: Interval): Promise<
   if (binanceMarket(instrument)) {
     const bars = await fetchKlines(instrument, interval, { limit: BINANCE_INITIAL_BARS });
     // A short page means the contract is younger than the page: there is nothing older.
-    cache.set(key, { bars, coveredFrom: bars[0]?.time ?? 0, exhausted: bars.length < BINANCE_INITIAL_BARS, tailAt: Date.now(), tailFailedAt: 0, streamAt: 0 });
+    cache.set(key, {
+      bars,
+      precision: instrument.pricePrecision,
+      coveredFrom: bars[0]?.time ?? 0,
+      exhausted: bars.length < BINANCE_INITIAL_BARS,
+      tailAt: Date.now(),
+      tailFailedAt: 0,
+      streamAt: 0,
+    });
     notifyDataChanged();
     return;
   }
@@ -159,14 +184,23 @@ async function loadInitial(instrument: Instrument, interval: Interval): Promise<
   const chunk = CHUNK_DAYS[interval];
   const from = Number.isFinite(chunk) ? Math.max(floor, now - chunk * DAY_MS) : 0;
   const bars = await fetchWindow(instrument, interval, from, now + AHEAD_MS);
-  cache.set(key, { bars: corrected(instrument, interval, bars), coveredFrom: from, exhausted: from <= floor, tailAt: Date.now(), tailFailedAt: 0, streamAt: 0 });
+  cache.set(key, {
+    bars: corrected(instrument, interval, bars),
+    precision: instrument.pricePrecision,
+    coveredFrom: from,
+    exhausted: from <= floor,
+    tailAt: Date.now(),
+    tailFailedAt: 0,
+    streamAt: 0,
+  });
   notifyDataChanged();
 }
 
 async function loadOlder(instrument: Instrument, interval: Interval): Promise<void> {
   const key = keyOf(instrument.symbol, interval);
   const series = cache.get(key);
-  if (!series || series.exhausted) return;
+  // Bars rounded to other decimals are not mixed in: the series is loaded again when next read.
+  if (!series || series.exhausted || series.precision !== instrument.pricePrecision) return;
   const market = binanceMarket(instrument);
   if (market) {
     const limit = KLINE_LIMITS[market];
@@ -236,9 +270,10 @@ export function fetchCandles(symbol: string, interval: Interval, req?: CandleReq
     // A listing found abroad gets its price decimals from Yahoo Finance first: bars are rounded to them.
     const checking = cache.has(key) ? null : pendingCheck(instrument.symbol);
     if (checking) await checking;
-    const current = findInstrument(instrument.symbol) ?? instrument;
     for (let round = 0; round < MAX_ROUNDS; round += 1) {
-      const series = cache.get(key);
+      // Looked up each round: the decimals can be confirmed while pages are being loaded.
+      const current = findInstrument(instrument.symbol) ?? instrument;
+      const series = cachedSeries(key, current);
       if (!series) {
         await enqueue(key, () => loadInitial(current, interval));
         continue;
@@ -254,13 +289,14 @@ export function fetchCandles(symbol: string, interval: Interval, req?: CandleReq
 
 /**
  * The bars already loaded for this series, synchronously: up to `count` bars before `before`.
- * Empty when nothing has been loaded yet (use {@link fetchCandles} to load). Throws for an
- * unknown symbol.
+ * Empty when nothing has been loaded yet, or when the loaded bars were dropped (after too long a
+ * pause to bridge, or because the listing's price decimals turned out different): use
+ * {@link fetchCandles} to load. Throws for an unknown symbol.
  */
 export function getCandles(symbol: string, interval: Interval, req?: CandleRequest): Candle[] {
   const instrument = requireInstrument(symbol);
   const { before, count } = normaliseRequest(req);
-  return sliceBefore(cache.get(keyOf(instrument.symbol, interval))?.bars ?? [], before, count);
+  return sliceBefore(cachedSeries(keyOf(instrument.symbol, interval), instrument)?.bars ?? [], before, count);
 }
 
 /**
@@ -276,7 +312,7 @@ export function getLiveCandle(symbol: string, interval: Interval, _now?: number)
   want();
   if (instrument.source === 'yahoo') wantStream(yahooStreamId(instrument.ticker), 'yahoo');
   else wantStream(klineStreamName(instrument.ticker, interval), instrument.source);
-  const series = cache.get(key);
+  const series = cachedSeries(key, instrument);
   const bars = series?.bars;
   const last = bars && bars.length > 0 ? bars[bars.length - 1] : undefined;
   if (!last) throw new Error(`No bars are loaded for ${instrument.symbol} ${interval}.`);
@@ -331,7 +367,7 @@ async function refreshBinanceTail(instrument: Instrument, interval: Interval, ke
 async function refreshTail(instrument: Instrument, interval: Interval): Promise<void> {
   const key = keyOf(instrument.symbol, interval);
   const series = cache.get(key);
-  if (!series) return;
+  if (!series || series.precision !== instrument.pricePrecision) return;
   if (binanceMarket(instrument)) return refreshBinanceTail(instrument, interval, key, series);
   const now = Date.now();
   const last = series.bars[series.bars.length - 1];
@@ -366,7 +402,8 @@ registerTask((now) => {
       continue;
     }
     const series = cache.get(key);
-    if (!series || queues.has(key)) continue;
+    // Decimals that differ: either is out of date, and the next read of the series sorts it out.
+    if (!series || series.precision !== entry.instrument.pricePrecision || queues.has(key)) continue;
     const binance = binanceMarket(entry.instrument) !== null;
     const streamed = binance && now - series.streamAt < STREAM_FRESH_MS;
     const period = streamed ? BINANCE_STREAMED_TAIL_MS : binance ? BINANCE_TAIL_MS : isIntraday(entry.interval) ? INTRADAY_TAIL_MS : DAILY_TAIL_MS;

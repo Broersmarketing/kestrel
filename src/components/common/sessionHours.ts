@@ -27,12 +27,17 @@ export function sessionZone(session: SessionId): { timeZone: string; zoneName: s
   return { timeZone: EXCHANGE_TIME_ZONE, zoneName: EXCHANGE_ZONE_NAME };
 }
 
-/** Formatters by kind and time zone: building one is far slower than using it. */
+/** Formatters by kind and exchange time zone: building one is far slower than using it. */
 const cache = new Map<string, Intl.DateTimeFormat>();
 
+/**
+ * A formatter in `timeZone`, or in the viewer's own zone when none is given. Only those of a named
+ * zone are kept: the viewer's zone is the system's, which can change during a visit (a laptop
+ * taken abroad), and a formatter stays in the zone it was built in.
+ */
 function formatter(kind: 'weekday' | 'time' | 'clock', timeZone: string | undefined): Intl.DateTimeFormat {
   const key = `${kind}|${timeZone ?? ''}`;
-  let format = cache.get(key);
+  let format = timeZone === undefined ? undefined : cache.get(key);
   if (!format) {
     const options: Intl.DateTimeFormatOptions =
       kind === 'weekday'
@@ -41,7 +46,7 @@ function formatter(kind: 'weekday' | 'time' | 'clock', timeZone: string | undefi
           ? { hour: '2-digit', minute: '2-digit', hourCycle: 'h23', timeZone }
           : { weekday: 'short', hour: 'numeric', minute: 'numeric', hourCycle: 'h23', timeZone };
     format = new Intl.DateTimeFormat('en-US', options);
-    cache.set(key, format);
+    if (timeZone !== undefined) cache.set(key, format);
   }
   return format;
 }

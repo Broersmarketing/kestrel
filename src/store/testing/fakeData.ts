@@ -170,6 +170,7 @@ export const fakeDataModule = {
   dataSourcesOf: (symbols: Iterable<string>): DataSourceInfo[] => (Array.from(symbols).some((symbol) => getSymbolQuietly(symbol)) ? [DATA_SOURCES.yahoo] : []),
   dataSourcesOfClass: (): DataSourceInfo[] => [DATA_SOURCES.yahoo],
   subscribeDataSources: (): (() => void) => () => {},
+  getDataSourcesVersion: (): number => 0,
   isStreamLive: (): boolean => false,
   getPerpInfo: (_symbol: string): null => null,
   PERP_INFO_POLL_MS: 5_000,
@@ -194,6 +195,7 @@ export const fakeDataModule = {
   keepSymbolsInUse: (symbols: Iterable<string>): void => {
     keptReports.push(Array.from(symbols));
   },
+  forgetKeptSymbols: (): void => {},
   listSymbols(): SymbolInfo[] {
     guard();
     return [...FAKE_SYMBOLS];

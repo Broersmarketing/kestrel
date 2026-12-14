@@ -29,6 +29,15 @@ describe('tradableAlternative, for a listing abroad', () => {
     expect(tradableAlternative({ symbol: 'ASML.AS' })).toMatchObject({ related: true, symbol: { symbol: 'ASML' } });
   });
 
+  it('finds the US listing of a company whose name is written with punctuation', async () => {
+    // 'Amazon.com, Inc.' and 'Johnson & Johnson' on both exchanges: the symbol search reads neither
+    // name as 'amazon com' or 'johnson johnson'.
+    await searchWorldwide('amazon');
+    expect(tradableAlternative({ symbol: 'AMZ.DE' })).toMatchObject({ related: true, symbol: { symbol: 'AMZN' } });
+    await searchWorldwide('johnson');
+    expect(tradableAlternative({ symbol: 'JNJ.DE' })).toMatchObject({ related: true, symbol: { symbol: 'JNJ' } });
+  });
+
   it('falls back to a broad fund, flagged as unrelated, when the company has no US listing', async () => {
     await searchWorldwide('cspx');
     expect(tradableAlternative({ symbol: 'CSPX.L' })).toMatchObject({ related: false, symbol: { symbol: 'SPY' } });

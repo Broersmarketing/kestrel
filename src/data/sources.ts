@@ -17,10 +17,11 @@
  *
  * Because the descriptions change with the state of the streams, read them when needed
  * (`getDataSource`, `listDataSources`, `dataSourcesOf`) and read them again after
- * `subscribeDataSources` reports a change. `DATA_SOURCES` holds each provider's polled description.
+ * `subscribeDataSources` reports a change (`getDataSourcesVersion` changes with every one of
+ * them). `DATA_SOURCES` holds each provider's polled description.
  */
 import type { AssetClass, DataSourceId, DataSourceInfo } from '../types';
-import { hasStreamDelivered, isStreamLive, subscribeStreamState, yahooStreamId } from './stream';
+import { getStreamStateVersion, hasStreamDelivered, isStreamLive, subscribeStreamState, yahooStreamId } from './stream';
 import { findInstrument, getUniverseVersion, listSymbols } from './universe';
 import type { Instrument } from './universe';
 
@@ -139,14 +140,25 @@ export function subscribeDataSources(listener: () => void): () => void {
 }
 
 /**
+ * A number that changes whenever {@link subscribeDataSources} reports a change. Unlike the state
+ * of each connection, it also changes when a single symbol's description does (its first streamed
+ * price, or the end of its subscription), so it is the snapshot to pair with
+ * {@link subscribeDataSources} for anything computed from {@link dataSourcesOf}.
+ */
+export function getDataSourcesVersion(): number {
+  return getStreamStateVersion();
+}
+
+/**
  * The provider that serves `symbol`, as it is right now. Never throws: an unknown ticker gets the
- * default provider (Yahoo Finance), which is what an error message about it would name. The
- * object keeps its identity until the description changes, so it can be used as a
- * `useSyncExternalStore` snapshot with {@link subscribeDataSources}.
+ * default provider (Yahoo Finance) as it is when polled, which is what an error message about it
+ * would name; nothing is streamed for it, so it is never described as real-time. The object keeps
+ * its identity until the description changes, so it can be used as a `useSyncExternalStore`
+ * snapshot with {@link subscribeDataSources}.
  */
 export function getDataSource(symbol: string): DataSourceInfo {
   const instrument = findInstrument(symbol);
-  return instrument ? currentFor(instrument) : current('yahoo');
+  return instrument ? currentFor(instrument) : DATA_SOURCES.yahoo;
 }
 
 /**

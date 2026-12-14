@@ -932,6 +932,33 @@ describe('ChartArea: following the data source', () => {
     expect(indicators[0].result.plots[0].values).toHaveLength(loaded.length + 1);
   });
 
+  it('loads the bars again when a listing abroad turns out to have other decimals than it was drawn with', async () => {
+    const { adoptSymbol, searchWorldwide } = await import('../../data');
+    await searchWorldwide('toyota');
+    // The check of its decimals fails, and the chart is opened within the minute before the next one.
+    source.failWith('network', 'yahoo');
+    await adoptSymbol('7203.T');
+    source.failWith(null);
+    store().setSymbol('7203.T');
+    renderChart();
+    await flush();
+    const chart = currentFakeChart();
+    expect(dataLoads(chart)).toHaveLength(1);
+    expect(dataLoads(chart)[0][1]).toMatchObject({ symbol: '7203.T', pricePrecision: 2 });
+
+    // Picked again: Yahoo Finance now says one decimal. The data layer lets the bars go, and the chart follows.
+    await act(async () => {
+      await adoptSymbol('7203.T');
+    });
+    await advance(4_000);
+    const loads = dataLoads(chart);
+    expect(loads).toHaveLength(2);
+    expect(loads[1][1]).toMatchObject({ symbol: '7203.T', pricePrecision: 1, minTick: 0.1 });
+    expect(loads[1][0]).toHaveLength(loads[0][0].length);
+    for (const candle of loads[1][0]) expect(Math.round(candle.close * 10) / 10).toBe(candle.close);
+    expect(screen.queryByRole('button', { name: /retry/i })).not.toBeInTheDocument();
+  });
+
   it('ignores new prices while another series is loading', async () => {
     renderChart();
     await flush();

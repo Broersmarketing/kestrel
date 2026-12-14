@@ -2,6 +2,7 @@ import {
   dataSourcesOf,
   fetchCandles,
   getDataSource,
+  getDataSourcesVersion,
   getLiveCandle,
   getQuote,
   getSymbol,
@@ -9,6 +10,7 @@ import {
   listDataSources,
   runTasksNow,
   searchWorldwide,
+  subscribeDataSources,
 } from './index';
 import { NOW_OPEN, encodePricingMessage, installFakeSources, installFakeYahooStream } from './testing';
 import type { FakeSources, FakeYahooSocket, FakeYahooStream } from './testing';
@@ -177,6 +179,49 @@ describe('Yahoo Finance stream', () => {
     socket.pushPrice('AAPL');
     expect(isStreamLive('yahoo')).toBe(true);
     expect(getDataSource('AAPL').kind).toBe('live');
+  });
+
+  it('reports a symbol turning real-time, and back once it is no longer subscribed, while the connection stays live', async () => {
+    const socket = await connect();
+    let reports = 0;
+    const stop = subscribeDataSources(() => {
+      reports += 1;
+    });
+    const connected = getDataSourcesVersion();
+
+    // The connection was live already: only AAPL's description changes.
+    socket.pushPrice('AAPL');
+    expect(isStreamLive('yahoo')).toBe(true);
+    expect(reports).toBe(1);
+    const streamed = getDataSourcesVersion();
+    expect(streamed).not.toBe(connected);
+    expect(dataSourcesOf(['AAPL']).map((source) => source.kind)).toEqual(['live']);
+
+    // Its next prices change nothing.
+    socket.pushPrice('AAPL');
+    expect(reports).toBe(1);
+    expect(getDataSourcesVersion()).toBe(streamed);
+
+    // Only MSFT is read from here on: AAPL is unsubscribed, and says so.
+    for (let i = 0; i < 4; i += 1) {
+      advance(3_000);
+      getQuote('MSFT');
+      socket.pushPrice('BTCUSD');
+      await poll();
+    }
+    expect(socket.ids()).not.toContain('AAPL');
+    expect(isStreamLive('yahoo')).toBe(true);
+    expect(reports).toBe(2);
+    expect(getDataSourcesVersion()).not.toBe(streamed);
+    expect(getDataSource('AAPL').kind).toBe('polled');
+    stop();
+  });
+
+  it('never calls a ticker it does not know real-time', async () => {
+    const socket = await connect();
+    socket.pushPrice('AAPL');
+    expect(listDataSources()[0].kind).toBe('live');
+    expect(getDataSource('NOPE')).toMatchObject({ id: 'yahoo', kind: 'polled', label: 'Yahoo Finance · 15 s refresh' });
   });
 
   it('starts over after a reconnect: each symbol proves itself again', async () => {

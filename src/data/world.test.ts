@@ -2,6 +2,8 @@ import {
   adoptSymbol,
   canSearchWorldwide,
   fetchCandles,
+  forgetKeptSymbols,
+  getCandles,
   getDataSource,
   getSymbol,
   getUniverseVersion,
@@ -143,6 +145,54 @@ describe('adoptSymbol', () => {
     for (const bar of bars) expect(Math.round(bar.close * 10) / 10).toBe(bar.close);
   });
 
+  it('loads bars again that were rounded before the decimals were known', async () => {
+    await searchWorldwide('toyota');
+    fake.failWith('network', 'yahoo');
+    await adoptSymbol('7203.T');
+    fake.failWith(null);
+    // Within a minute of the failed check, the bars do not wait for another one: two decimals.
+    const early = await fetchCandles('7203.T', '1D', { count: 50 });
+    expect(getSymbol('7203.T')?.pricePrecision).toBe(2);
+    expect(early.some((bar) => Math.round(bar.close * 10) / 10 !== bar.close)).toBe(true);
+    expect(getCandles('7203.T', '1D', { count: 5 })).toHaveLength(5);
+
+    // Picked again: the check comes through, and the bars rounded to two decimals are let go.
+    await adoptSymbol('7203.T');
+    expect(getSymbol('7203.T')?.pricePrecision).toBe(1);
+    expect(getCandles('7203.T', '1D', { count: 5 })).toEqual([]);
+    const bars = await fetchCandles('7203.T', '1D', { count: 50 });
+    expect(bars).toHaveLength(early.length);
+    for (const bar of bars) expect(Math.round(bar.close * 10) / 10).toBe(bar.close);
+    expect(getCandles('7203.T', '1D', { count: 5 })).toHaveLength(5);
+  });
+
+  it('leaves a listing unconfirmed when the answer names no currency, and does not keep asking', async () => {
+    await searchWorldwide('novo');
+    expect(getSymbol('NOVO-B.CO')).toMatchObject({ currency: 'DKK', pricePrecision: 2, tradable: false });
+    await adoptSymbol('NOVO-B.CO');
+    // The decimals the answer did give are used; the currency stays the exchange's usual one.
+    expect(getSymbol('NOVO-B.CO')).toMatchObject({ currency: 'DKK', pricePrecision: 1, tradable: false });
+    expect(stored()).toEqual([expect.objectContaining({ symbol: 'NOVO-B.CO', currency: 'DKK', pricePrecision: 1, checked: false })]);
+
+    // Its bars do not wait for another check, a minute later or half an hour later.
+    const checks = (): number => fake.requests.filter((path) => path.includes('NOVO-B.CO') && path.includes('range=5d')).length;
+    expect(checks()).toBe(1);
+    vi.setSystemTime(NOW_OPEN + 61_000);
+    await fetchCandles('NOVO-B.CO', '1D', { count: 10 });
+    keepSymbolsInUse(['NOVO-B.CO']);
+    vi.setSystemTime(NOW_OPEN + 30 * 60_000);
+    await fetchCandles('NOVO-B.CO', '1h', { count: 10 });
+    await settle();
+    expect(checks()).toBe(1);
+
+    // After an hour it is asked once more, and at once when it is picked again.
+    vi.setSystemTime(NOW_OPEN + 61 * 60_000);
+    await fetchCandles('NOVO-B.CO', '5m', { count: 10 });
+    expect(checks()).toBe(2);
+    await adoptSymbol('NOVO-B.CO');
+    expect(checks()).toBe(3);
+  });
+
   it('leaves the symbols the app ships with alone', async () => {
     await adoptSymbol('AAPL');
     await adoptSymbol('BTCUSDT.P');
@@ -227,6 +277,27 @@ describe('kept symbols', () => {
     expect(symbols).not.toContain('A001.T');
     expect(symbols[symbols.length - 1]).toBe('A100.T');
     expect(reloaded.getSymbol('A001.T')).toBeDefined();
+  });
+
+  it('are forgotten when everything is erased, and not written back with the next one kept', async () => {
+    await searchWorldwide('asml');
+    await searchWorldwide('sap');
+    await adoptSymbol('ASML.AS');
+    keepSymbolsInUse(['ASML.AS']);
+    expect(stored().map((entry) => entry.symbol)).toEqual(['ASML.AS']);
+
+    // "Erase everything": the stores no longer refer to it, storage is cleared, the data layer is told.
+    keepSymbolsInUse([]);
+    localStorage.clear();
+    forgetKeptSymbols();
+    expect(localStorage.getItem(ADDED_INSTRUMENTS_KEY)).toBeNull();
+
+    // The next listing kept is the only one stored; the forgotten one is still known this visit.
+    await adoptSymbol('SAP.DE');
+    expect(stored().map((entry) => entry.symbol)).toEqual(['SAP.DE']);
+    expect(getSymbol('ASML.AS')?.symbol).toBe('ASML.AS');
+    await adoptSymbol('ASML.AS');
+    expect(stored().map((entry) => entry.symbol)).toEqual(['SAP.DE', 'ASML.AS']);
   });
 
   it('survive a corrupt store', async () => {

@@ -201,7 +201,11 @@ const eventListeners = new Set<EventListener>();
 const stateListeners = new Set<() => void>();
 let hiddenTimer: ReturnType<typeof setTimeout> | null = null;
 
+/** Counts the changes reported to the state listeners (see {@link getStreamStateVersion}). */
+let stateVersion = 0;
+
 function emitState(): void {
+  stateVersion += 1;
   for (const listener of Array.from(stateListeners)) {
     try {
       listener();
@@ -346,10 +350,13 @@ class MarketStream {
       return;
     }
     for (const name of add) this.subscribed.add(name);
+    let forgotten = false;
     for (const name of remove) {
       this.subscribed.delete(name);
-      this.delivered.delete(name);
+      if (this.delivered.delete(name)) forgotten = true;
     }
+    // A stream that had proved itself no longer counts as delivered: what may be called real-time changed.
+    if (forgotten && this.liveNow) emitState();
   }
 
   private handleMessage(data: unknown): void {
@@ -503,6 +510,15 @@ export function isStreamLive(source: StreamSource = 'binance'): boolean {
  */
 export function hasStreamDelivered(name: string, source: StreamSource = 'binance'): boolean {
   return markets[source].hasDelivered(name);
+}
+
+/**
+ * A number that changes whenever {@link isStreamLive} or {@link hasStreamDelivered} changes for any
+ * market or stream: a snapshot for what {@link subscribeStreamState} reports, since a single
+ * stream's first price changes neither market's {@link isStreamLive}.
+ */
+export function getStreamStateVersion(): number {
+  return stateVersion;
 }
 
 /** Calls `listener` whenever {@link isStreamLive} or {@link hasStreamDelivered} changes for any market. Returns an unsubscribe function. */

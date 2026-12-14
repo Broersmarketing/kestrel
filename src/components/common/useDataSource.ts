@@ -1,5 +1,5 @@
 import { useCallback, useSyncExternalStore } from 'react';
-import { getDataSource, isStreamLive, subscribeDataSources } from '../../data';
+import { getDataSource, getDataSourcesVersion, isStreamLive, subscribeDataSources } from '../../data';
 import type { StreamSource } from '../../data';
 import type { DataSourceInfo } from '../../types';
 
@@ -19,13 +19,16 @@ export function useStreamLive(source: StreamSource = 'binance'): boolean {
   return useSyncExternalStore(subscribeDataSources, read, read);
 }
 
-const readStreamStates = (): string => `${isStreamLive('binance')}|${isStreamLive('binance-spot')}|${isStreamLive('yahoo')}`;
+// The version is what changes when a single symbol's description does (its first streamed price on
+// Yahoo, or the end of its subscription): no connection's state changes then.
+const readStreamStates = (): string =>
+  `${isStreamLive('binance')}|${isStreamLive('binance-spot')}|${isStreamLive('yahoo')}|${getDataSourcesVersion()}`;
 
 /**
  * Hook: the state of every stream (Binance futures and spot, Yahoo Finance) as one value that
- * changes whenever any of them does.
+ * changes whenever any of them does, or any single symbol's description does.
  * Components that describe several sources at once (`listDataSources`, `dataSourcesOf`) use it
- * to re-render, and recompute, when a source's description changes.
+ * to re-render, and recompute, when a source's or a symbol's description changes.
  */
 export function useStreamStates(): string {
   return useSyncExternalStore(subscribeDataSources, readStreamStates, readStreamStates);

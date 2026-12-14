@@ -2,7 +2,7 @@
  * The stores' only doorway to the market-data layer. Each helper swallows errors from that
  * layer, so a store action, a hydration pass or the quote ticker can never be crashed by it.
  */
-import { getQuote, getSymbol, keepSymbolsInUse, listSymbols, subscribeMarketData } from '../data';
+import { forgetKeptSymbols, getQuote, getSymbol, keepSymbolsInUse, listSymbols, subscribeMarketData } from '../data';
 import type { Quote, SymbolInfo } from '../types';
 
 /** Loose shape of a ticker; used only when the universe cannot be consulted. */
@@ -65,6 +65,15 @@ export function keepSymbols(symbols: Iterable<string>): void {
     keepSymbolsInUse(symbols);
   } catch {
     // The symbols stay known for this visit.
+  }
+}
+
+/** Has the data layer forget the listings it keeps in this browser: part of erasing everything. */
+export function forgetKeptListings(): void {
+  try {
+    forgetKeptSymbols();
+  } catch {
+    // Nothing more can be done: storage itself is cleared by the caller.
   }
 }
 

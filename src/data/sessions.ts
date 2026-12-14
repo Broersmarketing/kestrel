@@ -105,8 +105,11 @@ function localClock(timeZone: string, time: number): { weekday: number; minutes:
   return { weekday, minutes: hour * 60 + minute };
 }
 
+/** The latest (and, negated, the earliest) instant a Date can hold. */
+const MAX_TIME = 8.64e15;
+
 function resolveTime(time?: number): number {
-  return typeof time === 'number' && Number.isFinite(time) ? Math.min(8.64e15, Math.max(-8.64e15, time)) : Date.now();
+  return typeof time === 'number' && Number.isFinite(time) ? Math.min(MAX_TIME, Math.max(-MAX_TIME, time)) : Date.now();
 }
 
 /**
@@ -197,12 +200,14 @@ export function nextSessionChange(session: SessionId, time?: number): { at: numb
   const ahead = points.map((point) => (point - nowOfWeek + WEEK_MIN) % WEEK_MIN || WEEK_MIN).sort((a, b) => a - b);
   for (const minutes of ahead) {
     let at = base + minutes * MINUTE_MS;
+    // Past the last instant a clock can be read at, and so are the boundaries after this one.
+    if (at > MAX_TIME) break;
     // Across a daylight-saving change the local clock reads an hour off there: move by that.
     const local = localClock(timeZone, at);
     const wanted = (nowOfWeek + minutes) % WEEK_MIN;
     const drift = ((wanted - (local.weekday * DAY_MIN + local.minutes) + WEEK_MIN + WEEK_MIN / 2) % WEEK_MIN) - WEEK_MIN / 2;
     at += drift * MINUTE_MS;
-    if (at <= from) continue;
+    if (at <= from || at > MAX_TIME) continue;
     if (isMarketOpen(session, at) !== openNow && isMarketOpen(session, at - MINUTE_MS) === openNow) return { at, opens: !openNow };
   }
   return scanForChange(session, from, openNow);

@@ -214,7 +214,7 @@ function chartJson(instrument: Instrument, interval: Interval, from: number, to:
             regularMarketTime: Math.floor(lastTrade / 1000),
             firstTradeDate: FAKE_HISTORY_START / 1000,
             currentTradingPeriod: { regular: { start: session.start / 1000, end: session.end / 1000 } },
-            currency: FAKE_LISTING_FACTS[instrument.ticker]?.currency ?? instrument.currency,
+            currency: Object.hasOwn(FAKE_LISTING_FACTS, instrument.ticker) ? FAKE_LISTING_FACTS[instrument.ticker].currency : instrument.currency,
             priceHint: FAKE_LISTING_FACTS[instrument.ticker]?.priceHint ?? instrument.pricePrecision,
           },
           timestamp: bars.map((bar) => bar.ts / 1000),
@@ -401,17 +401,21 @@ export const FAKE_SEARCH_LISTINGS: readonly Record<string, string>[] = [
   { symbol: 'SHEL.L', longname: 'Shell plc', exchange: 'LSE', quoteType: 'EQUITY', sector: 'Energy' },
   { symbol: '7203.T', longname: 'Toyota Motor Corporation', exchange: 'JPX', quoteType: 'EQUITY', sector: 'Consumer Cyclical' },
   { symbol: 'TD.TO', longname: 'The Toronto-Dominion Bank', exchange: 'TOR', quoteType: 'EQUITY', sector: 'Financial Services' },
+  { symbol: 'AMZ.DE', longname: 'Amazon.com, Inc.', exchange: 'GER', quoteType: 'EQUITY', sector: 'Consumer Cyclical' },
+  { symbol: 'JNJ.DE', longname: 'Johnson & Johnson', exchange: 'GER', quoteType: 'EQUITY', sector: 'Healthcare' },
+  { symbol: 'NOVO-B.CO', longname: 'Novo Nordisk A/S', exchange: 'CPH', quoteType: 'EQUITY', sector: 'Healthcare' },
   { symbol: 'ASMLF', longname: 'ASML Holding N.V.', exchange: 'PNK', quoteType: 'EQUITY', sector: 'Technology' },
 ];
 
 /**
  * What the fake chart metadata reports for listings whose currency or decimals differ from what the
  * search implies: CSPX trades in US dollars on the London Stock Exchange, not in pence (as Yahoo Finance reports it),
- * and Toyota is quoted to one decimal, not two.
+ * Toyota is quoted to one decimal, not two, and the answer for Novo Nordisk names no currency at all.
  */
-export const FAKE_LISTING_FACTS: Readonly<Record<string, { currency: string; priceHint: number }>> = {
+export const FAKE_LISTING_FACTS: Readonly<Record<string, { currency: string | null; priceHint: number }>> = {
   'CSPX.L': { currency: 'USD', priceHint: 2 },
   '7203.T': { currency: 'JPY', priceHint: 1 },
+  'NOVO-B.CO': { currency: null, priceHint: 1 },
 };
 
 function searchJson(query: string): unknown {

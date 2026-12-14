@@ -451,4 +451,21 @@ describe('persisted round trip against the real registries', () => {
     expect(stores.useUiStore.getState().theme).toBe('dark');
     expect(Object.keys(localStorage).filter((key) => key.startsWith('kestrel:'))).toEqual([]);
   });
+
+  it('resetAllData forgets the listings found abroad too: none comes back with the next one kept', async () => {
+    const stores = await loadStores();
+    const keptSymbols = (): string[] => (JSON.parse(localStorage.getItem('kestrel:instruments') ?? '[]') as { symbol: string }[]).map((entry) => entry.symbol);
+    await data.searchWorldwide('asml');
+    await data.searchWorldwide('sap');
+    await data.adoptSymbol('ASML.AS');
+    expect(stores.useChartStore.getState().setSymbol('ASML.AS')).toEqual({ ok: true });
+    expect(keptSymbols()).toEqual(['ASML.AS']);
+
+    stores.resetAllData();
+    expect(Object.keys(localStorage).filter((key) => key.startsWith('kestrel:'))).toEqual([]);
+
+    // The data layer saves its list again when another listing is kept: only that one is in it.
+    await data.adoptSymbol('SAP.DE');
+    expect(keptSymbols()).toEqual(['SAP.DE']);
+  });
 });

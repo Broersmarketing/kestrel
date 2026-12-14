@@ -57,6 +57,15 @@ function sameCandle(a: Candle, b: Candle): boolean {
   return a.time === b.time && a.open === b.open && a.high === b.high && a.low === b.low && a.close === b.close && a.volume === b.volume;
 }
 
+/** Whether the data layer holds no bars of a series (any more). False for a symbol it does not know. */
+function seriesDropped(symbol: string, interval: Interval): boolean {
+  try {
+    return getCandles(symbol, interval, { count: 1 }).length === 0;
+  } catch {
+    return false;
+  }
+}
+
 function seriesMeta(symbol: string, interval: Interval): ChartSeriesMeta {
   const info = getSymbol(symbol);
   return { symbol, interval, pricePrecision: info?.pricePrecision ?? 2, minTick: info?.minTick ?? 0.01 };
@@ -233,6 +242,9 @@ export function useCandles(store: ChartViewStore): CandleLoader {
         // Reading the live candle is also what keeps this series refreshed by the data layer.
         live = getLiveCandle(symbol, interval);
       } catch {
+        // The data layer dropped the bars on screen (it starts a series over after too long a
+        // pause, and when a listing's price decimals turn out different): load them again.
+        if (seriesDropped(symbol, interval)) state.retry();
         return;
       }
       if (live.time < last.time) return;

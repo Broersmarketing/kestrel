@@ -139,14 +139,24 @@ export function useCompareSeries(store: ChartViewStore): void {
         if (feed.status !== 'ready' || feed.bars.length === 0) continue;
         let next: Candle[];
         try {
+          next = getCandles(feed.symbol, interval, { count: feed.bars.length + EXTRA_BARS });
+          if (next.length === 0) {
+            // The data layer dropped the series (after too long a pause, or because the listing's
+            // price decimals turned out different): load it again, as at the start.
+            feed.bars = [];
+            feed.exhausted = false;
+            feed.status = 'loading';
+            extend(feed);
+            changed = true;
+            continue;
+          }
           // Reading the live candle is what keeps this series refreshed by the data layer.
           const live = getLiveCandle(feed.symbol, interval);
-          next = getCandles(feed.symbol, interval, { count: feed.bars.length + EXTRA_BARS });
-          if (next.length > 0 && next[next.length - 1].time === live.time) next[next.length - 1] = live;
+          if (next[next.length - 1].time === live.time) next[next.length - 1] = live;
         } catch {
           continue;
         }
-        if (next.length === 0 || sameBars(next, feed.bars)) continue;
+        if (sameBars(next, feed.bars)) continue;
         // Keep bars older than the cache window that were paged in before.
         const first = next[0].time;
         const head = feed.bars.filter((candle) => candle.time < first);

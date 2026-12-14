@@ -44,6 +44,15 @@ describe('nextSessionChange', () => {
     expect(nextSessionChange('crypto', 0)).toBeNull();
   });
 
+  it('finds none past the last instant a date can hold, rather than failing', () => {
+    expect(nextSessionChange('us-equity', 8.64e15)).toBeNull();
+    expect(nextSessionChange('us-equity', 8.64e15 - 1000)).toBeNull();
+    expect(nextSessionChange('jpx', 8.64e15 - 30 * 60_000)).toBeNull();
+    expect(nextSessionChange('fx', Number.MAX_VALUE)).toBeNull();
+    // At the other end there is a next one as anywhere else.
+    expect(nextSessionChange('us-equity', -8.64e15)?.at).toBeGreaterThan(-8.64e15);
+  });
+
   it('follows the daylight-saving change', () => {
     // Clocks in New York go forward on Sunday 14 March 2027: Monday opens at 13:30 UTC.
     expect(nextSessionChange('us-equity', Date.UTC(2027, 2, 12, 22, 0))).toEqual({ at: Date.UTC(2027, 2, 15, 13, 30), opens: true });

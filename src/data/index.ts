@@ -48,14 +48,14 @@ import { resetTransportState } from './transport';
 import { resetAddedInstruments } from './universe';
 import { resetKeptInstruments } from './world';
 
-export { DATA_SOURCES, YAHOO_DELAYED, dataSourcesOf, dataSourcesOfClass, getDataSource, listDataSources, subscribeDataSources } from './sources';
+export { DATA_SOURCES, YAHOO_DELAYED, dataSourcesOf, dataSourcesOfClass, getDataSource, getDataSourcesVersion, listDataSources, subscribeDataSources } from './sources';
 export type { StreamSocket, StreamSocketFactory, StreamSource } from './stream';
 export { isStreamLive, setStreamSocketFactory } from './stream';
 export { listSymbols, getSymbol, getUniverseVersion, subscribeUniverse } from './universe';
 export { logoUrl } from './logos';
 export { coinOfBase } from './coinCodes';
 export { searchSymbols } from './search';
-export { adoptSymbol, canSearchWorldwide, isListingAbroad, keepSymbolsInUse, searchWorldwide } from './world';
+export { adoptSymbol, canSearchWorldwide, forgetKeptSymbols, isListingAbroad, keepSymbolsInUse, searchWorldwide } from './world';
 export type { WorldExchange } from './exchanges';
 export { listWorldExchanges } from './exchanges';
 export type { CandleRequest } from './series';

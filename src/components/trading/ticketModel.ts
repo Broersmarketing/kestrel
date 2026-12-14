@@ -4,7 +4,7 @@
  * paper-trading engine's own helpers (accountSummary, matchPrice, alignToTick, ...), so the
  * ticket can never disagree with what the engine does when the order is placed.
  */
-import { getSymbol, searchSymbols } from '../../data';
+import { getSymbol, listSymbols } from '../../data';
 import { formatPrice, formatQty } from '../../lib/format';
 import { accountSummary, alignToTick, matchPrice, roundMoney, roundQty } from '../../store';
 import type { Order, OrderDraft, OrderSide, OrderType, Position, QuoteMap, TradingState } from '../../store';
@@ -216,10 +216,19 @@ function dollarListing(symbol: Pick<SymbolInfo, 'symbol'>): SymbolInfo | undefin
   if (!info || info.assetClass === 'index' || info.currency === 'USD') return undefined;
   const key = companyKey(info.name);
   if (key === '') return undefined;
-  // Every listing whose name holds the company's, not just the first few found by its first word:
-  // a common one ('The', 'Banco', 'China') would crowd the right listing out.
-  return searchSymbols(key, { assetClass: info.assetClass }).find(
-    (candidate) => candidate.symbol !== info.symbol && candidate.tradable && candidate.currency === 'USD' && companyKey(candidate.name) === key,
+  // Every listing is compared by its own key rather than looked up through the symbol search: that
+  // matches a query against names as they are written, so 'amazon com' would never find
+  // 'Amazon.com, Inc.', nor 'johnson johnson' 'Johnson & Johnson'. A key's first word is a word of
+  // the name it came from, which rules nearly every listing out before its key is worked out.
+  const firstWord = key.split(' ', 1)[0];
+  return listSymbols().find(
+    (candidate) =>
+      candidate.symbol !== info.symbol &&
+      candidate.assetClass === info.assetClass &&
+      candidate.tradable &&
+      candidate.currency === 'USD' &&
+      candidate.name.toLowerCase().includes(firstWord) &&
+      companyKey(candidate.name) === key,
   );
 }
 

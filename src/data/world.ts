@@ -12,6 +12,7 @@
  *    they got there, and are never dropped to make room.
  *  - `pendingCheck(symbol)` is awaited before bars are loaded, so they are rounded to the decimals
  *    Yahoo Finance confirmed rather than to the two a search result is first given.
+ *  - `forgetKeptSymbols()` is called when the user erases everything: nothing is kept any more.
  *
  * Until Yahoo Finance has confirmed a listing's currency, it is shown in its exchange's usual
  * currency. Their prices come from Yahoo Finance with the exchange's delay, and they are view-only
@@ -35,8 +36,13 @@ export const ADDED_INSTRUMENTS_KEY = 'kestrel:instruments';
  * the others go first.
  */
 const MAX_KEPT = 300;
-/** After a failed check, a symbol is not checked again for this long, unless it is picked again. */
+/** After a check that could not reach Yahoo Finance, a symbol is not checked again for this long, unless it is picked again. */
 const CHECK_RETRY_MS = 60_000;
+/**
+ * After an answer that does not name the listing's currency, for this long: the next answer is
+ * unlikely to differ, and bars wait for every check that is started.
+ */
+const UNNAMED_RETRY_MS = 3_600_000;
 /** Yahoo tickers the app can store: letters, digits, one dot before the exchange suffix, dashes for share classes. */
 const TICKER = /^[A-Z0-9][A-Z0-9-]{0,14}\.[A-Z]{1,3}$/;
 const MIN_QUERY_LENGTH = 2;
@@ -61,8 +67,8 @@ const kept = new Set<string>();
 /** The symbols saved state refers to (see {@link keepSymbolsInUse}); null until the stores have said. */
 let inUse: ReadonlySet<string> | null = null;
 const checking = new Map<string, Promise<void>>();
-/** When the last check of a symbol failed. */
-const failedAt = new Map<string, number>();
+/** Per symbol whose last check confirmed nothing: when it may be checked again without being picked. */
+const retryAt = new Map<string, number>();
 
 function storage(): Storage | null {
   try {
@@ -231,7 +237,8 @@ export async function searchWorldwide(query: string, signal?: AbortSignal): Prom
 
 /**
  * Asks Yahoo Finance for the listing's currency and price decimals, and refines the instrument.
- * A response that does not name the currency counts as a failed check.
+ * An answer that does not name the currency leaves the listing unconfirmed (and so view-only),
+ * with the decimals the answer gave, if any; it is not asked again for an hour unless it is picked.
  */
 function check(symbol: string): Promise<void> {
   const running = checking.get(symbol);
@@ -239,18 +246,21 @@ function check(symbol: string): Promise<void> {
   const promise = request(chartRangePath(symbol, '1D', '5d'))
     .then((json) => {
       const facts = parseListingFacts(json);
-      if (facts.currency === null) throw new Error(`Yahoo Finance did not say which currency ${symbol} trades in.`);
       const current = known.get(symbol);
       // Forgotten in the meantime (data reset).
       if (!current) return;
+      const confirmed = facts.currency !== null;
+      if (confirmed) retryAt.delete(symbol);
+      else retryAt.set(symbol, Date.now() + UNNAMED_RETRY_MS);
       const next: Kept = {
         ...current,
-        currency: facts.currency,
+        currency: facts.currency ?? current.currency,
         pricePrecision: facts.priceHint ?? current.pricePrecision,
-        checked: true,
+        checked: current.checked || confirmed,
       };
+      // Nothing learned: the listing stays as it is described.
+      if (next.currency === current.currency && next.pricePrecision === current.pricePrecision && next.checked === current.checked) return;
       known.set(symbol, next);
-      failedAt.delete(symbol);
       if (kept.has(symbol)) save();
       register([next]);
       notifyDataChanged();
@@ -258,7 +268,7 @@ function check(symbol: string): Promise<void> {
     .catch(() => {
       // Not checked this time: tried again when the symbol is picked, or a minute later when its
       // bars are loaded or saved state refers to it.
-      failedAt.set(symbol, Date.now());
+      retryAt.set(symbol, Date.now() + CHECK_RETRY_MS);
     })
     .finally(() => {
       checking.delete(symbol);
@@ -320,17 +330,31 @@ export function keepSymbolsInUse(symbols: Iterable<string>): void {
 /**
  * The check of a listing found abroad whose currency and decimals Yahoo Finance has not confirmed
  * yet: the one running, or one started now (unless the last attempt failed within the last
- * minute). Null when there is nothing to wait for, which includes every symbol the app ships
- * with. The promise never rejects.
+ * minute, or was answered without a currency within the last hour). Null when there is nothing to
+ * wait for, which includes every symbol the app ships with. The promise never rejects.
  */
 export function pendingCheck(symbol: string): Promise<void> | null {
   const running = checking.get(symbol);
   if (running) return running;
   const entry = known.get(symbol);
   if (!entry || entry.checked) return null;
-  const failed = failedAt.get(symbol);
-  if (failed !== undefined && Date.now() - failed < CHECK_RETRY_MS) return null;
+  const notBefore = retryAt.get(symbol);
+  if (notBefore !== undefined && Date.now() < notBefore) return null;
   return check(symbol);
+}
+
+/**
+ * Forgets which listings are kept in this browser, in memory and in storage: for "Erase
+ * everything", after the stores went back to their defaults. The listings stay known for the rest
+ * of this visit, so one that is used again is kept again; nothing else is written back.
+ */
+export function forgetKeptSymbols(): void {
+  kept.clear();
+  try {
+    storage()?.removeItem(ADDED_INSTRUMENTS_KEY);
+  } catch {
+    // Nothing to remove.
+  }
 }
 
 /** Test seam: forget the kept instruments (memory and storage). */
@@ -339,7 +363,7 @@ export function resetKeptInstruments(): void {
   kept.clear();
   inUse = null;
   checking.clear();
-  failedAt.clear();
+  retryAt.clear();
   try {
     storage()?.removeItem(ADDED_INSTRUMENTS_KEY);
   } catch {
