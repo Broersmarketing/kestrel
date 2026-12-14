@@ -1,0 +1,196 @@
+.k-topbar {
+  container: k-topbar / inline-size;
+  position: relative;
+  z-index: var(--z-panel);
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-2);
+  box-sizing: content-box;
+  block-size: var(--topbar-h);
+  padding-block-start: env(safe-area-inset-top, 0px);
+  padding-inline: max(var(--space-3), env(safe-area-inset-left, 0px)) max(var(--space-2), env(safe-area-inset-right, 0px));
+  border-block-end: 1px solid var(--border);
+  background: var(--bg-surface);
+}
+
+/* ---------- Brand ---------- */
+.k-brand {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-2);
+  margin-inline-end: var(--space-1);
+}
+
+.k-brand__mark {
+  flex: none;
+  color: var(--accent);
+}
+
+.k-brand__name {
+  margin: 0;
+  color: var(--text);
+  font-size: var(--text-md);
+  font-weight: var(--weight-bold);
+  letter-spacing: 0.01em;
+  line-height: 1;
+}
+
+.k-brand__name--hidden {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* ---------- Symbol button ---------- */
+.k-symbol-btn {
+  position: relative;
+  display: inline-flex;
+  flex: 0 1 auto;
+  align-items: center;
+  gap: var(--space-2);
+  min-inline-size: 0;
+  max-inline-size: 300px;
+  block-size: var(--control-h);
+  margin: 0;
+  padding: 0 var(--space-3) 0 var(--space-2);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--bg-raised);
+  color: var(--text);
+  font-size: var(--text-sm);
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition:
+    background-color var(--dur-fast) var(--ease-out),
+    border-color var(--dur-fast) var(--ease-out);
+}
+
+.k-symbol-btn:hover,
+.k-symbol-btn[aria-expanded='true'] {
+  background: var(--bg-hover);
+}
+
+.k-symbol-btn:active {
+  background: var(--bg-active);
+}
+
+.k-symbol-btn--fill {
+  flex: 1 1 0;
+  max-inline-size: none;
+}
+
+.k-symbol-btn__icon {
+  flex: none;
+  color: var(--text-muted);
+}
+
+.k-symbol-btn__ticker {
+  flex: none;
+  font-weight: var(--weight-bold);
+  letter-spacing: 0.01em;
+}
+
+.k-symbol-btn__name {
+  flex: 0 1 auto;
+  min-inline-size: 0;
+  overflow: hidden;
+  color: var(--text-muted);
+  text-overflow: ellipsis;
+}
+
+/* ---------- Regions ---------- */
+.k-topbar__divider {
+  align-self: center;
+  block-size: 20px;
+}
+
+.k-topbar__tools {
+  /* Keeps absolutely positioned children (visually hidden text) inside this scroll box. */
+  position: relative;
+  display: flex;
+  flex: 1 1 0;
+  align-items: center;
+  min-inline-size: 0;
+  /* Vertical room for focus rings, which the horizontal scroll container would otherwise clip. */
+  margin-block: -3px;
+  padding-block: 3px;
+  padding-inline: 3px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
+}
+
+.k-topbar__tools::-webkit-scrollbar {
+  display: none;
+}
+
+.k-topbar__tools > * {
+  flex: none;
+}
+
+.k-topbar__actions {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-1);
+  min-inline-size: 0;
+  margin-inline-start: auto;
+}
+
+.k-topbar__actions > .k-data-badge {
+  margin-inline: var(--space-1);
+}
+
+/* ---------- What gives way as the bar narrows ---------- */
+/* Below ~1360px the symbol button shows the ticker only. */
+@container k-topbar (max-width: 1359px) {
+  .k-topbar:not(.k-topbar--phone) .k-symbol-btn__name {
+    display: none;
+  }
+}
+
+/* Tablet widths: the wordmark goes (the mark stays) and the layout trigger keeps icon and edited dot. */
+@container k-topbar (max-width: 1039px) {
+  .k-topbar:not(.k-topbar--phone) .k-brand__name,
+  .k-topbar .k-layouts-trigger__name,
+  .k-topbar .k-layouts-trigger__edited {
+    position: absolute;
+    inline-size: 1px;
+    block-size: 1px;
+    margin: -1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .k-topbar .k-layouts-trigger {
+    padding-inline: var(--space-2);
+  }
+
+  .k-topbar .k-layouts-trigger .k-btn__label {
+    gap: 0;
+  }
+
+  .k-topbar .k-layouts-trigger .k-btn__content {
+    gap: 2px;
+  }
+}
+
+/* ---------- Phone ---------- */
+.k-topbar--phone {
+  gap: var(--space-2);
+  padding-inline: max(var(--space-3), env(safe-area-inset-left, 0px)) max(var(--space-1), env(safe-area-inset-right, 0px));
+}
+
+.k-topbar--phone .k-brand {
+  margin-inline-end: 0;
+}

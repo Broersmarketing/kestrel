@@ -1,0 +1,45 @@
+/* Chart controls: one row that never wraps and scrolls sideways inside itself. */
+.k-chart-toolbar {
+  /* Keeps absolutely positioned children (visually hidden text) inside this scroll box. */
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-inline-size: 0;
+  max-inline-size: 100%;
+  /* Room for focus rings, which the scroll container would otherwise clip. */
+  padding: 3px;
+  overflow: auto hidden;
+  scrollbar-width: none;
+  overscroll-behavior-inline: contain;
+  white-space: nowrap;
+}
+.k-chart-toolbar::-webkit-scrollbar {
+  display: none;
+}
+.k-chart-toolbar > * {
+  flex: none;
+}
+/* Faded edges say there is more to scroll to. */
+.k-chart-toolbar[data-more-end] {
+  mask-image: linear-gradient(to left, transparent, var(--text) 32px);
+}
+.k-chart-toolbar[data-more-start] {
+  mask-image: linear-gradient(to right, transparent, var(--text) 32px);
+}
+.k-chart-toolbar[data-more-start][data-more-end] {
+  mask-image: linear-gradient(to right, transparent, var(--text) 32px, var(--text) calc(100% - 32px), transparent);
+}
+.k-chart-toolbar__divider {
+  align-self: center;
+  block-size: 18px;
+}
+.k-chart-toolbar__interval {
+  min-inline-size: 56px;
+}
+.k-chart-toolbar__count {
+  margin-inline-start: var(--space-1);
+}
+.k-chart-toolbar[data-compact] {
+  gap: var(--space-1);
+}

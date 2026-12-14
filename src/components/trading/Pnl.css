@@ -1,0 +1,22 @@
+.k-pnl {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 0.35em;
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+.k-pnl--up {
+  color: var(--up);
+}
+
+.k-pnl--down {
+  color: var(--down);
+}
+
+.k-pnl__arrow {
+  font-family: var(--font-ui);
+  font-size: 0.72em;
+  line-height: 1;
+  transform: translateY(-0.08em);
+}

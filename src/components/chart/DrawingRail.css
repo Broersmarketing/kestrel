@@ -1,0 +1,153 @@
+/* Drawing toolbar: a vertical rail beside the chart, or a scrolling strip above it on phones. */
+.k-rail {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  min-inline-size: 0;
+  min-block-size: 0;
+  padding: var(--space-1);
+  background: var(--bg-surface);
+  scrollbar-width: none;
+  overscroll-behavior: contain;
+}
+.k-rail::-webkit-scrollbar {
+  display: none;
+}
+.k-rail[data-orientation='vertical'] {
+  /* Keeps absolutely positioned children (visually hidden text) inside this scroll box. */
+  position: relative;
+  flex-direction: column;
+  inline-size: var(--toolrail-w);
+  border-inline-end: 1px solid var(--border);
+  overflow: hidden auto;
+}
+.k-rail[data-orientation='horizontal'] {
+  /* Keeps absolutely positioned children (visually hidden text) inside this scroll box. */
+  position: relative;
+  flex-direction: row;
+  padding-inline: max(var(--space-1), env(safe-area-inset-left, 0px)) max(var(--space-1), env(safe-area-inset-right, 0px));
+  border-block-end: 1px solid var(--border);
+  overflow: auto hidden;
+}
+/* Faded edges say there is more to scroll to. */
+.k-rail[data-orientation='horizontal'][data-more-end] {
+  mask-image: linear-gradient(to left, transparent, var(--text) 32px);
+}
+.k-rail[data-orientation='horizontal'][data-more-start] {
+  mask-image: linear-gradient(to right, transparent, var(--text) 32px);
+}
+.k-rail[data-orientation='horizontal'][data-more-start][data-more-end] {
+  mask-image: linear-gradient(to right, transparent, var(--text) 32px, var(--text) calc(100% - 32px), transparent);
+}
+.k-rail[data-orientation='vertical'][data-more-end] {
+  mask-image: linear-gradient(to top, transparent, var(--text) 28px);
+}
+.k-rail[data-orientation='vertical'][data-more-start] {
+  mask-image: linear-gradient(to bottom, transparent, var(--text) 28px);
+}
+.k-rail[data-orientation='vertical'][data-more-start][data-more-end] {
+  mask-image: linear-gradient(to bottom, transparent, var(--text) 28px, var(--text) calc(100% - 28px), transparent);
+}
+.k-rail .k-btn[aria-disabled='true'] {
+  opacity: 0.45;
+}
+.k-rail[data-orientation='vertical'] .k-rail__divider {
+  inline-size: 60%;
+  margin-block: var(--space-1);
+}
+.k-rail[data-orientation='horizontal'] .k-rail__divider {
+  align-self: center;
+  block-size: 60%;
+  margin-inline: var(--space-1);
+}
+
+/* ---------- Drawings list popover ---------- */
+.k-objects-popover {
+  inline-size: min(380px, calc(100vw - 16px));
+}
+.k-objects-popover.k-popover--sheet {
+  inline-size: 100%;
+}
+.k-objects {
+  display: flex;
+  flex-direction: column;
+  min-block-size: 0;
+}
+.k-objects:focus {
+  outline: none;
+}
+.k-objects__header {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-3) var(--space-2);
+}
+.k-objects__title {
+  margin: 0;
+  font-size: var(--text-sm);
+  font-weight: var(--weight-bold);
+}
+.k-objects__count {
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+}
+.k-objects__note {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0 var(--space-3) var(--space-2);
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+}
+.k-objects__note > span {
+  flex: 1 1 auto;
+}
+.k-objects__list {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0 var(--space-1) var(--space-1);
+  list-style: none;
+}
+.k-objects__row {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  border-radius: var(--radius-sm);
+}
+.k-objects__row[data-selected] {
+  background: var(--accent-soft);
+}
+.k-objects__select {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: flex-start;
+  gap: var(--space-2);
+  min-inline-size: 0;
+  min-block-size: var(--row-h);
+  padding: var(--space-2);
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text);
+  font-size: var(--text-xs);
+  line-height: var(--leading-normal);
+  text-align: start;
+  cursor: pointer;
+}
+.k-objects__select:hover {
+  background: var(--bg-hover);
+}
+.k-objects__select > .k-icon {
+  margin-block-start: 1px;
+  color: var(--text-muted);
+}
+.k-objects__text {
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}
+.k-objects__row .k-btn {
+  flex: none;
+}

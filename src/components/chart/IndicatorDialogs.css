@@ -1,0 +1,167 @@
+/* Indicator picker and per-indicator settings dialogs. */
+.k-ind-dialog__tabs {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-block-size: 0;
+}
+.k-ind-dialog__panel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  /* Stable height so switching tabs or filtering does not make the dialog jump. */
+  min-block-size: min(420px, 60vh);
+}
+/* The tabs, the search field and the result of the last action stay in view while the list scrolls. */
+.k-ind-dialog__tabs > .k-tabs__list {
+  position: sticky;
+  inset-block-start: 0;
+  z-index: 2;
+  background: var(--bg-raised);
+}
+.k-ind-dialog__search {
+  position: sticky;
+  inset-block-start: calc(var(--row-h) + 1px);
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin-block-start: calc(var(--space-3) * -1);
+  padding-block: var(--space-3) var(--space-2);
+  background: var(--bg-raised);
+}
+.k-ind-dialog__feedback {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+  line-height: var(--leading-normal);
+}
+.k-ind-dialog__feedback:empty {
+  display: none;
+}
+.k-ind-dialog__feedback[data-tone='error'] {
+  color: var(--danger);
+}
+.k-ind-dialog__count {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+}
+.k-ind-group__title {
+  margin: var(--space-2) 0 var(--space-1);
+  color: var(--text-muted);
+  font-size: var(--text-2xs);
+  font-weight: var(--weight-bold);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+.k-ind-list {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.k-ind-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-block-size: var(--row-h);
+  padding: var(--space-2) 0;
+  border-block-end: 1px solid var(--border);
+}
+.k-ind-list > .k-ind-row:last-child {
+  border-block-end: 0;
+}
+.k-ind-row__text {
+  display: flex;
+  flex: 1 1 auto;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-2);
+  min-inline-size: 0;
+}
+.k-ind-row__name {
+  color: var(--text);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-medium);
+  overflow-wrap: anywhere;
+}
+.k-ind-row__short {
+  color: var(--text-muted);
+  font-weight: var(--weight-regular);
+}
+.k-ind-row__description {
+  flex: 1 0 100%;
+  order: 3;
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+  line-height: var(--leading-normal);
+  text-wrap: pretty;
+}
+.k-ind-row[data-hidden] .k-ind-row__name {
+  color: var(--text-muted);
+}
+.k-ind-row > .k-btn,
+.k-ind-row__actions {
+  flex: none;
+}
+.k-ind-row__actions {
+  display: flex;
+  gap: 2px;
+}
+
+/* ---------- Settings ---------- */
+.k-ind-settings {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+.k-ind-settings__group {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-inline-size: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.k-ind-settings__legend {
+  margin-block-end: var(--space-2);
+  padding: 0;
+  color: var(--text-muted);
+  font-size: var(--text-2xs);
+  font-weight: var(--weight-bold);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+.k-ind-settings__grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+  gap: var(--space-3);
+}
+.k-ind-settings__color {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+}
+.k-ind-settings__color-label {
+  flex: 0 0 96px;
+  color: var(--text);
+  font-size: var(--text-sm);
+}
+.k-ind-settings__note {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+}
+/* Remove sits apart from the confirming actions. */
+.k-ind-settings__remove {
+  margin-inline-end: auto;
+}
+@media (max-width: 767px) {
+  .k-ind-settings__remove {
+    margin-inline-end: 0;
+  }
+}

@@ -1,0 +1,296 @@
+.k-ticket {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-inline-size: 0;
+  container-type: inline-size;
+}
+
+.k-ticket__heading {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-medium);
+  line-height: var(--leading-tight);
+}
+
+/* ---------- Instrument: ticker, name, last price, session ---------- */
+.k-ticket__instrument {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-3);
+}
+
+.k-ticket__identity {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 2px;
+  min-inline-size: 0;
+}
+
+.k-ticket__name-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.k-ticket__ticker {
+  font-size: var(--text-lg);
+  font-weight: var(--weight-bold);
+  line-height: var(--leading-tight);
+}
+
+.k-ticket__name {
+  overflow: hidden;
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.k-ticket__quote {
+  display: flex;
+  gap: var(--space-3);
+  margin: 0;
+}
+
+.k-ticket__quote-side {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
+}
+
+.k-ticket__quote-side dt {
+  color: var(--text-muted);
+  font-size: var(--text-2xs);
+  font-weight: var(--weight-medium);
+  line-height: var(--leading-tight);
+}
+
+.k-ticket__quote-side dd {
+  margin: 0;
+  font-size: var(--text-sm);
+  line-height: var(--leading-tight);
+}
+
+.k-ticket__session {
+  display: flex;
+  flex: 1 0 100%;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-2);
+  margin: 0;
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+}
+
+.k-ticket__market {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: var(--space-1);
+  margin-inline-start: auto;
+}
+
+.k-ticket__source {
+  color: var(--text-muted);
+  font-size: var(--text-2xs);
+  line-height: var(--leading-tight);
+  white-space: nowrap;
+}
+
+/* ---------- Form ---------- */
+.k-ticket__form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-inline-size: 0;
+}
+
+/* One column: the two groups dissolve into the form, so its fields are one flat list. */
+.k-ticket__column {
+  display: contents;
+}
+
+/* Room for two columns: what is traded on the left, how much and at what price on the right. */
+@container (min-width: 420px) {
+  .k-ticket__form {
+    flex-direction: row;
+    align-items: flex-start;
+    gap: var(--space-4);
+  }
+
+  .k-ticket__column {
+    display: flex;
+    flex: 1 1 0;
+    flex-direction: column;
+    gap: var(--space-3);
+    min-inline-size: 0;
+  }
+}
+
+.k-ticket__group {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-inline-size: 0;
+}
+
+.k-ticket__help {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+  text-wrap: pretty;
+}
+
+.k-ticket__sizes {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-1) var(--space-2);
+}
+
+.k-ticket__sizes-label {
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+}
+
+.k-ticket__chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+}
+
+.k-ticket__chip {
+  padding-inline: var(--space-1);
+  font-variant-numeric: tabular-nums;
+}
+
+@media (pointer: coarse) {
+  .k-ticket__chips {
+    gap: var(--space-2);
+  }
+}
+
+/* ---------- Notices ---------- */
+.k-ticket__notice {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  margin: 0;
+  padding: var(--space-2);
+  border: 1px solid color-mix(in srgb, var(--warn) 32%, transparent);
+  border-radius: var(--radius-sm);
+  background: var(--warn-soft);
+  color: var(--text);
+  font-size: var(--text-xs);
+  text-wrap: pretty;
+}
+
+.k-ticket__notice-icon {
+  flex: none;
+  margin-block-start: 2px;
+  color: var(--warn);
+}
+
+/* ---------- Estimate ---------- */
+.k-ticket__estimate {
+  display: grid;
+  gap: var(--space-1);
+  margin: 0;
+  padding-block-start: var(--space-2);
+  border-block-start: 1px solid var(--border);
+}
+
+.k-ticket__estimate-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-3);
+  min-inline-size: 0;
+  line-height: var(--leading-tight);
+}
+
+.k-ticket__estimate-row dt {
+  flex: none;
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+}
+
+.k-ticket__estimate-row dd {
+  min-inline-size: 0;
+  margin: 0;
+  font-size: var(--text-xs);
+  text-align: end;
+  overflow-wrap: anywhere;
+}
+
+/* ---------- Errors, submit, confirmation ---------- */
+.k-ticket__form-error {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-1);
+  margin: 0;
+  color: color-mix(in srgb, var(--danger) 80%, var(--text));
+  font-size: var(--text-xs);
+}
+
+.k-ticket__form-error > svg {
+  flex: none;
+  margin-block-start: 2px;
+}
+
+.k-ticket__submit {
+  display: flex;
+  flex-direction: column;
+}
+
+/* A long label ("Sell 0.2500 BTCUSD limit 104,250.00") wraps onto a second line; it is never cut off. */
+.k-ticket__submit .k-btn {
+  block-size: auto;
+  min-block-size: var(--control-h-lg);
+  padding: var(--space-1) var(--space-2);
+  line-height: var(--leading-tight);
+  white-space: normal;
+}
+
+.k-ticket__submit .k-btn__label {
+  overflow: visible;
+  text-wrap: balance;
+}
+
+.k-ticket__status-line {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-1);
+  margin: var(--space-2) 0 0;
+  color: var(--text);
+  font-size: var(--text-xs);
+  text-wrap: pretty;
+}
+
+.k-ticket__status-line > svg {
+  flex: none;
+  margin-block-start: 2px;
+  color: var(--text-muted);
+}
+
+.k-ticket__status[data-tone='error'] .k-ticket__status-line {
+  color: color-mix(in srgb, var(--danger) 80%, var(--text));
+}
+
+.k-ticket__status[data-tone='error'] .k-ticket__status-line > svg {
+  color: inherit;
+}
+
+/* The view-only explanation sits in the ticket's column, not centred in a tall area. */
+.k-ticket > .k-empty {
+  min-block-size: 0;
+  padding-block: var(--space-4);
+}

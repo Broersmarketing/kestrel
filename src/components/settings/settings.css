@@ -1,0 +1,178 @@
+/* ---------- Keyboard shortcuts ---------- */
+.k-shortcuts {
+  /* One column on narrow dialogs, two when each can be at least 300px wide. */
+  columns: 2 300px;
+  column-gap: var(--space-8);
+}
+
+.k-shortcuts__group {
+  min-inline-size: 0;
+  margin-block-end: var(--space-5);
+  break-inside: avoid;
+}
+
+.k-shortcuts__title {
+  margin: 0 0 var(--space-1);
+  color: var(--text);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-bold);
+}
+
+.k-shortcuts__note {
+  margin: 0 0 var(--space-2);
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+  text-wrap: pretty;
+}
+
+.k-shortcuts__list {
+  margin: 0;
+}
+
+.k-shortcuts__row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  min-block-size: 30px;
+  padding-block: var(--space-1);
+  border-block-start: 1px solid var(--border);
+}
+
+.k-shortcuts__label {
+  min-inline-size: 0;
+  color: var(--text-muted);
+}
+
+.k-shortcuts__keys {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-1);
+  margin: 0;
+}
+
+.k-shortcuts__or {
+  color: var(--text-faint);
+  font-size: var(--text-2xs);
+}
+
+/* ---------- About the market data ---------- */
+.k-about {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  color: var(--text-muted);
+  text-wrap: pretty;
+}
+
+.k-about p {
+  margin: 0;
+}
+
+.k-about p + p {
+  margin-block-start: var(--space-2);
+}
+
+.k-about__lead {
+  display: flex;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  border: 1px solid color-mix(in srgb, var(--warn) 36%, transparent);
+  border-radius: var(--radius-md);
+  background: var(--warn-soft);
+  color: var(--text);
+}
+
+.k-about__lead-icon {
+  margin-block-start: 2px;
+  color: color-mix(in srgb, var(--warn) 62%, var(--text));
+}
+
+.k-about__status {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  font-size: var(--text-xs);
+}
+
+.k-about__status > svg {
+  flex: none;
+  margin-block-start: 1px;
+}
+
+.k-about__status--offline {
+  color: color-mix(in srgb, var(--danger) 70%, var(--text));
+}
+
+.k-about__list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  margin: 0;
+  padding-inline-start: var(--space-4);
+}
+
+.k-about__heading {
+  margin: 0 0 var(--space-1);
+  color: var(--text);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-bold);
+}
+
+.k-about__sessions {
+  display: flex;
+  flex-direction: column;
+  margin: var(--space-2) 0 0;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  list-style: none;
+}
+
+.k-about__session {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  padding: var(--space-2) var(--space-3);
+}
+
+.k-about__session + .k-about__session {
+  border-block-start: 1px solid var(--border);
+}
+
+.k-about__session-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-1) var(--space-2);
+}
+
+.k-about__market {
+  color: var(--text);
+  font-weight: var(--weight-medium);
+}
+
+.k-about__hours {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-5);
+  margin: 0;
+  font-size: var(--text-xs);
+}
+
+.k-about__hours > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-2);
+}
+
+.k-about__hours dt {
+  color: var(--text-muted);
+}
+
+.k-about__hours dd {
+  margin: 0;
+  color: var(--text);
+}

@@ -1,0 +1,153 @@
+/* Layout of the chart region: tool rail, stage (canvas + overlays), range bar. */
+.k-chart-area {
+  position: relative;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+  inline-size: 100%;
+  block-size: 100%;
+  min-inline-size: 0;
+  min-block-size: 0;
+  overflow: hidden;
+  background: var(--bg-surface);
+  color: var(--text);
+}
+.k-chart-area[data-layout='narrow'] {
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr);
+}
+.k-chart-area__main {
+  display: flex;
+  flex-direction: column;
+  min-inline-size: 0;
+  min-block-size: 0;
+}
+
+/* ---------- Stage ---------- */
+.k-chart-stage {
+  position: relative;
+  flex: 1 1 auto;
+  min-inline-size: 0;
+  min-block-size: 0;
+  overflow: hidden;
+  background: var(--chart-bg);
+  container: k-stage / inline-size;
+}
+.k-chart-stage__canvas {
+  position: absolute;
+  inset: 0;
+  transition: opacity var(--dur-med) var(--ease-out);
+}
+/* Bars of the previous interval while the new ones load: visibly not current. */
+.k-chart-stage[data-dimmed] .k-chart-stage__canvas {
+  opacity: 0.3;
+}
+
+/* ---------- Loading / error / empty ---------- */
+.k-chart-status {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  display: grid;
+  place-items: center;
+  overflow: auto;
+}
+.k-chart-status[data-kind='initial'],
+.k-chart-status[data-kind='message'] {
+  background: var(--chart-bg);
+}
+.k-chart-status__ghost {
+  position: absolute;
+  inset: 20% 14% 24% 6%;
+  display: flex;
+  align-items: flex-end;
+  gap: 1.4%;
+  opacity: 0.55;
+}
+.k-chart-status__ghost > * {
+  flex: 1 1 0;
+  min-inline-size: 0;
+}
+.k-chart-status__pill,
+.k-chart-history {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-1) var(--space-3);
+  min-block-size: 28px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-pill);
+  background: var(--bg-raised);
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+  white-space: nowrap;
+}
+.k-chart-status__pill {
+  position: relative;
+  max-inline-size: calc(100% - var(--space-4));
+}
+.k-chart-status__pill > span:last-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.k-chart-history {
+  position: absolute;
+  z-index: 3;
+  transform: translateY(-50%);
+  pointer-events: none;
+}
+
+/* ---------- Tool hint / hidden-drawings note ---------- */
+.k-tool-hint {
+  position: absolute;
+  z-index: 3;
+  transform: translateY(-100%);
+  pointer-events: none;
+}
+/* No room beside the zoom controls: sit above them. */
+.k-tool-hint[data-lift] {
+  transform: translateY(calc(-100% - var(--control-h) - var(--space-3)));
+}
+.k-tool-hint:empty {
+  display: none;
+}
+.k-tool-hint__body {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-block-size: 28px;
+  padding: var(--space-1) var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--bg-raised);
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+  line-height: var(--leading-tight);
+}
+.k-tool-hint__body > .k-icon {
+  flex: none;
+  color: var(--accent);
+}
+.k-tool-hint__text {
+  min-inline-size: 0;
+  text-wrap: pretty;
+}
+.k-tool-hint__text strong {
+  color: var(--text);
+  font-weight: var(--weight-bold);
+}
+.k-tool-hint__cancel {
+  flex: none;
+}
+.k-tool-hint__cancel .k-kbd {
+  margin-inline-start: var(--space-2);
+}
+/* No Escape key on a touch screen. */
+@media (pointer: coarse) {
+  .k-tool-hint__cancel .k-kbd {
+    display: none;
+  }
+}
+.k-tool-hint .k-btn {
+  pointer-events: auto;
+}

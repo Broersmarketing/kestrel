@@ -1,0 +1,463 @@
+/*
+ * Watchlist panel. The panel is a size container, so the row layout follows the panel's own width
+ * (a 320px sidebar, a tablet drawer or a full-width phone view), not the viewport.
+ *
+ *   narrow (default):  [ticker + tag / name] [sparkline] [last over change] [menu]
+ *   wide (>= 440px):   [ticker + tag / name] [sparkline] [last] [change] [menu]
+ */
+.k-wl {
+  --k-wl-menu-w: calc(var(--control-h) - 6px);
+  --k-wl-spark-w: 48px;
+  --k-wl-pad-start: var(--space-3);
+  --k-wl-pad-end: var(--space-1);
+  --k-wl-gap: var(--space-2);
+  --k-wl-head-h: 26px;
+  container: k-wl / inline-size;
+  display: flex;
+  flex-direction: column;
+  block-size: 100%;
+  min-block-size: 0;
+  min-inline-size: 0;
+  background: var(--bg-surface);
+  color: var(--text);
+}
+
+/* ---------- Header ---------- */
+.k-wl__header {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-1);
+  padding: var(--space-2);
+  border-block-end: 1px solid var(--border);
+}
+.k-wl .k-wl__switcher {
+  flex: 1 1 auto;
+  justify-content: flex-start;
+  min-inline-size: 0;
+  padding-inline: var(--space-2);
+  color: var(--text);
+  font-size: var(--text-md);
+  font-weight: var(--weight-bold);
+}
+.k-wl .k-wl__switcher .k-btn__content {
+  flex: 0 1 auto;
+}
+.k-wl .k-wl__switcher .k-btn__label {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-inline-size: 0;
+}
+.k-wl__switcher-name {
+  min-inline-size: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.k-wl__switcher-count {
+  flex: none;
+  min-inline-size: 20px;
+  padding: 2px 6px;
+  border-radius: var(--radius-pill);
+  background: var(--bg-hover);
+  color: var(--text-muted);
+  font-size: var(--text-2xs);
+  font-weight: var(--weight-medium);
+  line-height: 1.3;
+  text-align: center;
+}
+.k-wl__sort {
+  position: relative;
+}
+/* A sort other than the saved order is active: mark the control (the tooltip and name say which). */
+.k-wl__sort[data-sorted]::after {
+  content: '';
+  position: absolute;
+  inset-block-start: 5px;
+  inset-inline-end: 5px;
+  inline-size: 6px;
+  block-size: 6px;
+  border-radius: var(--radius-pill);
+  background: var(--accent);
+}
+.k-wl__menu-note {
+  max-inline-size: 240px;
+  margin: 0;
+  padding: var(--space-1) var(--space-2) var(--space-2);
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+  text-wrap: pretty;
+}
+
+/* ---------- Scroll area and grid ---------- */
+.k-wl__scroll {
+  flex: 1 1 0;
+}
+.k-wl__empty {
+  /* Keeps absolutely positioned children (visually hidden text) inside this scroll box. */
+  position: relative;
+  flex: 1 1 0;
+  min-block-size: 0;
+  overflow: auto;
+}
+.k-wl__grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto var(--k-wl-menu-w);
+  column-gap: var(--k-wl-gap);
+  align-content: start;
+  padding-block-end: var(--space-2);
+}
+
+/* Column labels */
+.k-wl__head {
+  position: sticky;
+  inset-block-start: 0;
+  z-index: 1;
+  display: flex;
+  grid-column: 1 / -1;
+  align-items: center;
+  gap: var(--space-1);
+  block-size: var(--k-wl-head-h);
+  padding-inline: var(--k-wl-pad-start) calc(var(--k-wl-pad-end) + var(--k-wl-menu-w) + var(--k-wl-gap));
+  border-block-end: 1px solid var(--border);
+  background: var(--bg-surface);
+  color: var(--text-muted);
+  font-size: var(--text-2xs);
+  font-weight: var(--weight-medium);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+.k-wl__head-cell--symbol {
+  flex: 1;
+  min-inline-size: 0;
+}
+.k-wl__head-cell--menu {
+  position: absolute;
+}
+
+/* Rows */
+.k-wl__row {
+  position: relative;
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+  grid-template-rows: auto auto;
+  align-content: center;
+  align-items: center;
+  row-gap: 1px;
+  min-block-size: max(var(--row-h), 44px);
+  padding-block: var(--space-1);
+  padding-inline: var(--k-wl-pad-start) var(--k-wl-pad-end);
+  border-block-end: 1px solid color-mix(in srgb, var(--border) 55%, transparent);
+  cursor: pointer;
+  scroll-margin-block-start: var(--k-wl-head-h);
+  -webkit-tap-highlight-color: transparent;
+}
+.k-wl__row:hover {
+  background: var(--bg-hover);
+}
+.k-wl__row:active {
+  background: var(--bg-active);
+}
+.k-wl__row:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: -2px;
+}
+.k-wl__row[aria-current='true'] {
+  background: var(--bg-raised);
+}
+.k-wl__row[aria-current='true']:hover {
+  background: var(--bg-hover);
+}
+/* The charted symbol: an accent bar on the leading edge (aria-current says the same to assistive tech). */
+.k-wl__row[aria-current='true']::before {
+  content: '';
+  position: absolute;
+  inset-block: 6px;
+  inset-inline-start: 0;
+  inline-size: 3px;
+  border-start-end-radius: 2px;
+  border-end-end-radius: 2px;
+  background: var(--accent);
+}
+
+.k-wl__cell {
+  min-inline-size: 0;
+}
+.k-wl__cell--symbol {
+  display: flex;
+  grid-row: 1 / span 2;
+  grid-column: 1;
+  flex-direction: column;
+  gap: 1px;
+}
+.k-wl__spark {
+  display: flex;
+  grid-row: 1 / span 2;
+  grid-column: 2;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-inline-size: 0;
+}
+.k-wl__cell--last {
+  grid-row: 1;
+  grid-column: 3;
+  align-self: end;
+  justify-self: end;
+}
+.k-wl__cell--chg {
+  grid-row: 2;
+  grid-column: 3;
+  align-self: start;
+  justify-self: end;
+}
+.k-wl__cell--menu {
+  display: flex;
+  grid-row: 1 / span 2;
+  grid-column: 4;
+  align-items: center;
+  justify-content: center;
+}
+
+.k-wl__line {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-inline-size: 0;
+  overflow: hidden;
+  white-space: nowrap;
+}
+.k-wl__ticker {
+  flex: none;
+  color: var(--text);
+  font-weight: var(--weight-bold);
+  line-height: var(--leading-tight);
+  letter-spacing: 0.01em;
+}
+.k-wl__tag {
+  flex: none;
+  padding-inline: 4px;
+  border: 1px solid var(--border-strong);
+  border-radius: 3px;
+  color: var(--text-muted);
+  font-size: var(--text-2xs);
+  font-weight: var(--weight-medium);
+  line-height: 14px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+.k-wl__closed {
+  color: var(--text-muted);
+  font-size: var(--text-2xs);
+  line-height: 1.1;
+  letter-spacing: 0.02em;
+}
+.k-wl__name {
+  overflow: hidden;
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+  line-height: var(--leading-tight);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.k-wl__price {
+  display: block;
+  padding-inline: 2px;
+  margin-inline-end: -2px;
+  color: var(--text);
+  font-size: var(--text-sm);
+  line-height: var(--leading-tight);
+  white-space: nowrap;
+}
+
+/* Sparkline */
+.k-spark {
+  display: block;
+  inline-size: var(--k-wl-spark-w);
+  block-size: 20px;
+  overflow: visible;
+}
+.k-spark polyline {
+  stroke: var(--text-muted);
+  vector-effect: non-scaling-stroke;
+}
+.k-spark--up polyline {
+  stroke: var(--up);
+}
+.k-spark--down polyline {
+  stroke: var(--down);
+}
+
+/* The row menu button is always there for keyboard and touch; with a mouse it appears on hover. */
+@media (hover: hover) and (pointer: fine) {
+  .k-wl .k-wl__more {
+    opacity: 0;
+  }
+  .k-wl .k-wl__row:hover .k-wl__more,
+  .k-wl .k-wl__row:focus-within .k-wl__more,
+  .k-wl .k-wl__more[aria-expanded='true'] {
+    opacity: 1;
+  }
+}
+
+/* ---------- Footer ---------- */
+.k-wl__footer {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-1) var(--space-3);
+  padding: var(--space-2) var(--space-3);
+  padding-block-end: max(var(--space-2), env(safe-area-inset-bottom, 0px));
+  border-block-start: 1px solid var(--border);
+  color: var(--text-muted);
+  font-size: var(--text-2xs);
+}
+.k-wl__source {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+/* ---------- Wide panel: last and change get their own columns ---------- */
+@container k-wl (min-width: 440px) {
+  .k-wl__grid {
+    --k-wl-spark-w: 64px;
+    --k-wl-gap: var(--space-3);
+    grid-template-columns: minmax(0, 1fr) auto minmax(84px, auto) minmax(80px, auto) var(--k-wl-menu-w);
+  }
+  .k-wl__head {
+    display: grid;
+    grid-template-columns: subgrid;
+    gap: 0;
+    padding-inline: var(--k-wl-pad-start) var(--k-wl-pad-end);
+  }
+  .k-wl__head-cell--symbol {
+    grid-column: 1 / span 2;
+  }
+  .k-wl__head-cell--last {
+    grid-column: 3;
+    justify-self: end;
+  }
+  .k-wl__head-cell--chg {
+    grid-column: 4;
+    justify-self: end;
+  }
+  .k-wl__head-sep {
+    display: none;
+  }
+  .k-wl__row {
+    grid-template-rows: auto;
+  }
+  .k-wl__cell--symbol,
+  .k-wl__spark,
+  .k-wl__cell--menu {
+    grid-row: 1;
+  }
+  .k-wl__cell--last {
+    grid-row: 1;
+    grid-column: 3;
+    align-self: center;
+  }
+  .k-wl__cell--chg {
+    grid-row: 1;
+    grid-column: 4;
+    align-self: center;
+  }
+  .k-wl__cell--menu {
+    grid-column: 5;
+  }
+}
+
+/* ---------- Very narrow panel: drop the sparkline before anything overlaps ---------- */
+@container k-wl (max-width: 259px) {
+  .k-wl__grid {
+    --k-wl-gap: 6px;
+  }
+  /* The "closed" caption stays; only the line goes. */
+  .k-wl .k-spark {
+    display: none;
+  }
+  .k-wl__count {
+    display: none;
+  }
+}
+
+/* ---------- Add-symbol popover ---------- */
+.k-wl-add {
+  inline-size: min(380px, calc(100vw - 16px));
+}
+.k-wl-add.k-popover--sheet {
+  inline-size: 100%;
+}
+.k-wl-add__header {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-2) var(--space-2) var(--space-3);
+  border-block-end: 1px solid var(--border);
+}
+.k-wl-add__title {
+  flex: 1;
+  min-inline-size: 0;
+  margin: 0;
+  overflow: hidden;
+  font-size: var(--text-sm);
+  font-weight: var(--weight-bold);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.k-wl-add__count {
+  flex: none;
+  color: var(--text-muted);
+  font-size: var(--text-2xs);
+}
+.k-wl-add__full {
+  margin: 0;
+  padding: var(--space-2) var(--space-3);
+  border-block-end: 1px solid var(--border);
+  background: var(--warn-soft);
+  color: var(--text);
+  font-size: var(--text-xs);
+}
+.k-wl-add__picker {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-block-size: 0;
+  padding: var(--space-2);
+}
+.k-wl-add__status {
+  flex: none;
+  min-block-size: calc(var(--text-xs) * 1.45 + var(--space-2) * 2);
+  margin: 0;
+  padding: var(--space-2) var(--space-3);
+  border-block-start: 1px solid var(--border);
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+}
+/* No message yet: collapse the line but keep the live region in the accessibility tree. */
+.k-wl-add__status:empty {
+  min-block-size: 0;
+  padding-block: 0;
+  border: 0;
+}
+.k-wl-add__status--danger {
+  color: color-mix(in srgb, var(--danger) 80%, var(--text));
+}
+.k-wl-add__toggle {
+  min-inline-size: 72px;
+}
+/* "Added" is a quiet confirmation (check mark + word), not another accent-coloured control. */
+.k-wl-add .k-wl-add__toggle[aria-pressed='true'] {
+  --k-btn-bg: transparent;
+  --k-btn-bg-hover: var(--bg-hover);
+  --k-btn-bg-active: var(--bg-active);
+  --k-btn-border: transparent;
+  color: var(--text-muted);
+}

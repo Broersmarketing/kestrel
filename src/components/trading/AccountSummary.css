@@ -1,0 +1,108 @@
+.k-account {
+  min-inline-size: 0;
+}
+
+.k-account__list {
+  margin: 0;
+}
+
+.k-account__stat {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-inline-size: 0;
+}
+
+.k-account__label {
+  color: var(--text-muted);
+  font-size: var(--text-2xs);
+  font-weight: var(--weight-medium);
+  line-height: var(--leading-tight);
+  white-space: nowrap;
+}
+
+.k-account__value {
+  margin: 0;
+  color: var(--text);
+  font-size: var(--text-sm);
+  line-height: var(--leading-tight);
+  white-space: nowrap;
+}
+
+/* The shared change component sets its own size; keep it on the tile's baseline grid. */
+.k-account__value .k-change {
+  font-size: inherit;
+}
+
+/* ---------- Row: one line, scrolls sideways when the panel is too narrow ---------- */
+.k-account--row {
+  /* Keeps absolutely positioned children (visually hidden text) inside this scroll box. */
+  position: relative;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
+  border-radius: var(--radius-sm);
+}
+
+.k-account--row::-webkit-scrollbar {
+  display: none;
+}
+
+.k-account--row:focus-visible {
+  outline-offset: -2px;
+}
+
+.k-account--row .k-account__list {
+  display: flex;
+  align-items: stretch;
+  inline-size: max-content;
+}
+
+.k-account--row .k-account__stat {
+  flex: none;
+  justify-content: center;
+  padding-inline: var(--space-3);
+  border-inline-start: 1px solid var(--border);
+}
+
+.k-account--row .k-account__stat:first-child {
+  padding-inline-start: 0;
+  border-inline-start: 0;
+}
+
+/* ---------- Grid: three columns, two when narrow, one line of six when wide ---------- */
+.k-account--grid {
+  container-type: inline-size;
+}
+
+.k-account--grid .k-account__list {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 1px;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--border);
+}
+
+@container (max-width: 339px) {
+  .k-account--grid .k-account__list {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@container (min-width: 720px) {
+  .k-account--grid .k-account__list {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
+}
+
+.k-account--grid .k-account__stat {
+  gap: var(--space-1);
+  padding: var(--space-2) var(--space-3);
+  background: var(--bg-surface);
+}
+
+.k-account--grid .k-account__value {
+  font-size: var(--text-md);
+}

@@ -1,0 +1,48 @@
+.k-statusbar {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+  min-block-size: 24px;
+  padding-inline: max(var(--space-3), env(safe-area-inset-left, 0px)) max(var(--space-3), env(safe-area-inset-right, 0px));
+  padding-block-end: env(safe-area-inset-bottom, 0px);
+  border-block-start: 1px solid var(--border);
+  background: var(--bg-surface);
+  color: var(--text-muted);
+  font-size: var(--text-2xs);
+  white-space: nowrap;
+}
+
+.k-statusbar__notice {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-inline-size: 0;
+  overflow: hidden;
+  color: var(--text-muted);
+}
+
+.k-statusbar__notice--offline {
+  color: color-mix(in srgb, var(--danger) 70%, var(--text));
+}
+
+.k-statusbar__notice > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.k-statusbar__notice strong {
+  font-weight: var(--weight-medium);
+}
+
+.k-statusbar__clock {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+.k-statusbar__zone {
+  color: var(--text-muted);
+}

@@ -1,0 +1,285 @@
+/*
+ * Paper-trading panel. The layout follows the panel's own width (data-ticket / data-density are
+ * set from a ResizeObserver), not the viewport, so it works in any slot the shell gives it.
+ */
+.k-trade {
+  display: flex;
+  flex-direction: column;
+  inline-size: 100%;
+  block-size: 100%;
+  min-inline-size: 0;
+  min-block-size: 0;
+  overflow: hidden;
+  background: var(--bg-surface);
+  color: var(--text);
+  font-size: var(--text-sm);
+}
+
+/* ---------- Header: title, account summary, actions ---------- */
+.k-trade__header {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-2) var(--space-4);
+  min-inline-size: 0;
+  padding: var(--space-1) var(--space-2) var(--space-1) var(--space-3);
+  border-block-end: 1px solid var(--border);
+}
+
+.k-trade__title {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-2);
+  min-block-size: var(--control-h);
+}
+
+.k-trade__heading {
+  margin: 0;
+  font-size: var(--text-sm);
+  font-weight: var(--weight-bold);
+  line-height: var(--leading-tight);
+  white-space: nowrap;
+}
+
+.k-trade__summary {
+  flex: 1 1 0;
+}
+
+.k-trade__actions {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-1);
+  margin-inline-start: auto;
+}
+
+/* Too narrow for one line: the summary gets a row of its own under the title and actions. */
+.k-trade[data-ticket='drawer'] .k-trade__header,
+.k-trade--stack .k-trade__header {
+  flex-wrap: wrap;
+}
+
+.k-trade[data-ticket='drawer'] .k-trade__summary,
+.k-trade--stack .k-trade__summary {
+  flex: 1 0 100%;
+  order: 3;
+}
+
+.k-trade[data-ticket='drawer'] .k-trade__summary {
+  padding-block-end: var(--space-1);
+}
+
+/* ---------- Body ---------- */
+.k-trade__body {
+  display: flex;
+  flex: 1 1 0;
+  min-inline-size: 0;
+  min-block-size: 0;
+}
+
+.k-trade__tables {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  min-inline-size: 0;
+  min-block-size: 0;
+}
+
+.k-trade__tabs {
+  flex: 1 1 0;
+}
+
+.k-trade__tabbar {
+  display: flex;
+  flex: none;
+  align-items: stretch;
+  min-inline-size: 0;
+}
+
+.k-trade__tablist {
+  flex: 1 1 auto;
+  min-inline-size: 0;
+}
+
+.k-trade__tabtools {
+  display: flex;
+  flex: none;
+  align-items: center;
+  padding-inline: var(--space-2);
+  border-block-end: 1px solid var(--border);
+}
+
+.k-trade__paneltools {
+  display: flex;
+  justify-content: flex-end;
+  padding: var(--space-1) var(--space-3);
+  border-block-end: 1px solid var(--border);
+}
+
+.k-trade__panel {
+  /* Keeps absolutely positioned children (visually hidden text) inside this scroll box. */
+  position: relative;
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: var(--border-strong) transparent;
+}
+
+/* ---------- Inline notice (also the live region for action results) ---------- */
+.k-trade__notice {
+  flex: none;
+}
+
+.k-trade__notice-line {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0;
+  padding: var(--space-1) var(--space-2) var(--space-1) var(--space-3);
+  border-block-end: 1px solid var(--border);
+  background: var(--info-soft);
+  color: var(--text);
+  font-size: var(--text-xs);
+}
+
+.k-trade__notice[data-tone='warn'] .k-trade__notice-line {
+  background: var(--warn-soft);
+}
+
+.k-trade__notice-line > svg {
+  flex: none;
+  color: var(--info);
+}
+
+.k-trade__notice[data-tone='warn'] .k-trade__notice-line > svg {
+  color: var(--warn);
+}
+
+.k-trade__notice-text {
+  flex: 1 1 auto;
+  min-inline-size: 0;
+}
+
+/* ---------- Ticket column (dock) ---------- */
+.k-trade--dock .k-trade__ticket {
+  /* Keeps absolutely positioned children (visually hidden text) inside this scroll box. */
+  position: relative;
+  flex: none;
+  inline-size: 300px;
+  min-block-size: 0;
+  padding: var(--space-2) var(--space-3);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border-inline-start: 1px solid var(--border);
+  scrollbar-width: thin;
+  scrollbar-color: var(--border-strong) transparent;
+}
+
+.k-trade--dock[data-ticket-size='double'] .k-trade__ticket {
+  inline-size: 484px;
+}
+
+.k-trade--dock[data-ticket-size='wide'] .k-trade__ticket {
+  inline-size: 520px;
+}
+
+/*
+ * In a short dock the order button stays in view while the rest of the ticket scrolls under it
+ * (fading out at the top edge). The negative offsets let it cover the slot's bottom padding.
+ */
+.k-trade--dock .k-trade__ticket .k-ticket__submit {
+  position: sticky;
+  inset-block-end: calc(var(--space-2) * -1);
+  margin-block: calc(var(--space-3) * -1) calc(var(--space-2) * -1);
+  padding-block: var(--space-3) var(--space-2);
+  background: linear-gradient(to bottom, transparent, var(--bg-surface) var(--space-3));
+}
+
+/* ---------- Stack: one scrolling column ---------- */
+.k-trade--stack {
+  /* Keeps absolutely positioned children (visually hidden text) inside this scroll box. */
+  position: relative;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding-block-end: env(safe-area-inset-bottom, 0px);
+  scrollbar-width: thin;
+  scrollbar-color: var(--border-strong) transparent;
+}
+
+.k-trade--stack .k-trade__header {
+  gap: var(--space-2);
+  padding: var(--space-2) max(var(--space-3), env(safe-area-inset-right, 0px)) var(--space-3)
+    max(var(--space-3), env(safe-area-inset-left, 0px));
+  border-block-end: 0;
+}
+
+.k-trade--stack .k-trade__body {
+  flex: none;
+  flex-direction: column;
+}
+
+.k-trade--stack .k-trade__ticket {
+  padding: var(--space-3) max(var(--space-3), env(safe-area-inset-right, 0px)) var(--space-4)
+    max(var(--space-3), env(safe-area-inset-left, 0px));
+  border-block: 1px solid var(--border);
+}
+
+.k-trade--stack .k-trade__tables,
+.k-trade--stack .k-trade__tabs {
+  flex: none;
+}
+
+.k-trade--stack .k-trade__tabbar {
+  position: sticky;
+  inset-block-start: 0;
+  z-index: 1;
+  background: var(--bg-surface);
+}
+
+.k-trade--stack .k-trade__tablist {
+  padding-inline: max(var(--space-2), env(safe-area-inset-left, 0px)) max(var(--space-2), env(safe-area-inset-right, 0px));
+}
+
+.k-trade--stack .k-trade__panel {
+  overflow: visible;
+  min-block-size: 160px;
+}
+
+/* ---------- "How paper trading works" ---------- */
+.k-trade__rules {
+  inline-size: min(440px, 100vw - 16px);
+  padding: var(--space-3) var(--space-4) var(--space-4);
+}
+
+.k-popover--sheet.k-trade__rules {
+  inline-size: 100%;
+}
+
+.k-trade__rules-title {
+  margin: 0 0 var(--space-2);
+  font-size: var(--text-md);
+  font-weight: var(--weight-bold);
+  line-height: var(--leading-tight);
+}
+
+.k-trade__rules-list {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0;
+  padding-inline-start: var(--space-5);
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+  line-height: var(--leading-normal);
+  text-wrap: pretty;
+}
+
+.k-trade__rules-list li::marker {
+  color: var(--text-faint);
+  font-variant-numeric: tabular-nums;
+}
+
+/* The ticket supplies its own spacing inside the drawer body. */
+.k-trade__drawer .k-drawer__body {
+  padding-inline: var(--space-4);
+}

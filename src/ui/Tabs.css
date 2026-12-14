@@ -1,0 +1,103 @@
+.k-tabs {
+  display: flex;
+  flex-direction: column;
+  min-block-size: 0;
+  min-inline-size: 0;
+}
+.k-tabs__list {
+  display: flex;
+  flex: none;
+  align-items: stretch;
+  gap: var(--space-1);
+  padding-inline: var(--space-2);
+  border-block-end: 1px solid var(--border);
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.k-tabs__list::-webkit-scrollbar {
+  display: none;
+}
+.k-tabs__tab {
+  position: relative;
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  min-block-size: var(--row-h);
+  padding: 0 var(--space-2);
+  border: 0;
+  border-radius: var(--radius-sm) var(--radius-sm) 0 0;
+  background: transparent;
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-medium);
+  white-space: nowrap;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition:
+    color var(--dur-fast) var(--ease-out),
+    background-color var(--dur-fast) var(--ease-out);
+}
+.k-tabs__list--full .k-tabs__tab {
+  flex: 1 1 0;
+}
+.k-tabs__tab::after {
+  content: '';
+  position: absolute;
+  inset-inline: var(--space-2);
+  inset-block-end: 0;
+  block-size: 2px;
+  border-radius: var(--radius-pill) var(--radius-pill) 0 0;
+  background: var(--accent);
+  opacity: 0;
+  transform: scaleX(0.6);
+  transition:
+    opacity var(--dur-fast) var(--ease-out),
+    transform var(--dur-med) var(--ease-out);
+}
+.k-tabs__tab:hover {
+  color: var(--text);
+  background: var(--bg-hover);
+}
+.k-tabs__tab:active {
+  background: var(--bg-active);
+}
+.k-tabs__tab[aria-selected='true'] {
+  color: var(--text);
+}
+.k-tabs__tab[aria-selected='true']::after {
+  opacity: 1;
+  transform: none;
+}
+.k-tabs__tab:focus-visible {
+  outline-offset: -2px;
+}
+.k-tabs__tab:disabled {
+  color: var(--text-faint);
+  cursor: not-allowed;
+  background: transparent;
+}
+.k-tabs__count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-inline-size: 18px;
+  block-size: 18px;
+  padding-inline: 5px;
+  border-radius: var(--radius-pill);
+  background: var(--bg-active);
+  color: var(--text);
+  font-size: var(--text-2xs);
+  line-height: 1;
+}
+.k-tabs__panel {
+  flex: 1 1 auto;
+  min-block-size: 0;
+}
+.k-tabs__panel:focus-visible {
+  outline-offset: -2px;
+}
+.k-tabs__panel[hidden] {
+  display: none;
+}

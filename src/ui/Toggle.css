@@ -1,0 +1,149 @@
+/* Switch and Checkbox. */
+
+.k-switch,
+.k-checkbox {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-block-size: var(--hit-min);
+  color: var(--text);
+  font-size: var(--text-sm);
+  cursor: pointer;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+.k-switch--label-first {
+  display: flex;
+  flex-direction: row-reverse;
+  justify-content: space-between;
+}
+.k-switch--disabled,
+.k-checkbox--disabled {
+  color: var(--text-faint);
+  cursor: not-allowed;
+}
+
+/* ---------- Switch ---------- */
+.k-switch__track {
+  position: relative;
+  flex: none;
+  inline-size: 32px;
+  block-size: 18px;
+  margin: 0;
+  padding: 0;
+  /* --text-faint keeps the control boundary at >= 3:1 against every surface (WCAG 1.4.11). */
+  border: 1px solid var(--text-faint);
+  border-radius: var(--radius-pill);
+  background: var(--bg-sunken);
+  cursor: inherit;
+  transition:
+    background-color var(--dur-fast) var(--ease-out),
+    border-color var(--dur-fast) var(--ease-out);
+}
+.k-switch__track::before {
+  content: '';
+  position: absolute;
+  inset-inline: min(0px, calc((100% - var(--hit-min)) / 2));
+  inset-block: min(0px, calc((100% - var(--hit-min)) / 2));
+}
+.k-switch__thumb {
+  position: absolute;
+  inset-block-start: 2px;
+  inset-inline-start: 2px;
+  inline-size: 12px;
+  block-size: 12px;
+  border-radius: var(--radius-pill);
+  background: var(--text-muted);
+  transition:
+    transform var(--dur-med) var(--ease-out),
+    background-color var(--dur-fast) var(--ease-out);
+}
+.k-switch__track:hover {
+  border-color: var(--text-muted);
+}
+.k-switch__track:active .k-switch__thumb {
+  transform: scale(0.9);
+}
+.k-switch__track[aria-checked='true'] {
+  border-color: var(--accent);
+  background: var(--accent);
+}
+.k-switch__track[aria-checked='true'] .k-switch__thumb {
+  background: var(--text-on-accent);
+  transform: translateX(14px);
+}
+[dir='rtl'] .k-switch__track[aria-checked='true'] .k-switch__thumb {
+  transform: translateX(-14px);
+}
+.k-switch__track[aria-checked='true']:hover {
+  border-color: var(--accent-hover);
+  background: var(--accent-hover);
+}
+.k-switch__track:disabled {
+  opacity: 0.45;
+}
+
+/* ---------- Checkbox ---------- */
+/* A checkbox without a visible label is only 16px wide; widen its hit area to the minimum. */
+.k-checkbox::before {
+  content: '';
+  position: absolute;
+  inset-block: 0;
+  inset-inline: min(0px, calc((100% - var(--hit-min)) / 2));
+}
+.k-checkbox__input {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: 0;
+  inline-size: 16px;
+  block-size: 16px;
+  margin-block: auto;
+  margin-inline: 0;
+  opacity: 0;
+  cursor: inherit;
+}
+.k-checkbox__box {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  inline-size: 16px;
+  block-size: 16px;
+  border: 1px solid var(--text-faint);
+  border-radius: 4px;
+  background: var(--bg-sunken);
+  color: var(--text-on-accent);
+  transition:
+    background-color var(--dur-fast) var(--ease-out),
+    border-color var(--dur-fast) var(--ease-out);
+}
+.k-checkbox__check,
+.k-checkbox__dash {
+  display: none;
+  stroke-width: 2.6;
+}
+.k-checkbox:hover .k-checkbox__box {
+  border-color: var(--text-muted);
+}
+.k-checkbox__input:checked + .k-checkbox__box,
+.k-checkbox__input:indeterminate + .k-checkbox__box {
+  border-color: var(--accent);
+  background: var(--accent);
+}
+.k-checkbox__input:checked:not(:indeterminate) + .k-checkbox__box .k-checkbox__check {
+  display: block;
+}
+.k-checkbox__input:indeterminate + .k-checkbox__box .k-checkbox__dash {
+  display: block;
+}
+.k-checkbox__input:active + .k-checkbox__box {
+  transform: scale(0.94);
+}
+.k-checkbox__input:focus-visible + .k-checkbox__box {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+.k-checkbox__input:disabled + .k-checkbox__box {
+  opacity: 0.45;
+}

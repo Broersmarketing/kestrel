@@ -1,0 +1,83 @@
+.k-bottomnav {
+  flex: none;
+  padding-block-end: env(safe-area-inset-bottom, 0px);
+  padding-inline: env(safe-area-inset-left, 0px) env(safe-area-inset-right, 0px);
+  border-block-start: 1px solid var(--border);
+  background: var(--bg-surface);
+}
+
+.k-bottomnav__list {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.k-bottomnav__item {
+  display: flex;
+  min-inline-size: 0;
+}
+
+.k-bottomnav__button {
+  position: relative;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  min-inline-size: 0;
+  min-block-size: 54px;
+  padding: var(--space-1) 2px;
+  border: 0;
+  background: transparent;
+  color: var(--text-muted);
+  font-size: var(--text-2xs);
+  font-weight: var(--weight-medium);
+  line-height: 1.1;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition: color var(--dur-fast) var(--ease-out);
+}
+
+/* The current destination is marked by a bar and heavier text as well as by colour. */
+.k-bottomnav__button::before {
+  content: '';
+  position: absolute;
+  inset-block-start: -1px;
+  inset-inline: 22%;
+  block-size: 2px;
+  border-radius: 0 0 var(--radius-pill) var(--radius-pill);
+  background: var(--accent);
+  opacity: 0;
+  transform: scaleX(0.5);
+  transition:
+    opacity var(--dur-fast) var(--ease-out),
+    transform var(--dur-med) var(--ease-out);
+}
+
+.k-bottomnav__button:active {
+  background: var(--bg-hover);
+}
+
+.k-bottomnav__button[aria-current='page'] {
+  color: color-mix(in srgb, var(--accent) 72%, var(--text));
+  font-weight: var(--weight-bold);
+}
+
+.k-bottomnav__button[aria-current='page']::before {
+  opacity: 1;
+  transform: none;
+}
+
+.k-bottomnav__button:focus-visible {
+  outline-offset: -3px;
+}
+
+.k-bottomnav__label {
+  max-inline-size: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

@@ -1,0 +1,94 @@
+/* Toolbar for the selected drawing: floats inside the plot, or docks under it on phones. */
+.k-inspector {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-1) var(--space-2);
+  border: 1px solid var(--border);
+  background: var(--bg-raised);
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+  white-space: nowrap;
+}
+.k-inspector > * {
+  flex: none;
+}
+.k-inspector[data-variant='float'] {
+  position: absolute;
+  z-index: 3;
+  max-inline-size: calc(100% - var(--space-4));
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-pop);
+}
+/* Docked: every control stays visible; the row wraps instead of scrolling. */
+.k-inspector[data-variant='docked'] {
+  flex-wrap: wrap;
+  justify-content: space-between;
+  border-inline: 0;
+  border-block-end: 0;
+  padding-inline: max(var(--space-2), env(safe-area-inset-left, 0px)) max(var(--space-2), env(safe-area-inset-right, 0px));
+}
+.k-inspector__type {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding-inline-end: var(--space-2);
+  border-inline-end: 1px solid var(--border);
+  color: var(--text);
+  font-weight: var(--weight-medium);
+}
+.k-inspector__color {
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+  inline-size: var(--control-h);
+  block-size: var(--control-h);
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  cursor: pointer;
+}
+/* Keeps a comfortable hit target on coarse pointers, like the kit's buttons. */
+.k-inspector__color::before {
+  content: '';
+  position: absolute;
+  inset: min(0px, calc((100% - var(--hit-min)) / 2));
+}
+.k-inspector__color:hover,
+.k-inspector__color[aria-expanded='true'] {
+  background: var(--bg-hover);
+}
+.k-inspector__swatch {
+  inline-size: 16px;
+  block-size: 16px;
+  border-radius: var(--radius-pill);
+  background: var(--k-swatch);
+  box-shadow: 0 0 0 1px var(--border-strong);
+}
+.k-inspector__palette {
+  padding: var(--space-3);
+}
+/* Line samples inside the width and style segments. */
+.k-inspector__stroke {
+  display: block;
+  inline-size: 18px;
+  block-size: 0;
+  border-block-start: var(--k-stroke, 2px) solid currentColor;
+}
+.k-inspector__stroke[data-style='dashed'] {
+  border-block-start-style: dashed;
+}
+.k-inspector__stroke[data-style='dotted'] {
+  border-block-start-style: dotted;
+}
+@container k-stage (max-width: 760px) {
+  .k-inspector[data-variant='float'] .k-inspector__type-label {
+    display: none;
+  }
+}
+@container k-chart-main (max-width: 360px) {
+  .k-inspector[data-variant='docked'] .k-inspector__type-label {
+    display: none;
+  }
+}

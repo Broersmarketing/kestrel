@@ -1,0 +1,167 @@
+.k-btn {
+  --k-btn-h: var(--control-h);
+  --k-btn-bg: transparent;
+  --k-btn-bg-hover: var(--bg-hover);
+  --k-btn-bg-active: var(--bg-active);
+  --k-btn-fg: var(--text);
+  --k-btn-border: transparent;
+  position: relative;
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  block-size: var(--k-btn-h);
+  min-inline-size: var(--k-btn-h);
+  margin: 0;
+  padding-block: 0;
+  padding-inline: var(--space-3);
+  border: 1px solid var(--k-btn-border);
+  border-radius: var(--radius-sm);
+  background: var(--k-btn-bg);
+  color: var(--k-btn-fg);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-medium);
+  line-height: 1;
+  white-space: nowrap;
+  text-decoration: none;
+  cursor: pointer;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+  transition:
+    background-color var(--dur-fast) var(--ease-out),
+    border-color var(--dur-fast) var(--ease-out),
+    color var(--dur-fast) var(--ease-out),
+    transform var(--dur-fast) var(--ease-out);
+}
+/* Keeps a comfortable hit target on coarse pointers even for compact buttons. */
+.k-btn::before {
+  content: '';
+  position: absolute;
+  inset-inline: min(0px, calc((100% - var(--hit-min)) / 2));
+  inset-block: min(0px, calc((100% - var(--hit-min)) / 2));
+}
+.k-btn__content {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  min-inline-size: 0;
+}
+.k-btn__label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.k-btn:hover {
+  background: var(--k-btn-bg-hover);
+}
+.k-btn:active {
+  background: var(--k-btn-bg-active);
+  transform: scale(0.98);
+}
+
+/* ---------- Sizes ---------- */
+.k-btn--sm {
+  --k-btn-h: calc(var(--control-h) - 6px);
+  padding-inline: var(--space-2);
+  font-size: var(--text-xs);
+}
+.k-btn--sm .k-btn__content {
+  gap: var(--space-1);
+}
+.k-btn--lg {
+  --k-btn-h: var(--control-h-lg);
+  padding-inline: var(--space-4);
+  font-size: var(--text-md);
+}
+.k-btn--full {
+  display: flex;
+  inline-size: 100%;
+}
+.k-btn--icon {
+  inline-size: var(--k-btn-h);
+  padding-inline: 0;
+}
+
+/* ---------- Variants ---------- */
+.k-btn--secondary {
+  --k-btn-bg: var(--bg-raised);
+  --k-btn-border: var(--border-strong);
+}
+.k-btn--ghost {
+  --k-btn-fg: var(--text-muted);
+}
+.k-btn--ghost:hover,
+.k-btn--ghost:active {
+  color: var(--text);
+}
+.k-btn--primary {
+  --k-btn-bg: var(--accent);
+  --k-btn-bg-hover: var(--accent-hover);
+  --k-btn-bg-active: var(--accent-hover);
+  --k-btn-fg: var(--text-on-accent);
+}
+.k-btn--danger {
+  --k-btn-bg: var(--danger);
+  --k-btn-bg-hover: color-mix(in srgb, var(--danger) 86%, var(--text));
+  --k-btn-bg-active: color-mix(in srgb, var(--danger) 76%, var(--text));
+  --k-btn-fg: var(--text-on-down);
+}
+.k-btn--buy {
+  --k-btn-bg: var(--up);
+  --k-btn-bg-hover: color-mix(in srgb, var(--up) 86%, var(--text));
+  --k-btn-bg-active: color-mix(in srgb, var(--up) 76%, var(--text));
+  --k-btn-fg: var(--text-on-up);
+}
+.k-btn--sell {
+  --k-btn-bg: var(--down);
+  --k-btn-bg-hover: color-mix(in srgb, var(--down) 86%, var(--text));
+  --k-btn-bg-active: color-mix(in srgb, var(--down) 76%, var(--text));
+  --k-btn-fg: var(--text-on-down);
+}
+.k-btn--primary,
+.k-btn--danger,
+.k-btn--buy,
+.k-btn--sell {
+  font-weight: var(--weight-bold);
+}
+
+/* ---------- Toggle (aria-pressed) ---------- */
+.k-btn[aria-pressed='true'] {
+  --k-btn-bg: var(--accent-soft);
+  --k-btn-bg-hover: var(--accent-soft);
+  --k-btn-bg-active: var(--accent-soft);
+  --k-btn-border: color-mix(in srgb, var(--accent) 55%, transparent);
+  /* Pulled towards the text colour so labels keep >= 4.5:1 on the accent tint. */
+  color: color-mix(in srgb, var(--accent) 70%, var(--text));
+}
+.k-btn[aria-expanded='true']:not([aria-pressed='true']) {
+  background: var(--k-btn-bg-active);
+}
+.k-btn--ghost[aria-expanded='true'] {
+  color: var(--text);
+}
+
+/* ---------- Disabled / loading ---------- */
+.k-btn:disabled,
+.k-btn[aria-disabled='true'] {
+  cursor: not-allowed;
+}
+.k-btn:disabled {
+  opacity: 0.45;
+}
+.k-btn:disabled:hover,
+.k-btn:disabled:active,
+.k-btn--loading:hover,
+.k-btn--loading:active {
+  background: var(--k-btn-bg);
+  transform: none;
+}
+.k-btn--loading .k-btn__content {
+  opacity: 0;
+}
+.k-btn__spinner {
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  color: inherit;
+}

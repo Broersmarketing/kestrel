@@ -1,0 +1,76 @@
+.k-change {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 0.35em;
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+  line-height: var(--leading-tight);
+  white-space: nowrap;
+}
+.k-change--sm {
+  font-size: var(--text-xs);
+}
+.k-change--lg {
+  font-size: var(--text-lg);
+}
+.k-change--up {
+  color: var(--up);
+}
+.k-change--down {
+  color: var(--down);
+}
+.k-change__arrow {
+  font-family: var(--font-ui);
+  font-size: 0.72em;
+  line-height: 1;
+  transform: translateY(-0.08em);
+}
+
+/* ---------- FlashValue ---------- */
+.k-flash {
+  display: inline-block;
+  border-radius: 3px;
+  /* The tint is painted with an outset shadow-free background, so the box never changes size. */
+  background-color: transparent;
+}
+.k-flash--up-a {
+  animation: k-flash-up-a 700ms var(--ease-out);
+}
+.k-flash--up-b {
+  animation: k-flash-up-b 700ms var(--ease-out);
+}
+.k-flash--down-a {
+  animation: k-flash-down-a 700ms var(--ease-out);
+}
+.k-flash--down-b {
+  animation: k-flash-down-b 700ms var(--ease-out);
+}
+/* Two identical keyframe sets per direction: switching between them restarts the animation. */
+@keyframes k-flash-up-a {
+  from {
+    background-color: var(--up-soft);
+  }
+}
+@keyframes k-flash-up-b {
+  from {
+    background-color: var(--up-soft);
+  }
+}
+@keyframes k-flash-down-a {
+  from {
+    background-color: var(--down-soft);
+  }
+}
+@keyframes k-flash-down-b {
+  from {
+    background-color: var(--down-soft);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .k-flash--up-a,
+  .k-flash--up-b,
+  .k-flash--down-a,
+  .k-flash--down-b {
+    animation: none;
+  }
+}

@@ -1,0 +1,300 @@
+import { createDrawingLayer } from './layer';
+import { RECT_FILL_ALPHA, crisp, dashPattern, fibLabel, renderDrawing, renderHandles } from './render';
+import { TEST_THEME, drawingAt, makeCoords, makeCtx, makeHost, ptr } from './test-utils';
+import type { Drawing, DrawingType } from './types';
+import { DRAWING_TYPES } from './types';
+
+const fmt = (p: number): string => p.toFixed(2);
+
+function fixture(type: DrawingType, extra: Partial<Drawing> = {}): Drawing {
+  const pixels: [number, number][] = type === 'hline' || type === 'vline' ? [[150, 120]] : [[100, 100], [300, 220]];
+  return drawingAt(type, pixels, extra);
+}
+
+describe('dashPattern', () => {
+  it('is empty for solid lines', () => {
+    expect(dashPattern('solid', 3)).toEqual([]);
+  });
+
+  it('scales dashes and dots with the line width', () => {
+    expect(dashPattern('dashed', 1)).toEqual([6, 4]);
+    expect(dashPattern('dashed', 3)).toEqual([18, 12]);
+    expect(dashPattern('dotted', 2)).toEqual([3, 6]);
+  });
+
+  it('clamps unusable widths', () => {
+    expect(dashPattern('dashed', 0)).toEqual([6, 4]);
+    expect(dashPattern('dashed', 99)).toEqual([24, 16]);
+  });
+});
+
+describe('crisp', () => {
+  it('puts odd widths on half pixels and even widths on whole pixels', () => {
+    expect(crisp(10.2, 1)).toBe(10.5);
+    expect(crisp(10.9, 3)).toBe(10.5);
+    expect(crisp(10.2, 2)).toBe(10);
+    expect(crisp(10.6, 4)).toBe(11);
+  });
+});
+
+describe('fibLabel', () => {
+  it('joins the ratio and the formatted price with two spaces', () => {
+    expect(fibLabel(0.618, 123.451, fmt)).toBe('0.618  123.45');
+    expect(fibLabel(0, 99, fmt)).toBe('0  99.00');
+    expect(fibLabel(1, 150, fmt)).toBe('1  150.00');
+  });
+});
+
+describe('renderDrawing', () => {
+  const coords = makeCoords();
+  const states = [
+    { name: 'normal', state: {} },
+    { name: 'selected', state: { selected: true } },
+    { name: 'hovered', state: { hovered: true } },
+  ];
+
+  for (const type of DRAWING_TYPES) {
+    for (const { name, state } of states) {
+      it(`paints a ${name} ${type} without throwing and with balanced save/restore`, () => {
+        const fake = makeCtx();
+        expect(() => renderDrawing(fake.ctx, fixture(type), coords, TEST_THEME, fmt, state)).not.toThrow();
+        expect(fake.count('stroke')).toBeGreaterThan(0);
+        expect(fake.count('save')).toBeGreaterThan(0);
+        expect(fake.count('save')).toBe(fake.count('restore'));
+        expect(fake.depth()).toBe(0);
+        expect(fake.underflowed()).toBe(false);
+      });
+    }
+
+    it(`paints a dashed, locked ${type}`, () => {
+      const fake = makeCtx();
+      renderDrawing(fake.ctx, fixture(type, { lineStyle: 'dashed', lineWidth: 2, locked: true }), coords, TEST_THEME, fmt);
+      expect(fake.calls.some((c) => c.name === 'setLineDash' && JSON.stringify(c.args[0]) === '[12,8]')).toBe(true);
+      expect(fake.depth()).toBe(0);
+    });
+  }
+
+  it('uses the drawing colour and a thicker stroke when selected', () => {
+    const normal = makeCtx();
+    renderDrawing(normal.ctx, fixture('trendline', { color: '#e08a1e', lineWidth: 2 }), coords, TEST_THEME, fmt);
+    expect(normal.assigned('strokeStyle')).toContain('#e08a1e');
+    expect(normal.assigned('lineWidth')).toEqual([2]);
+    const selected = makeCtx();
+    renderDrawing(selected.ctx, fixture('trendline', { lineWidth: 2 }), coords, TEST_THEME, fmt, { selected: true });
+    expect(selected.assigned('lineWidth')).toEqual([3]);
+  });
+
+  it('adds a halo when hovered but not when also selected', () => {
+    const hovered = makeCtx();
+    renderDrawing(hovered.ctx, fixture('trendline'), coords, TEST_THEME, fmt, { hovered: true });
+    expect(hovered.count('stroke')).toBe(2);
+    const both = makeCtx();
+    renderDrawing(both.ctx, fixture('trendline'), coords, TEST_THEME, fmt, { hovered: true, selected: true });
+    expect(both.count('stroke')).toBe(1);
+  });
+
+  it('aligns a 1px horizontal level to the half pixel and labels it with its price at the right end', () => {
+    const fake = makeCtx();
+    renderDrawing(fake.ctx, fixture('hline', { lineWidth: 1 }), coords, TEST_THEME, fmt);
+    expect(fake.calls.find((c) => c.name === 'moveTo')?.args).toEqual([0, 120.5]);
+    expect(fake.calls.find((c) => c.name === 'lineTo')?.args).toEqual([800, 120.5]);
+    const text = fake.calls.find((c) => c.name === 'fillText');
+    expect(text?.args[0]).toBe('170.00');
+    expect(text?.args[1]).toBe(794);
+    expect(fake.assigned('textAlign')).toContain('right');
+    expect(fake.assigned('font')).toContain(TEST_THEME.font);
+    expect(fake.assigned('fillStyle')).toContain(TEST_THEME.text);
+  });
+
+  it('moves the level label below the line at the very top of the plot', () => {
+    const fake = makeCtx();
+    renderDrawing(fake.ctx, drawingAt('hline', [[150, 3]]), coords, TEST_THEME, fmt);
+    const text = fake.calls.find((c) => c.name === 'fillText');
+    expect(Number(text?.args[2])).toBeGreaterThan(3);
+  });
+
+  it('aligns a vertical line and spans the full height', () => {
+    const fake = makeCtx();
+    renderDrawing(fake.ctx, fixture('vline', { lineWidth: 1 }), coords, TEST_THEME, fmt);
+    expect(fake.calls.find((c) => c.name === 'moveTo')?.args).toEqual([150.5, 0]);
+    expect(fake.calls.find((c) => c.name === 'lineTo')?.args).toEqual([150.5, 400]);
+    expect(fake.count('fillText')).toBe(0);
+  });
+
+  it('fills a rectangle at about 12% opacity and strokes its outline', () => {
+    const fake = makeCtx();
+    renderDrawing(fake.ctx, fixture('rect', { lineWidth: 2 }), coords, TEST_THEME, fmt);
+    expect(RECT_FILL_ALPHA).toBeCloseTo(0.12, 5);
+    expect(fake.assigned('globalAlpha')).toContain(RECT_FILL_ALPHA);
+    expect(fake.calls.find((c) => c.name === 'fillRect')?.args).toEqual([100, 100, 200, 120]);
+    expect(fake.calls.find((c) => c.name === 'rect')?.args).toEqual([100, 100, 200, 120]);
+  });
+
+  it('extends a ray to the plot edge', () => {
+    const fake = makeCtx();
+    renderDrawing(fake.ctx, drawingAt('ray', [[100, 100], [200, 110]]), coords, TEST_THEME, fmt);
+    expect(fake.calls.find((c) => c.name === 'lineTo')?.args).toEqual([800, 170]);
+  });
+
+  it('draws seven labelled fib levels with fills between them', () => {
+    const fake = makeCtx();
+    renderDrawing(fake.ctx, drawingAt('fib', [[100, 300], [200, 100]]), coords, TEST_THEME, fmt);
+    const labels = fake.calls.filter((c) => c.name === 'fillText').map((c) => c.args[0]);
+    expect(labels).toHaveLength(7);
+    expect(labels[0]).toBe('0  175.00');
+    expect(labels[3]).toBe('0.5  150.00');
+    expect(labels[4]).toBe('0.618  144.10');
+    expect(labels[6]).toBe('1  125.00');
+    // Six bands between seven levels, plus one background chip per label.
+    expect(fake.count('fillRect')).toBe(6 + 7);
+    // Level lines run from the left anchor to the right edge.
+    const levelLine = fake.calls.filter((c) => c.name === 'lineTo').find((c) => c.args[0] === 800);
+    expect(levelLine).toBeDefined();
+  });
+
+  it('skips drawings that are entirely off-screen or malformed', () => {
+    const offscreen: Drawing[] = [
+      drawingAt('hline', [[100, -500]]),
+      drawingAt('vline', [[2000, 100]]),
+      drawingAt('trendline', [[-900, 100], [-500, 200]]),
+      drawingAt('rect', [[100, 900], [300, 1200]]),
+      drawingAt('fib', [[100, -900], [300, -700]]),
+      { ...drawingAt('trendline', [[1, 1], [2, 2]]), points: [] },
+    ];
+    for (const d of offscreen) {
+      const fake = makeCtx();
+      renderDrawing(fake.ctx, d, coords, TEST_THEME, fmt, { selected: true });
+      expect(fake.calls).toHaveLength(0);
+    }
+  });
+
+  it('restores the context even when the price formatter throws', () => {
+    const fake = makeCtx();
+    const boom = (): string => {
+      throw new Error('formatter failed');
+    };
+    expect(() => renderDrawing(fake.ctx, fixture('hline'), coords, TEST_THEME, boom)).toThrow('formatter failed');
+    expect(fake.depth()).toBe(0);
+  });
+});
+
+describe('renderHandles', () => {
+  it('draws one round handle per point in the theme colours', () => {
+    const fake = makeCtx();
+    renderHandles(fake.ctx, [{ x: 10, y: 20 }, { x: 30, y: 40 }], TEST_THEME);
+    const arcs = fake.calls.filter((c) => c.name === 'arc');
+    expect(arcs).toHaveLength(2);
+    expect(arcs[0].args.slice(0, 3)).toEqual([10, 20, 5]);
+    expect(fake.assigned('fillStyle')).toEqual([TEST_THEME.background]);
+    expect(fake.assigned('strokeStyle')).toEqual([TEST_THEME.selection]);
+    expect(fake.count('fill')).toBe(2);
+    expect(fake.count('stroke')).toBe(2);
+    expect(fake.depth()).toBe(0);
+  });
+
+  it('draws small solid dots for locked drawings and nothing for an empty list', () => {
+    const locked = makeCtx();
+    renderHandles(locked.ctx, [{ x: 10, y: 20 }], TEST_THEME, true);
+    expect(locked.calls.find((c) => c.name === 'arc')?.args[2]).toBe(3);
+    expect(locked.count('stroke')).toBe(0);
+    const empty = makeCtx();
+    renderHandles(empty.ctx, [], TEST_THEME);
+    expect(empty.calls).toHaveLength(0);
+  });
+});
+
+describe('layer.render', () => {
+  it('does nothing and does not throw while the chart has no coordinate space', () => {
+    const host = makeHost(null);
+    const layer = createDrawingLayer(host);
+    layer.setDrawings(DRAWING_TYPES.map((t) => fixture(t)));
+    const fake = makeCtx();
+    expect(() => layer.render(fake.ctx)).not.toThrow();
+    expect(fake.calls).toHaveLength(0);
+  });
+
+  it('paints every type, in normal and selected state, with balanced save/restore', () => {
+    const host = makeHost();
+    const layer = createDrawingLayer(host);
+    const drawings = DRAWING_TYPES.map((t) => fixture(t));
+    layer.setDrawings(drawings);
+    const plain = makeCtx();
+    expect(() => layer.render(plain.ctx)).not.toThrow();
+    expect(plain.count('arc')).toBe(0);
+    expect(plain.depth()).toBe(0);
+    expect(plain.underflowed()).toBe(false);
+
+    const expectedHandles: Record<DrawingType, number> = { trendline: 2, ray: 2, hline: 1, vline: 1, rect: 4, fib: 2 };
+    for (const d of drawings) {
+      layer.setSelected(d.id);
+      const fake = makeCtx();
+      expect(() => layer.render(fake.ctx)).not.toThrow();
+      expect(fake.count('arc')).toBe(expectedHandles[d.type]);
+      expect(fake.count('save')).toBe(fake.count('restore'));
+      expect(fake.depth()).toBe(0);
+      expect(fake.underflowed()).toBe(false);
+    }
+  });
+
+  it('formats labels from minTick by default and with the host formatter when given', () => {
+    const host = makeHost(makeCoords({ minTick: 0.001 }));
+    const layer = createDrawingLayer(host);
+    layer.setDrawings([drawingAt('hline', [[150, 120]])]);
+    const byTick = makeCtx();
+    layer.render(byTick.ctx);
+    expect(byTick.calls.find((c) => c.name === 'fillText')?.args[0]).toBe('170.000');
+
+    host.formatPrice = (p) => `~${p}`;
+    const byHost = makeCtx();
+    layer.render(byHost.ctx);
+    expect(byHost.calls.find((c) => c.name === 'fillText')?.args[0]).toBe('~170');
+  });
+
+  it('paints the in-progress preview of every tool while it is being placed', () => {
+    for (const type of DRAWING_TYPES) {
+      const host = makeHost();
+      const layer = createDrawingLayer(host);
+      layer.setTool(type);
+      const idle = makeCtx();
+      layer.render(idle.ctx);
+      expect(idle.count('stroke')).toBe(0);
+
+      layer.pointerMove(ptr(100, 100));
+      layer.pointerDown(ptr(100, 100));
+      layer.pointerUp(ptr(100, 100));
+      if (layer.getTool() !== 'cursor') layer.pointerMove(ptr(260, 180));
+      const fake = makeCtx();
+      expect(() => layer.render(fake.ctx)).not.toThrow();
+      expect(fake.count('stroke')).toBeGreaterThan(0);
+      expect(fake.depth()).toBe(0);
+    }
+  });
+
+  it('shows where the first anchor of a two-point tool would land, and previews one-point tools under the pointer', () => {
+    const host = makeHost();
+    const layer = createDrawingLayer(host);
+    layer.setTool('trendline');
+    layer.pointerMove(ptr(100, 100));
+    const twoPoint = makeCtx();
+    layer.render(twoPoint.ctx);
+    expect(twoPoint.calls.find((c) => c.name === 'arc')?.args.slice(0, 2)).toEqual([100, 100]);
+
+    layer.setTool('hline');
+    layer.pointerMove(ptr(100, 140));
+    const onePoint = makeCtx();
+    layer.render(onePoint.ctx);
+    expect(onePoint.calls.find((c) => c.name === 'fillText')?.args[0]).toBe('165.00');
+  });
+
+  it('paints the dragged copy, not the stored drawing, during a drag', () => {
+    const host = makeHost();
+    const layer = createDrawingLayer(host);
+    layer.setDrawings([drawingAt('hline', [[150, 120]], { lineWidth: 1 })]);
+    layer.pointerDown(ptr(500, 120));
+    layer.pointerMove(ptr(500, 200));
+    const fake = makeCtx();
+    layer.render(fake.ctx);
+    expect(fake.calls.find((c) => c.name === 'fillText')?.args[0]).toBe('150.00');
+    expect(layer.getDrawings()[0].points[0].price).toBe(170);
+  });
+});

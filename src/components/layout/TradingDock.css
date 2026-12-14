@@ -1,0 +1,128 @@
+.k-dock {
+  position: relative;
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  min-inline-size: 0;
+  /* The chart always keeps some room, however tall the stored panel height is. */
+  max-block-size: max(var(--control-h), calc(100% - 180px));
+  border-block-start: 1px solid var(--border);
+  background: var(--bg-surface);
+}
+
+/* ---------- Resize handle ---------- */
+.k-dock__handle {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  block-size: 9px;
+  margin-block-end: -1px;
+  cursor: ns-resize;
+  touch-action: none;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+  transition: background-color var(--dur-fast) var(--ease-out);
+}
+
+/* A taller pointer target than the visible strip. */
+.k-dock__handle::before {
+  content: '';
+  position: absolute;
+  inset-inline: 0;
+  inset-block: -4px;
+}
+
+.k-dock__grip {
+  inline-size: 36px;
+  block-size: 3px;
+  border-radius: var(--radius-pill);
+  background: var(--border-strong);
+  transition:
+    background-color var(--dur-fast) var(--ease-out),
+    inline-size var(--dur-med) var(--ease-out);
+}
+
+.k-dock__handle:hover,
+.k-dock[data-dragging] .k-dock__handle {
+  background: var(--bg-hover);
+}
+
+.k-dock__handle:hover .k-dock__grip,
+.k-dock__handle:focus-visible .k-dock__grip,
+.k-dock[data-dragging] .k-dock__grip {
+  inline-size: 56px;
+  background: var(--accent);
+}
+
+.k-dock__handle:focus-visible {
+  outline-offset: -2px;
+}
+
+@media (pointer: coarse) {
+  .k-dock__handle {
+    block-size: 20px;
+  }
+
+  .k-dock__grip {
+    inline-size: 44px;
+    block-size: 4px;
+  }
+}
+
+/* ---------- Body ---------- */
+.k-dock__body {
+  display: grid;
+  flex: 0 1 auto;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+  min-block-size: 0;
+  min-inline-size: 0;
+  overflow: hidden;
+}
+
+.k-dock__body[hidden] {
+  display: none;
+}
+
+/* ---------- Collapsed bar ---------- */
+.k-dock__bar {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-2);
+  block-size: var(--control-h);
+  padding-inline: max(var(--space-3), env(safe-area-inset-left, 0px)) max(var(--space-1), env(safe-area-inset-right, 0px));
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+  cursor: pointer;
+  user-select: none;
+  transition: background-color var(--dur-fast) var(--ease-out);
+}
+
+.k-dock__bar:hover {
+  background: var(--bg-hover);
+}
+
+.k-dock__bar-icon {
+  flex: none;
+}
+
+.k-dock__bar-title {
+  flex: none;
+  color: var(--text);
+  font-weight: var(--weight-medium);
+}
+
+.k-dock__bar-note {
+  flex: 1;
+  min-inline-size: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.k-dock__expand {
+  flex: none;
+}

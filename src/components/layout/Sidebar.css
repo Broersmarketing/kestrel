@@ -1,0 +1,117 @@
+.k-sidebar {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  inline-size: var(--sidebar-w);
+  min-block-size: 0;
+  border-inline-start: 1px solid var(--border);
+  background: var(--bg-surface);
+}
+
+.k-sidebar__watchlist,
+.k-sidebar__details-body,
+.k-side-drawer__panel {
+  display: grid;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+  min-block-size: 0;
+  min-inline-size: 0;
+  overflow: hidden;
+}
+
+.k-sidebar__watchlist {
+  flex: 1 1 0;
+  /* The watchlist keeps a few rows even on short windows. */
+  min-block-size: 140px;
+}
+
+.k-sidebar__details {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  min-block-size: 0;
+  border-block-start: 1px solid var(--border);
+}
+
+.k-sidebar__details[data-open] {
+  flex: 0 1 auto;
+  block-size: clamp(220px, 46%, 460px);
+}
+
+.k-sidebar__heading {
+  flex: none;
+  margin: 0;
+  font-size: inherit;
+  font-weight: inherit;
+}
+
+.k-sidebar__toggle {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  inline-size: 100%;
+  block-size: var(--control-h);
+  padding: 0 var(--space-3);
+  border: 0;
+  background: transparent;
+  color: var(--text-muted);
+  font-size: var(--text-2xs);
+  font-weight: var(--weight-medium);
+  letter-spacing: 0.06em;
+  text-align: start;
+  text-transform: uppercase;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition:
+    background-color var(--dur-fast) var(--ease-out),
+    color var(--dur-fast) var(--ease-out);
+}
+
+.k-sidebar__toggle:hover {
+  background: var(--bg-hover);
+  color: var(--text);
+}
+
+.k-sidebar__toggle:focus-visible {
+  outline-offset: -2px;
+}
+
+.k-sidebar__details-body {
+  flex: 1 1 auto;
+  border-block-start: 1px solid var(--border);
+}
+
+/* ---------- Tablet drawer ---------- */
+.k-side-drawer .k-drawer__body {
+  display: flex;
+  flex-direction: column;
+  padding: 0;
+  overflow: hidden;
+}
+
+.k-side-drawer__tabs {
+  flex: 1 1 auto;
+}
+
+.k-side-drawer__bar {
+  display: flex;
+  flex: none;
+  align-items: center;
+  border-block-end: 1px solid var(--border);
+  padding-inline-end: max(var(--space-2), env(safe-area-inset-right, 0px));
+  padding-block-start: env(safe-area-inset-top, 0px);
+}
+
+.k-side-drawer__bar .k-tabs__list {
+  flex: 1;
+  min-inline-size: 0;
+  border-block-end: 0;
+}
+
+.k-side-drawer__panel {
+  flex: 1 1 auto;
+  padding-block-end: env(safe-area-inset-bottom, 0px);
+}
+
+.k-side-drawer__panel[hidden] {
+  display: none;
+}

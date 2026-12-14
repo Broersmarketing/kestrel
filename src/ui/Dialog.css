@@ -1,0 +1,198 @@
+/*
+ * .k-modal is the <dialog> element itself, stretched over the viewport and transparent; the
+ * visible surface is its child. A click that lands on the <dialog> is therefore a backdrop click.
+ */
+.k-modal {
+  position: fixed;
+  inset: 0;
+  inline-size: 100%;
+  block-size: 100%;
+  max-inline-size: none;
+  max-block-size: none;
+  margin: 0;
+  padding: var(--space-4);
+  border: 0;
+  overflow: hidden;
+  background: transparent;
+  color: var(--text);
+}
+.k-modal[open] {
+  display: grid;
+  place-items: center;
+}
+.k-modal::backdrop {
+  background: var(--bg-overlay);
+  animation: k-modal-fade var(--dur-med) var(--ease-out);
+}
+.k-modal:focus {
+  outline: none;
+}
+/* No top layer available: paint the backdrop on the element itself. */
+.k-modal--fallback {
+  z-index: var(--z-dialog);
+  background: var(--bg-overlay);
+}
+@keyframes k-modal-fade {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes k-modal-rise {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+@keyframes k-modal-slide-inline {
+  from {
+    transform: translateX(24px);
+    opacity: 0;
+  }
+}
+@keyframes k-modal-slide-block {
+  from {
+    transform: translateY(24px);
+    opacity: 0;
+  }
+}
+
+/* ---------- Dialog surface ---------- */
+.k-dialog,
+.k-drawer {
+  display: flex;
+  flex-direction: column;
+  min-block-size: 0;
+  border: 1px solid var(--border);
+  background: var(--bg-raised);
+  box-shadow: var(--shadow-pop);
+  font-size: var(--text-sm);
+}
+.k-dialog {
+  inline-size: 100%;
+  max-inline-size: 560px;
+  max-block-size: min(100%, 720px);
+  border-radius: var(--radius-lg);
+  animation: k-modal-rise var(--dur-med) var(--ease-out);
+}
+.k-dialog--sm {
+  max-inline-size: 400px;
+}
+.k-dialog--lg {
+  max-inline-size: 800px;
+}
+.k-dialog__header {
+  display: flex;
+  flex: none;
+  align-items: flex-start;
+  gap: var(--space-3);
+  padding: var(--space-4) var(--space-4) var(--space-3) var(--space-5);
+}
+.k-dialog__heading {
+  flex: 1;
+  min-inline-size: 0;
+  padding-block-start: var(--space-1);
+}
+.k-dialog__title {
+  margin: 0;
+  font-size: var(--text-lg);
+  font-weight: var(--weight-bold);
+  line-height: var(--leading-tight);
+  text-wrap: balance;
+}
+.k-dialog__description {
+  margin: var(--space-1) 0 0;
+  color: var(--text-muted);
+}
+.k-dialog__close {
+  margin-block-start: -2px;
+  margin-inline-end: -4px;
+}
+.k-dialog__body {
+  flex: 1 1 auto;
+  min-block-size: 0;
+  padding: var(--space-1) var(--space-5) var(--space-5);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: var(--border-strong) transparent;
+}
+.k-dialog__message {
+  color: var(--text-muted);
+  text-wrap: pretty;
+}
+.k-dialog__footer {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-5);
+  border-block-start: 1px solid var(--border);
+}
+
+/* ---------- Drawer ---------- */
+.k-modal--drawer-right,
+.k-modal--drawer-bottom {
+  padding: 0;
+}
+.k-modal--drawer-right[open] {
+  place-items: stretch end;
+}
+.k-modal--drawer-bottom[open] {
+  place-items: end stretch;
+}
+.k-drawer--right {
+  inline-size: min(var(--sidebar-w) + 40px, 100vw - var(--space-8));
+  block-size: 100%;
+  border-block: 0;
+  border-inline-end: 0;
+  animation: k-modal-slide-inline var(--dur-med) var(--ease-out);
+}
+.k-drawer--bottom {
+  inline-size: 100%;
+  max-block-size: min(85dvh, 100%);
+  padding-block-end: env(safe-area-inset-bottom, 0px);
+  border-inline: 0;
+  border-block-end: 0;
+  border-radius: var(--radius-lg) var(--radius-lg) 0 0;
+  animation: k-modal-slide-block var(--dur-med) var(--ease-out);
+}
+.k-drawer__body {
+  padding-block-start: var(--space-1);
+}
+
+/* ---------- Phones: dialogs become full-height bottom sheets ---------- */
+@media (max-width: 767px) {
+  .k-modal--dialog {
+    padding: var(--space-6) 0 0;
+  }
+  .k-modal--dialog[open] {
+    place-items: end stretch;
+  }
+  .k-dialog,
+  .k-dialog--sm,
+  .k-dialog--lg {
+    max-inline-size: none;
+    block-size: 100%;
+    max-block-size: none;
+    padding-block-end: env(safe-area-inset-bottom, 0px);
+    border-inline: 0;
+    border-block-end: 0;
+    border-radius: var(--radius-lg) var(--radius-lg) 0 0;
+    animation-name: k-modal-slide-block;
+  }
+  .k-dialog--sm {
+    block-size: auto;
+  }
+  .k-dialog__footer {
+    flex-direction: column-reverse;
+  }
+  .k-dialog__footer > .k-btn {
+    inline-size: 100%;
+    block-size: var(--control-h-lg);
+  }
+  .k-drawer--right {
+    inline-size: 100%;
+    border-inline-start: 0;
+  }
+}

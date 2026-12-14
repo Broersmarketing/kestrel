@@ -1,0 +1,30 @@
+.k-tooltip {
+  position: fixed;
+  /* Physical on purpose: script writes viewport x/y coordinates into left/top. */
+  top: 0;
+  left: 0;
+  z-index: var(--z-toast);
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  max-inline-size: min(280px, calc(100vw - 12px));
+  padding: 5px var(--space-2);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--bg-raised);
+  box-shadow: var(--shadow-pop);
+  color: var(--text);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-medium);
+  line-height: var(--leading-tight);
+  pointer-events: none;
+  animation: k-tooltip-in var(--dur-fast) var(--ease-out);
+}
+.k-tooltip__kbd {
+  flex: none;
+}
+@keyframes k-tooltip-in {
+  from {
+    opacity: 0;
+  }
+}

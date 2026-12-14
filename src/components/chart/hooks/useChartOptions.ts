@@ -1,0 +1,37 @@
+import { useEffect } from 'react';
+import type { RefObject } from 'react';
+import { useStore } from 'zustand';
+import { useChartStore } from '../../../store';
+import { useDataSource } from '../../common/useDataSource';
+import { chartAriaLabel } from '../lib/labels';
+import type { ChartViewStore } from '../viewStore';
+
+/**
+ * Pushes the simple chart settings from the chart store to the engine (chart type, volume) and
+ * keeps the chart surface's accessible name in step with the charted series, e.g.
+ * "AAPL price chart, 1 day bars, delayed data".
+ */
+export function useChartOptions(store: ChartViewStore, hostRef: RefObject<HTMLDivElement | null>): void {
+  const chart = useStore(store, (state) => state.chart);
+  const symbol = useChartStore((state) => state.symbol);
+  const interval = useChartStore((state) => state.interval);
+  const chartType = useChartStore((state) => state.chartType);
+  const showVolume = useChartStore((state) => state.showVolume);
+  const source = useDataSource(symbol);
+
+  useEffect(() => {
+    chart?.setChartType(chartType);
+  }, [chart, chartType]);
+
+  useEffect(() => {
+    chart?.setShowVolume(showVolume);
+  }, [chart, showVolume]);
+
+  useEffect(() => {
+    if (!chart) return;
+    // The engine names its surface once, at creation; the series changes afterwards.
+    const surface = hostRef.current?.querySelector('[role="application"]');
+    surface?.setAttribute('aria-label', chartAriaLabel(symbol, interval));
+    // `source` is not read here, but the label's last part follows it.
+  }, [chart, symbol, interval, hostRef, source]);
+}

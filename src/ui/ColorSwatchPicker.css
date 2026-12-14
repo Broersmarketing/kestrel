@@ -1,0 +1,70 @@
+.k-swatches {
+  --k-swatch-size: 22px;
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+.k-swatches--sm {
+  --k-swatch-size: 18px;
+}
+.k-swatches__swatch {
+  position: relative;
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  inline-size: var(--k-swatch-size);
+  block-size: var(--k-swatch-size);
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: var(--k-swatch);
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition: transform var(--dur-fast) var(--ease-out);
+}
+.k-swatches__swatch::before {
+  content: '';
+  position: absolute;
+  inset: min(0px, calc((100% - var(--hit-min)) / 2));
+}
+.k-swatches__swatch:hover {
+  transform: scale(1.1);
+}
+.k-swatches__swatch:active {
+  transform: scale(0.95);
+}
+/* Selected: a ring separated from the swatch by a gap, plus a check mark on a neutral disc. */
+.k-swatches__swatch[aria-checked='true'] {
+  box-shadow:
+    0 0 0 2px var(--bg-raised),
+    0 0 0 4px var(--text);
+}
+.k-swatches__swatch:focus-visible {
+  outline-offset: 5px;
+}
+.k-swatches__check {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  inline-size: 14px;
+  block-size: 14px;
+  border-radius: var(--radius-pill);
+  background: var(--bg-raised);
+  color: var(--text);
+}
+.k-swatches__check .k-icon {
+  stroke-width: 3;
+}
+.k-swatches__swatch:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+  transform: none;
+}
+@media (pointer: coarse) {
+  .k-swatches {
+    --k-swatch-size: 30px;
+    gap: var(--space-3);
+  }
+}

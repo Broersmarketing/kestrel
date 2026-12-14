@@ -1,0 +1,47 @@
+/* Three columns: spacer, the centred group, "Latest" at the right edge of the plot. */
+.k-zoom {
+  position: absolute;
+  z-index: 3;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  gap: var(--space-2);
+  padding-inline: var(--space-2);
+  pointer-events: none;
+}
+.k-zoom__group,
+.k-zoom__latest {
+  pointer-events: auto;
+}
+.k-zoom__group {
+  display: inline-flex;
+  grid-column: 2;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--bg-raised);
+  /* Quiet until used: the chart stays the focus. */
+  opacity: 0.78;
+  transition: opacity var(--dur-fast) var(--ease-out);
+}
+.k-zoom__group:hover,
+.k-zoom__group:focus-within {
+  opacity: 1;
+}
+@media (hover: none), (pointer: coarse) {
+  .k-zoom__group {
+    opacity: 0.94;
+  }
+}
+.k-zoom__latest {
+  grid-column: 3;
+  justify-self: end;
+  border-radius: var(--radius-pill);
+  box-shadow: var(--shadow-pop);
+}
+/* Cramped plot: a smaller group in the bottom-left corner, over the oldest bars. */
+.k-zoom[data-cramped] {
+  grid-template-columns: auto minmax(0, 1fr) auto;
+}
+.k-zoom[data-cramped] .k-zoom__group {
+  grid-column: 1;
+}

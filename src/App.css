@@ -1,0 +1,43 @@
+/*
+ * App-level rules that belong to no single component. Design tokens, the element reset and the
+ * `.num` / `.sr-only` helpers live in styles/tokens.css.
+ */
+
+html {
+  /* Phones must not inflate text on rotation; the layout is already sized for them. */
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+
+body {
+  /* The workspace fills the viewport and every region scrolls inside itself. */
+  overflow: hidden;
+}
+
+#root {
+  /*
+   * The workspace is exactly one viewport. Being the containing block of last resort and clipping
+   * (not scrolling) means an absolutely positioned descendant can never make the page itself
+   * scrollable, where a focus move could shift the whole shell out of view.
+   */
+  position: relative;
+  isolation: isolate;
+  overflow: clip;
+}
+
+/*
+ * Scroll areas are the containing block of their absolutely positioned content (visually hidden
+ * labels and inputs), so that content scrolls, clips and is revealed on focus with its scroll area.
+ * Zero specificity: any component rule that positions its own scroll area still wins.
+ */
+:where(.k-scroll) {
+  position: relative;
+}
+
+.k-app-crash {
+  display: grid;
+  block-size: 100%;
+  place-items: center;
+  padding: var(--space-6);
+  background: var(--bg-app);
+}

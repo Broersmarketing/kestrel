@@ -1,0 +1,465 @@
+import { act, render } from '@testing-library/react';
+import { QUOTE_TICK_MS, resetQuoteService } from './quotes';
+import { fakeMarket, makeQuote } from './testing/fakeData';
+import type { AccountSummary, Fill, OrderDraft } from './trading/types';
+import type { PositionRow } from './tradingHooks';
+import { useAccountSummary, usePositionRows } from './tradingHooks';
+import type { OrderEvent } from './tradingStore';
+import {
+  onFill,
+  onOrderEvent,
+  resetTradingStore,
+  selectFills,
+  selectOrderHistory,
+  selectPositions,
+  selectTradedSymbols,
+  selectWorkingOrders,
+  toTradingState,
+  useTradingStore,
+} from './tradingStore';
+
+vi.mock('../data', async () => (await import('./testing/fakeData')).fakeDataModule);
+
+const NOW = Date.parse('2026-03-02T15:00:00Z');
+const store = () => useTradingStore.getState();
+
+const market = (symbol: string, side: 'buy' | 'sell', qty: number): OrderDraft => ({ symbol, side, type: 'market', qty });
+const limit = (symbol: string, side: 'buy' | 'sell', qty: number, limitPrice: number): OrderDraft => ({
+  symbol,
+  side,
+  type: 'limit',
+  qty,
+  limitPrice,
+});
+
+let fills: Fill[] = [];
+let events: OrderEvent[] = [];
+let unsubscribers: (() => void)[] = [];
+
+beforeEach(() => {
+  vi.useFakeTimers();
+  vi.setSystemTime(NOW);
+  localStorage.clear();
+  fakeMarket.reset();
+  resetQuoteService();
+  resetTradingStore();
+  fills = [];
+  events = [];
+  unsubscribers = [onFill((fill) => fills.push(fill)), onOrderEvent((event) => events.push(event))];
+});
+
+afterEach(() => {
+  for (const unsubscribe of unsubscribers) unsubscribe();
+  resetQuoteService();
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+});
+
+describe('placeOrder', () => {
+  it('fills a market order at the current quote and emits the fill', () => {
+    const result = store().placeOrder(market('aapl', 'buy', 10));
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.order).toMatchObject({ symbol: 'AAPL', status: 'filled', fillPrice: 200.01, createdAt: NOW, filledAt: NOW });
+    expect(result.fills).toHaveLength(1);
+    expect(result.adjustments).toEqual([]);
+    expect(store().account.cash).toBe(97_999.9);
+    expect(store().positions.AAPL).toMatchObject({ qty: 10, avgPrice: 200.01 });
+    expect(fills).toEqual(result.fills);
+    expect(events).toEqual([]);
+  });
+
+  it('returns validation errors without recording or emitting anything', () => {
+    const before = toTradingState(store());
+    expect(store().placeOrder(market('NOPE', 'buy', 1))).toEqual({ ok: false, field: 'symbol', message: '"NOPE" is not a known symbol.' });
+    expect(store().placeOrder(market('SPX', 'buy', 1))).toEqual({
+      ok: false,
+      field: 'symbol',
+      message: 'Indices are view-only and cannot be paper-traded.',
+    });
+    expect(store().placeOrder(market('AAPL', 'buy', 0.5))).toMatchObject({ ok: false, field: 'qty' });
+    expect(store().placeOrder({ symbol: 'AAPL', side: 'buy', type: 'limit', qty: 1 })).toMatchObject({ ok: false, field: 'limitPrice' });
+    expect(store().placeOrder(null as unknown as OrderDraft)).toMatchObject({ ok: false, field: 'order' });
+    expect(toTradingState(store())).toEqual(before);
+    expect(fills).toEqual([]);
+    expect(events).toEqual([]);
+  });
+
+  it('records and announces a buying-power rejection', () => {
+    const result = store().placeOrder(market('AAPL', 'buy', 5_000));
+    expect(result.ok).toBe(false);
+    if (result.ok) return;
+    expect(result.field).toBe('qty');
+    expect(result.order).toMatchObject({ status: 'rejected', rejectReason: result.message });
+    expect(store().orders).toEqual([result.order]);
+    expect(events).toEqual([{ kind: 'rejected', order: result.order }]);
+    expect(fills).toEqual([]);
+  });
+
+  it('keeps a non-marketable order working and announces it as placed', () => {
+    const result = store().placeOrder(limit('AAPL', 'buy', 10, 150.004));
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.order).toMatchObject({ status: 'working', limitPrice: 150 });
+    expect(result.adjustments).toEqual([{ field: 'limitPrice', from: 150.004, to: 150 }]);
+    expect(result.fills).toEqual([]);
+    expect(events).toEqual([{ kind: 'placed', order: result.order }]);
+    expect(selectWorkingOrders(store())).toEqual([result.order]);
+  });
+
+  it('queues a market order while the session is closed', () => {
+    fakeMarket.setQuote('AAPL', { marketOpen: false });
+    const result = store().placeOrder(market('AAPL', 'buy', 10));
+    expect(result.ok && result.order.status).toBe('working');
+    expect(events.map((event) => event.kind)).toEqual(['placed']);
+    expect(store().positions).toEqual({});
+  });
+
+  it('fails cleanly when no quote is available', () => {
+    fakeMarket.setQuote('AAPL', { price: Number.NaN });
+    expect(store().placeOrder(market('AAPL', 'buy', 1))).toMatchObject({ ok: false, field: 'symbol' });
+    expect(store().orders).toEqual([]);
+  });
+
+  it('values existing positions at their own quotes when checking buying power', () => {
+    store().placeOrder(market('MSFT', 'buy', 200));
+    expect(store().placeOrder(market('AAPL', 'buy', 150))).toMatchObject({ ok: false, field: 'qty' });
+    fakeMarket.setQuote('MSFT', { price: 300 });
+    // The MSFT position lost value, but cash is what it is: 100,000 - 80,002 = 19,998 of buying power.
+    expect(store().placeOrder(market('AAPL', 'buy', 99)).ok).toBe(true);
+    expect(store().placeOrder(market('AAPL', 'buy', 2))).toMatchObject({ ok: false, field: 'qty' });
+  });
+});
+
+describe('previewOrder', () => {
+  it('validates and estimates without changing the account', () => {
+    const before = store().orders;
+    expect(store().previewOrder(market('aapl', 'buy', 10))).toMatchObject({
+      ok: true,
+      draft: { symbol: 'AAPL', qty: 10 },
+      estimatedPrice: 200.01,
+      estimatedValue: 2_000.1,
+      increasesExposureBy: 10,
+      buyingPower: 100_000,
+    });
+    expect(store().previewOrder(market('AAPL', 'buy', 5_000))).toMatchObject({ ok: false, field: 'qty' });
+    expect(store().previewOrder(market('SPX', 'buy', 1))).toMatchObject({ ok: false, field: 'symbol' });
+    expect(store().previewOrder(undefined as unknown as OrderDraft)).toMatchObject({ ok: false, field: 'order' });
+    expect(store().orders).toBe(before);
+    expect(events).toEqual([]);
+  });
+});
+
+describe('cancelling', () => {
+  it('cancels a working order and announces it', () => {
+    const placed = store().placeOrder(limit('AAPL', 'buy', 10, 150));
+    if (!placed.ok) throw new Error('setup failed');
+    vi.setSystemTime(NOW + 5_000);
+    expect(store().cancelOrder(placed.order.id)).toEqual({ ok: true });
+    expect(store().orders[0]).toMatchObject({ status: 'cancelled', updatedAt: NOW + 5_000 });
+    expect(events.map((event) => event.kind)).toEqual(['placed', 'cancelled']);
+    expect(events[1].order.id).toBe(placed.order.id);
+  });
+
+  it('reports orders that cannot be cancelled', () => {
+    const filled = store().placeOrder(market('AAPL', 'buy', 1));
+    if (!filled.ok) throw new Error('setup failed');
+    expect(store().cancelOrder(filled.order.id)).toEqual({ ok: false, error: 'That order is already filled and cannot be cancelled.' });
+    expect(store().cancelOrder('missing')).toEqual({ ok: false, error: 'That order no longer exists.' });
+    expect(events).toEqual([]);
+  });
+
+  it('cancels all working orders, optionally for one symbol', () => {
+    store().placeOrder(limit('AAPL', 'buy', 1, 150));
+    store().placeOrder(limit('MSFT', 'buy', 1, 300));
+    store().placeOrder(limit('AAPL', 'sell', 1, 260));
+    events = [];
+    expect(store().cancelAllOrders('aapl')).toBe(2);
+    expect(selectWorkingOrders(store()).map((order) => order.symbol)).toEqual(['MSFT']);
+    expect(events.map((event) => event.kind)).toEqual(['cancelled', 'cancelled']);
+    expect(store().cancelAllOrders()).toBe(1);
+    expect(store().cancelAllOrders()).toBe(0);
+    expect(selectWorkingOrders(store())).toEqual([]);
+  });
+});
+
+describe('closePosition', () => {
+  it('sells an entire long at the bid', () => {
+    store().placeOrder(market('AAPL', 'buy', 10));
+    fakeMarket.setQuote('AAPL', { price: 210 });
+    const result = store().closePosition('aapl');
+    expect(result.ok && result.order).toMatchObject({ side: 'sell', type: 'market', qty: 10, status: 'filled', fillPrice: 209.99 });
+    expect(store().positions).toEqual({});
+    expect(store().account.realizedPnl).toBe(99.8);
+  });
+
+  it('buys back an entire short at the ask', () => {
+    store().placeOrder(market('BTCUSD', 'sell', 0.25));
+    const result = store().closePosition('BTCUSD');
+    expect(result.ok && result.order).toMatchObject({ side: 'buy', qty: 0.25, status: 'filled' });
+    expect(store().positions).toEqual({});
+  });
+
+  it('works even with no buying power left', () => {
+    store().placeOrder(market('AAPL', 'buy', 499));
+    fakeMarket.setQuote('AAPL', { price: 20 });
+    expect(store().closePosition('AAPL').ok).toBe(true);
+    expect(store().positions).toEqual({});
+  });
+
+  it('queues the closing order while the session is closed', () => {
+    store().placeOrder(market('AAPL', 'buy', 10));
+    fakeMarket.setQuote('AAPL', { marketOpen: false });
+    const result = store().closePosition('AAPL');
+    expect(result.ok && result.order.status).toBe('working');
+    expect(store().positions.AAPL.qty).toBe(10);
+  });
+
+  it('fails when there is no position', () => {
+    expect(store().closePosition('AAPL')).toEqual({ ok: false, field: 'symbol', message: 'There is no open position in AAPL.' });
+    // Names inherited from Object.prototype are not positions.
+    expect(store().closePosition('constructor')).toMatchObject({ ok: false, field: 'symbol' });
+    expect(store().orders).toEqual([]);
+  });
+
+  it('refuses a second closing order while one is already queued, so the position cannot flip at the open', () => {
+    store().placeOrder(market('AAPL', 'buy', 10));
+    fakeMarket.setQuote('AAPL', { marketOpen: false });
+    expect(store().closePosition('AAPL').ok).toBe(true);
+    events = [];
+
+    const again = store().closePosition('AAPL');
+    expect(again).toEqual({ ok: false, field: 'order', message: 'A closing order for AAPL is already waiting to fill.' });
+    expect(selectWorkingOrders(store())).toHaveLength(1);
+    expect(events).toEqual([]);
+
+    // The session opens: the one closing order fills and the account is flat, not short 10.
+    fakeMarket.setQuote('AAPL', { marketOpen: true });
+    store().processQuotes({ AAPL: makeQuote('AAPL') });
+    expect(store().positions).toEqual({});
+    expect(selectWorkingOrders(store())).toEqual([]);
+  });
+
+  it('still queues a full close when the queued market orders cover only part of the position', () => {
+    store().placeOrder(market('AAPL', 'buy', 10));
+    fakeMarket.setQuote('AAPL', { marketOpen: false });
+    store().placeOrder(market('AAPL', 'sell', 4));
+    // A resting limit and an order on the other side do not count as a queued close.
+    store().placeOrder(limit('AAPL', 'sell', 10, 500));
+    store().placeOrder(market('AAPL', 'buy', 10));
+    const result = store().closePosition('AAPL');
+    expect(result.ok && result.order).toMatchObject({ side: 'sell', type: 'market', qty: 10, status: 'working' });
+  });
+
+  it('allows closing again once the queued closing order was cancelled', () => {
+    store().placeOrder(market('BTCUSD', 'sell', 0.25));
+    fakeMarket.setQuote('BTCUSD', { marketOpen: false });
+    const first = store().closePosition('BTCUSD');
+    expect(store().closePosition('BTCUSD').ok).toBe(false);
+    if (!first.ok) throw new Error(first.message);
+    store().cancelOrder(first.order.id);
+    expect(store().closePosition('BTCUSD').ok).toBe(true);
+  });
+});
+
+describe('processQuotes', () => {
+  it('fills working orders against the given quotes and emits events', () => {
+    store().placeOrder(limit('AAPL', 'buy', 10, 190));
+    fills = [];
+    events = [];
+    const quiet = store().processQuotes({ AAPL: makeQuote('AAPL', { price: 195 }) }, NOW + 1_000);
+    expect(quiet).toEqual({ fills: [], rejected: [] });
+
+    const result = store().processQuotes({ AAPL: makeQuote('AAPL', { price: 189 }) }, NOW + 2_000);
+    expect(result.fills).toHaveLength(1);
+    expect(fills).toEqual(result.fills);
+    expect(store().orders[0]).toMatchObject({ status: 'filled', fillPrice: 189.01, filledAt: NOW + 2_000 });
+    expect(store().positions.AAPL.qty).toBe(10);
+  });
+
+  it('announces orders rejected at fill', () => {
+    store().placeOrder(limit('AAPL', 'buy', 400, 190));
+    store().placeOrder(limit('AAPL', 'buy', 400, 190));
+    events = [];
+    const result = store().processQuotes({ AAPL: makeQuote('AAPL', { price: 189 }) });
+    expect(result.fills).toHaveLength(1);
+    expect(result.rejected).toHaveLength(1);
+    expect(events).toEqual([{ kind: 'rejected', order: result.rejected[0] }]);
+  });
+
+  it('does not touch the store when nothing happens', () => {
+    const listener = vi.fn();
+    const unsubscribe = useTradingStore.subscribe(listener);
+    store().processQuotes({ AAPL: makeQuote('AAPL') });
+    store().placeOrder(limit('AAPL', 'buy', 1, 100));
+    listener.mockClear();
+    store().processQuotes({ AAPL: makeQuote('AAPL') });
+    store().processQuotes({});
+    expect(listener).not.toHaveBeenCalled();
+    unsubscribe();
+  });
+});
+
+describe('events', () => {
+  it('stops delivering after unsubscribing', () => {
+    const seen: Fill[] = [];
+    const unsubscribe = onFill((fill) => seen.push(fill));
+    store().placeOrder(market('AAPL', 'buy', 1));
+    unsubscribe();
+    unsubscribe();
+    store().placeOrder(market('AAPL', 'buy', 1));
+    expect(seen).toHaveLength(1);
+  });
+
+  it('does not let a throwing listener break trading or other listeners', () => {
+    const report = vi.fn();
+    vi.stubGlobal('reportError', report);
+    unsubscribers.push(
+      onFill(() => {
+        throw new Error('toast failed');
+      }),
+    );
+    const late: Fill[] = [];
+    unsubscribers.push(onFill((fill) => late.push(fill)));
+    expect(store().placeOrder(market('AAPL', 'buy', 1)).ok).toBe(true);
+    expect(late).toHaveLength(1);
+    expect(report).toHaveBeenCalledTimes(1);
+    expect(store().positions.AAPL.qty).toBe(1);
+  });
+});
+
+describe('resetAccount', () => {
+  it('starts over', () => {
+    store().placeOrder(market('AAPL', 'buy', 10));
+    store().placeOrder(limit('MSFT', 'buy', 1, 300));
+    const { seq } = store();
+    store().resetAccount();
+    expect(toTradingState(store())).toEqual({
+      account: { startingCash: 100_000, cash: 100_000, realizedPnl: 0 },
+      positions: {},
+      orders: [],
+      fills: [],
+      seq,
+    });
+  });
+
+  it('never reuses an order or fill id from before the reset', () => {
+    const before = store().placeOrder(market('AAPL', 'buy', 10));
+    if (!before.ok) throw new Error(before.message);
+    const usedIds = [before.order.id, ...before.fills.map((fill) => fill.id)];
+    store().resetAccount();
+    const after = store().placeOrder(market('AAPL', 'buy', 10));
+    if (!after.ok) throw new Error(after.message);
+    expect(usedIds).not.toContain(after.order.id);
+    expect(usedIds).not.toContain(after.fills[0].id);
+    // A full data reset is a first run again and starts counting from the beginning.
+    resetTradingStore();
+    expect(store().seq).toBe(0);
+  });
+});
+
+describe('selectors', () => {
+  it('are memoised and ordered for display', () => {
+    store().placeOrder(market('MSFT', 'buy', 1));
+    store().placeOrder(market('AAPL', 'buy', 1));
+    store().placeOrder(limit('NVDA', 'buy', 1, 50));
+    store().placeOrder(market('AAPL', 'buy', 5_000));
+    const state = store();
+    expect(selectPositions(state).map((position) => position.symbol)).toEqual(['AAPL', 'MSFT']);
+    expect(selectPositions(state)).toBe(selectPositions(state));
+    expect(selectWorkingOrders(state).map((order) => order.symbol)).toEqual(['NVDA']);
+    expect(selectWorkingOrders(state)).toBe(selectWorkingOrders(state));
+    expect(selectOrderHistory(state).map((order) => order.status)).toEqual(['rejected', 'filled', 'filled']);
+    expect(selectOrderHistory(state)).toBe(selectOrderHistory(state));
+    expect(selectFills(state).map((fill) => fill.symbol)).toEqual(['AAPL', 'MSFT']);
+    expect(selectFills(state)).toBe(selectFills(state));
+    expect(selectTradedSymbols(state)).toEqual(['AAPL', 'MSFT', 'NVDA']);
+  });
+
+  it('lists order history by when each order finished, not by when it was placed', () => {
+    vi.setSystemTime(NOW);
+    const resting = store().placeOrder(limit('NVDA', 'buy', 1, 50));
+    const cancelled = store().placeOrder(limit('MSFT', 'buy', 1, 300));
+    vi.setSystemTime(NOW + 1_000);
+    store().placeOrder(market('MSFT', 'buy', 1));
+    vi.setSystemTime(NOW + 2_000);
+    store().placeOrder(market('AAPL', 'buy', 1));
+    if (!resting.ok || !cancelled.ok) throw new Error('expected the limit orders to be accepted');
+
+    // The oldest order fills last, and another old one is cancelled after that.
+    vi.setSystemTime(NOW + 3_000);
+    store().processQuotes({ NVDA: makeQuote('NVDA', { price: 49 }) });
+    vi.setSystemTime(NOW + 4_000);
+    store().cancelOrder(cancelled.order.id);
+
+    const history = selectOrderHistory(store());
+    expect(history.map((order) => [order.symbol, order.status])).toEqual([
+      ['MSFT', 'cancelled'],
+      ['NVDA', 'filled'],
+      ['AAPL', 'filled'],
+      ['MSFT', 'filled'],
+    ]);
+    expect(history.map((order) => order.updatedAt)).toEqual([NOW + 4_000, NOW + 3_000, NOW + 2_000, NOW + 1_000]);
+    expect(selectOrderHistory(store())).toBe(history);
+  });
+
+  it('keeps the traded-symbol list identity while its contents are unchanged', () => {
+    store().placeOrder(market('AAPL', 'buy', 1));
+    const before = selectTradedSymbols(store());
+    store().placeOrder(market('AAPL', 'buy', 1));
+    expect(selectTradedSymbols(store())).toBe(before);
+    store().placeOrder(limit('MSFT', 'buy', 1, 300));
+    expect(selectTradedSymbols(store())).toEqual(['AAPL', 'MSFT']);
+    store().cancelAllOrders();
+    expect(selectTradedSymbols(store())).toEqual(['AAPL']);
+  });
+});
+
+describe('hooks', () => {
+  it('useAccountSummary follows the ledger and the quotes of held symbols', () => {
+    const seen: AccountSummary[] = [];
+    function Probe() {
+      seen.push(useAccountSummary());
+      return null;
+    }
+    const view = render(<Probe />);
+    expect(seen[seen.length - 1]).toMatchObject({ equity: 100_000, buyingPower: 100_000, unrealizedPnl: 0 });
+
+    act(() => {
+      store().placeOrder(market('AAPL', 'buy', 100));
+    });
+    expect(seen[seen.length - 1]).toMatchObject({ cash: 79_999, equity: 99_998, grossExposure: 19_999, unrealizedPnl: -2 });
+
+    const settled = seen.length;
+    act(() => vi.advanceTimersByTime(QUOTE_TICK_MS * 3));
+    expect(seen).toHaveLength(settled);
+
+    fakeMarket.setQuote('MSFT', { price: 1 });
+    act(() => vi.advanceTimersByTime(QUOTE_TICK_MS));
+    expect(seen).toHaveLength(settled);
+
+    fakeMarket.setQuote('AAPL', { price: 210 });
+    act(() => vi.advanceTimersByTime(QUOTE_TICK_MS));
+    expect(seen[seen.length - 1]).toMatchObject({ equity: 100_998, unrealizedPnl: 998 });
+    expect(seen[seen.length - 1].returnPct).toBeCloseTo(0.998, 10);
+    view.unmount();
+  });
+
+  it('usePositionRows values each position at its quote', () => {
+    const seen: PositionRow[][] = [];
+    function Probe() {
+      seen.push(usePositionRows());
+      return null;
+    }
+    act(() => {
+      store().placeOrder(market('MSFT', 'sell', 10));
+      store().placeOrder(market('AAPL', 'buy', 10));
+    });
+    const view = render(<Probe />);
+    const rows = seen[seen.length - 1];
+    expect(rows.map((row) => row.position.symbol)).toEqual(['AAPL', 'MSFT']);
+    expect(rows[0]).toMatchObject({ mark: 199.99, marketValue: 1_999.9, unrealizedPnl: -0.2 });
+    expect(rows[1]).toMatchObject({ mark: 400.01, marketValue: -4_000.1, unrealizedPnl: -0.2 });
+    view.unmount();
+  });
+});

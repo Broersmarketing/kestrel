@@ -1,0 +1,219 @@
+/* HTML legends over the canvas. Wrappers ignore the pointer so the chart can be panned through them. */
+.k-legend {
+  position: absolute;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  min-inline-size: 0;
+  /* Clips long content; the padding (undone by the margin) keeps the toggle's touch target whole. */
+  margin: calc(var(--space-2) * -1);
+  padding: var(--space-2);
+  overflow: hidden;
+  pointer-events: none;
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+  line-height: var(--leading-tight);
+}
+
+.k-legend__head,
+.k-legend-row {
+  display: inline-flex;
+  align-items: center;
+  max-inline-size: 100%;
+  min-inline-size: 0;
+  border-radius: var(--radius-sm);
+  /* A veil of the chart background keeps the text legible over candles. */
+  background: color-mix(in srgb, var(--chart-bg) 82%, transparent);
+  white-space: nowrap;
+}
+
+.k-legend__head {
+  gap: var(--space-2);
+  padding-inline-end: var(--space-2);
+}
+.k-legend__toggle {
+  pointer-events: auto;
+}
+.k-legend__title {
+  display: inline-flex;
+  flex: 0 1 auto;
+  align-items: baseline;
+  gap: var(--space-2);
+  min-inline-size: 0;
+  overflow: hidden;
+}
+.k-legend__symbol {
+  flex: none;
+  color: var(--text);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-bold);
+  letter-spacing: 0.01em;
+}
+.k-legend__name {
+  flex: 0 1 auto;
+  min-inline-size: 0;
+  max-inline-size: 24ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.k-legend__meta {
+  flex: none;
+}
+.k-legend__name::before,
+.k-legend__meta::before {
+  content: '·';
+  margin-inline-end: var(--space-2);
+  color: var(--text-faint);
+}
+.k-legend__bar {
+  display: inline-flex;
+  flex: 0 1 auto;
+  align-items: baseline;
+  gap: var(--space-2);
+  min-inline-size: 0;
+  overflow: hidden;
+}
+.k-legend__bar > * {
+  flex: none;
+}
+.k-legend__pair {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 3px;
+}
+.k-legend__pair abbr {
+  text-decoration: none;
+}
+.k-legend__num {
+  color: var(--text);
+}
+.k-legend__bar[data-direction='up'] .k-legend__num {
+  color: var(--up);
+}
+.k-legend__bar[data-direction='down'] .k-legend__num {
+  color: var(--down);
+}
+.k-legend__bar .k-legend__pair--volume .k-legend__num {
+  color: var(--text);
+}
+.k-legend__pending,
+.k-legend__count {
+  flex: none;
+}
+
+/* ---------- Indicator rows ---------- */
+.k-legend__rows {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 1px;
+  max-inline-size: 100%;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.k-legend-row {
+  gap: var(--space-2);
+  min-block-size: calc(var(--control-h) - 6px);
+  padding-inline-start: var(--space-2);
+  /* Rows take the pointer (unlike the rest of the legend) so hovering one reveals its buttons. */
+  pointer-events: auto;
+}
+.k-legend-row__label {
+  flex: none;
+  color: var(--text);
+  font-weight: var(--weight-medium);
+}
+.k-legend-row[data-hidden] .k-legend-row__label {
+  color: var(--text-muted);
+  font-weight: var(--weight-regular);
+}
+.k-legend-row__state {
+  flex: none;
+  font-style: italic;
+}
+.k-legend-row__values {
+  display: inline-flex;
+  flex: 0 1 auto;
+  gap: var(--space-2);
+  min-inline-size: 0;
+  overflow: hidden;
+  color: var(--text);
+}
+.k-legend-row__value {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-1);
+}
+.k-legend-row__key {
+  flex: none;
+  inline-size: 10px;
+  block-size: 3px;
+  border-radius: 2px;
+  background: var(--k-key);
+}
+.k-legend-row__key[data-style='dashed'] {
+  background: linear-gradient(to right, var(--k-key) 0 38%, transparent 38% 62%, var(--k-key) 62%);
+}
+.k-legend-row__key[data-style='histogram'] {
+  inline-size: 5px;
+  block-size: 9px;
+}
+/* Buttons appear on hover and on keyboard focus; while invisible they cannot be clicked by accident. */
+.k-legend-row__actions {
+  display: inline-flex;
+  flex: none;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--dur-fast) var(--ease-out);
+}
+.k-legend-row:hover .k-legend-row__actions,
+.k-legend-row:focus-within .k-legend-row__actions {
+  opacity: 1;
+  pointer-events: auto;
+}
+@media (hover: none), (pointer: coarse) {
+  .k-legend-row__actions {
+    opacity: 1;
+    pointer-events: auto;
+  }
+}
+
+/* ---------- Progressive truncation, by the width of the chart stage ---------- */
+@container k-stage (max-width: 980px) {
+  .k-legend__name {
+    display: none;
+  }
+}
+@container k-stage (max-width: 760px) {
+  .k-legend__venue,
+  .k-legend__pair--volume {
+    display: none;
+  }
+}
+@container k-stage (max-width: 620px) {
+  .k-legend:not([data-collapsed]) .k-legend__head,
+  .k-legend:not([data-collapsed]) .k-legend__bar {
+    flex-wrap: wrap;
+    row-gap: 2px;
+  }
+  .k-legend:not([data-collapsed]) .k-legend__head {
+    padding-block-end: 2px;
+  }
+  .k-legend-row__values {
+    gap: var(--space-1);
+  }
+}
+@container k-stage (max-width: 460px) {
+  .k-legend__count {
+    display: none;
+  }
+}
+@container k-stage (max-width: 350px) {
+  .k-legend[data-collapsed] .k-legend__meta {
+    display: none;
+  }
+}

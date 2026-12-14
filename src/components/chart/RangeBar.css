@@ -1,0 +1,161 @@
+/* Strip under the chart: range presets, time note, session status, data-source label. */
+.k-rangebar {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-3);
+  min-inline-size: 0;
+  padding: var(--space-1) var(--space-2);
+  border-block-start: 1px solid var(--border);
+  background: var(--bg-surface);
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+}
+.k-rangebar__presets {
+  /* Keeps absolutely positioned children (visually hidden text) inside this scroll box. */
+  position: relative;
+  display: flex;
+  flex: 0 1 auto;
+  align-items: center;
+  gap: 2px;
+  min-inline-size: 0;
+  overflow: auto hidden;
+  scrollbar-width: none;
+  overscroll-behavior-inline: contain;
+}
+.k-rangebar__presets::-webkit-scrollbar {
+  display: none;
+}
+.k-rangebar__presets[data-more-end] {
+  mask-image: linear-gradient(to left, transparent, var(--text) 32px);
+}
+.k-rangebar__presets[data-more-start] {
+  mask-image: linear-gradient(to right, transparent, var(--text) 32px);
+}
+.k-rangebar__presets[data-more-start][data-more-end] {
+  mask-image: linear-gradient(to right, transparent, var(--text) 32px, var(--text) calc(100% - 32px), transparent);
+}
+.k-rangebar__preset {
+  flex: none;
+  min-inline-size: max(36px, var(--hit-min));
+  block-size: max(var(--control-h), var(--hit-min));
+  padding: 0 var(--space-2);
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-muted);
+  font: inherit;
+  font-weight: var(--weight-medium);
+  cursor: pointer;
+  transition: background-color var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out);
+}
+.k-rangebar__preset:hover {
+  background: var(--bg-hover);
+  color: var(--text);
+}
+.k-rangebar__preset[aria-pressed='true'] {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--text);
+}
+.k-rangebar__info {
+  display: flex;
+  flex: 1 0 auto;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-3);
+  min-inline-size: 0;
+  white-space: nowrap;
+}
+.k-session {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+/* Shape as well as colour tells the two states apart: filled when open, a ring when closed. */
+.k-session__dot {
+  inline-size: 8px;
+  block-size: 8px;
+  border: 2px solid var(--text-faint);
+  border-radius: var(--radius-pill);
+}
+.k-session[data-open] .k-session__dot {
+  border-color: var(--up);
+  background: var(--up);
+}
+.k-session__state {
+  color: var(--text);
+  font-weight: var(--weight-medium);
+}
+.k-rangebar__source {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-1);
+  min-block-size: var(--hit-min);
+  padding: 0 var(--space-2);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--text-muted);
+  font: inherit;
+  cursor: pointer;
+}
+.k-rangebar__source:hover,
+.k-rangebar__source[aria-expanded='true'] {
+  background: var(--bg-hover);
+  color: var(--text);
+}
+.k-rangebar__about {
+  inline-size: min(300px, calc(100vw - 16px));
+}
+.k-rangebar__about.k-popover--sheet {
+  inline-size: 100%;
+}
+.k-rangebar__about-text {
+  margin: 0;
+  padding: var(--space-3);
+  color: var(--text);
+  font-size: var(--text-sm);
+  line-height: var(--leading-normal);
+  text-wrap: pretty;
+}
+
+/* Tight widths: drop the least important text first, then stack presets above the info line. */
+.k-chart-area__main {
+  container: k-chart-main / inline-size;
+}
+@container k-chart-main (max-width: 900px) {
+  .k-rangebar__interval {
+    display: none;
+  }
+}
+@container k-chart-main (max-width: 760px) {
+  .k-rangebar__note {
+    display: none;
+  }
+}
+@container k-chart-main (max-width: 620px) {
+  .k-rangebar {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0;
+    padding-inline: max(var(--space-2), env(safe-area-inset-left, 0px)) max(var(--space-2), env(safe-area-inset-right, 0px));
+    padding-block-end: max(var(--space-1), env(safe-area-inset-bottom, 0px));
+  }
+  .k-rangebar__presets {
+    justify-content: space-between;
+  }
+  .k-rangebar__preset {
+    flex: 1 0 auto;
+  }
+  .k-rangebar__info {
+    justify-content: space-between;
+    gap: var(--space-2);
+  }
+}
+@container k-chart-main (max-width: 360px) {
+  .k-session__detail {
+    display: none;
+  }
+}

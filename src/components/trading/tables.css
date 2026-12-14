@@ -1,0 +1,291 @@
+/* Positions, orders and fill history: real tables when there is room, cards when there is not. */
+
+/* ---------- Table ---------- */
+.k-ttable {
+  inline-size: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  font-size: var(--text-sm);
+}
+
+.k-ttable th,
+.k-ttable td {
+  block-size: var(--row-h);
+  padding: 0 var(--space-2);
+  border-block-end: 1px solid var(--border);
+  font-weight: var(--weight-regular);
+  text-align: start;
+  white-space: nowrap;
+  vertical-align: middle;
+}
+
+/* Fewer columns and tighter gutters when the table is short of room. */
+.k-ttable--compact th,
+.k-ttable--compact td {
+  padding-inline: 6px;
+}
+
+.k-ttable th:first-child,
+.k-ttable td:first-child {
+  padding-inline-start: var(--space-3);
+}
+
+.k-ttable th:last-child,
+.k-ttable td:last-child {
+  padding-inline-end: var(--space-3);
+}
+
+.k-ttable thead th {
+  position: sticky;
+  inset-block-start: 0;
+  z-index: 1;
+  block-size: 28px;
+  background: var(--bg-surface);
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-medium);
+}
+
+.k-ttable .k-ttable__num {
+  text-align: end;
+}
+
+.k-ttable .k-ttable__actions {
+  inline-size: 1%;
+  text-align: end;
+}
+
+.k-ttable__buttons {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+.k-ttable__ident {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.k-ttable__muted {
+  color: var(--text-muted);
+  font-family: var(--font-ui);
+}
+
+.k-ttable tbody tr:hover > * {
+  background: var(--bg-hover);
+}
+
+.k-ttable__row--link {
+  cursor: pointer;
+}
+
+/* The charted symbol's row: an accent rule at the start edge plus aria-current. */
+.k-ttable tr[aria-current='true'] > :first-child {
+  box-shadow: inset 2px 0 0 var(--accent);
+}
+
+.k-ttable__group--closed td,
+.k-ttable__group--closed th {
+  color: var(--text-muted);
+}
+
+.k-ttable .k-ttable__detail td {
+  block-size: auto;
+  padding-block: 0 var(--space-2);
+  padding-inline-start: var(--space-3);
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+  white-space: normal;
+}
+
+/* The reason belongs to the row above it: no rule between the two. */
+.k-ttable tbody:has(.k-ttable__detail) tr:first-child > * {
+  border-block-end-color: transparent;
+}
+
+.k-ttable tfoot th,
+.k-ttable tfoot td {
+  position: sticky;
+  inset-block-end: 0;
+  border-block-start: 1px solid var(--border);
+  border-block-end: 0;
+  background: var(--bg-surface);
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-medium);
+}
+
+.k-ttable tfoot td {
+  font-size: var(--text-sm);
+}
+
+/* ---------- Ticker button ---------- */
+.k-ttable__symbol {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  min-block-size: calc(var(--control-h) - 6px);
+  margin: 0;
+  margin-inline-start: calc(var(--space-1) * -1);
+  padding: 0 var(--space-1);
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-bold);
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* Reaches the minimum hit size on touch without changing the row height. */
+.k-ttable__symbol::before {
+  content: '';
+  position: absolute;
+  inset-inline: min(0px, calc((100% - var(--hit-min)) / 2));
+  inset-block: min(0px, calc((100% - var(--hit-min)) / 2));
+}
+
+.k-ttable__symbol:hover {
+  background: var(--bg-active);
+}
+
+/* ---------- Direction words ---------- */
+.k-direction {
+  font-weight: var(--weight-medium);
+}
+
+.k-direction--up {
+  color: var(--up);
+}
+
+.k-direction--down {
+  color: var(--down);
+}
+
+/* ---------- Orders toolbar ---------- */
+.k-ttools {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.k-ttools .k-checkbox {
+  min-block-size: 0;
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+  white-space: nowrap;
+}
+
+@media (pointer: coarse) {
+  .k-ttools .k-checkbox {
+    min-block-size: var(--hit-min);
+  }
+}
+
+/* ---------- Cards ---------- */
+.k-tcards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: var(--space-2);
+  margin: 0;
+  padding: var(--space-3);
+  list-style: none;
+}
+
+.k-tcard {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-inline-size: 0;
+  padding: var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--bg-raised);
+}
+
+.k-tcard[aria-current='true'] {
+  border-color: color-mix(in srgb, var(--accent) 55%, var(--border));
+}
+
+.k-tcard__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-2);
+  min-inline-size: 0;
+}
+
+.k-tcard__lead {
+  margin-inline-start: auto;
+  font-size: var(--text-sm);
+}
+
+.k-tcard__lead + .k-badge {
+  margin-inline-start: 0;
+}
+
+.k-tcard__facts {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-2) var(--space-3);
+  margin: 0;
+}
+
+.k-tcard__fact {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-inline-size: 0;
+}
+
+.k-tcard__fact dt {
+  color: var(--text-muted);
+  font-size: var(--text-2xs);
+  font-weight: var(--weight-medium);
+  line-height: var(--leading-tight);
+}
+
+.k-tcard__fact dd {
+  margin: 0;
+  font-size: var(--text-sm);
+  line-height: var(--leading-tight);
+  overflow-wrap: anywhere;
+}
+
+.k-tcard__fact .k-pnl {
+  flex-wrap: wrap;
+}
+
+.k-tcard__reason {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+  text-wrap: pretty;
+}
+
+.k-tcard__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.k-tcards__total {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-3);
+  margin: 0;
+  padding: 0 var(--space-3) var(--space-3);
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+}
+
+.k-tcards__total .k-pnl {
+  font-size: var(--text-sm);
+}
+
+.k-tcards-wrap .k-tcards {
+  padding-block-end: var(--space-2);
+}

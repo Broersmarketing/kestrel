@@ -1,0 +1,128 @@
+.k-shell {
+  display: flex;
+  flex-direction: column;
+  inline-size: 100%;
+  block-size: 100%;
+  min-inline-size: 0;
+  overflow: hidden;
+  background: var(--bg-app);
+  color: var(--text);
+}
+
+@supports (block-size: 100dvh) {
+  .k-shell {
+    block-size: 100dvh;
+  }
+}
+
+/* ---------- Skip link: first in the Tab order, visible only while focused ---------- */
+.k-shell__skip {
+  position: absolute;
+  inset-block-start: var(--space-2);
+  inset-inline-start: var(--space-2);
+  z-index: var(--z-popover);
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--bg-raised);
+  box-shadow: var(--shadow-pop);
+  color: var(--text);
+  font-weight: var(--weight-medium);
+  text-decoration: none;
+  transform: translateY(-200%);
+}
+
+.k-shell__skip:focus {
+  transform: none;
+}
+
+/* ---------- Phone: chart controls row ---------- */
+.k-shell__toolrow {
+  /* Keeps absolutely positioned children (visually hidden text) inside this scroll box. */
+  position: relative;
+  display: flex;
+  flex: none;
+  align-items: center;
+  min-inline-size: 0;
+  min-block-size: var(--control-h);
+  padding-block: var(--space-1);
+  padding-inline: max(var(--space-2), env(safe-area-inset-left, 0px)) max(var(--space-2), env(safe-area-inset-right, 0px));
+  border-block-end: 1px solid var(--border);
+  background: var(--bg-surface);
+  overflow-x: auto;
+  overflow-y: hidden;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
+}
+
+.k-shell__toolrow::-webkit-scrollbar {
+  display: none;
+}
+
+.k-shell__toolrow > * {
+  flex: none;
+}
+
+/* ---------- Body ---------- */
+.k-shell__body {
+  display: flex;
+  flex: 1 1 0;
+  min-inline-size: 0;
+  min-block-size: 0;
+}
+
+.k-shell__center {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  min-inline-size: 0;
+  min-block-size: 0;
+}
+
+/* One cell: on phones the views are stacked in it and only one is shown. */
+.k-shell__main {
+  position: relative;
+  display: grid;
+  flex: 1 1 0;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+  min-inline-size: 0;
+  min-block-size: 0;
+  outline: none;
+}
+
+.k-shell__main:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: -2px;
+}
+
+.k-shell__chart,
+.k-shell__view {
+  display: grid;
+  grid-area: 1 / 1;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+  min-inline-size: 0;
+  min-block-size: 0;
+  overflow: hidden;
+}
+
+.k-shell__chart {
+  background: var(--chart-bg);
+}
+
+/* Hidden but still laid out: the chart keeps its size, so it has nothing to redo when shown again. */
+.k-shell__chart[data-hidden] {
+  visibility: hidden;
+}
+
+.k-shell__view {
+  z-index: 1;
+  background: var(--bg-surface);
+}
+
+.k-shell__view[hidden] {
+  display: none;
+}
+
+.k-shell[data-breakpoint='phone'] .k-shell__main {
+  padding-inline: env(safe-area-inset-left, 0px) env(safe-area-inset-right, 0px);
+}

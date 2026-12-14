@@ -1,0 +1,311 @@
+.k-symbol-picker {
+  container: k-symbol-picker / inline-size;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-inline-size: min(100%, 248px);
+  min-block-size: 0;
+  font-size: var(--text-sm);
+}
+
+.k-symbol-picker--fill {
+  flex: 1 1 auto;
+  block-size: 100%;
+}
+
+/* ---------- Search field ---------- */
+.k-symbol-picker__field {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-2);
+  block-size: var(--control-h-lg);
+  padding-inline: var(--space-3) var(--space-1);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-md);
+  background: var(--bg-sunken);
+  transition: border-color var(--dur-fast) var(--ease-out);
+}
+
+.k-symbol-picker__field:focus-within {
+  border-color: var(--focus-ring);
+  outline: 2px solid var(--focus-ring);
+  outline-offset: -1px;
+}
+
+.k-symbol-picker__field-icon {
+  flex: none;
+  color: var(--text-muted);
+}
+
+.k-symbol-picker__input {
+  flex: 1;
+  min-inline-size: 0;
+  block-size: 100%;
+  padding: 0;
+  border: 0;
+  outline: none;
+  background: transparent;
+  color: var(--text);
+  font-size: var(--text-md);
+}
+
+.k-symbol-picker__input::placeholder {
+  color: var(--text-faint);
+  opacity: 1;
+}
+
+.k-symbol-picker__clear {
+  position: relative;
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  inline-size: calc(var(--control-h-lg) - 10px);
+  block-size: calc(var(--control-h-lg) - 10px);
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+
+.k-symbol-picker__clear:hover {
+  background: var(--bg-hover);
+  color: var(--text);
+}
+
+/* ---------- Asset-class chips ---------- */
+.k-symbol-picker__chips {
+  /* Keeps absolutely positioned children (visually hidden text) inside this scroll box. */
+  position: relative;
+  display: flex;
+  flex: none;
+  gap: var(--space-1);
+  /* Room for the focus ring, which the scroll container would otherwise clip. */
+  margin: -3px;
+  padding: 3px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.k-symbol-picker__chips::-webkit-scrollbar {
+  display: none;
+}
+
+.k-symbol-picker__chip {
+  position: relative;
+  flex: none;
+  block-size: calc(var(--control-h) - 6px);
+  padding-inline: var(--space-3);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-medium);
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition:
+    background-color var(--dur-fast) var(--ease-out),
+    border-color var(--dur-fast) var(--ease-out),
+    color var(--dur-fast) var(--ease-out);
+}
+
+.k-symbol-picker__chip:hover {
+  background: var(--bg-hover);
+  color: var(--text);
+}
+
+.k-symbol-picker__chip[aria-checked='true'] {
+  border-color: color-mix(in srgb, var(--accent) 60%, transparent);
+  background: var(--accent-soft);
+  color: color-mix(in srgb, var(--accent) 70%, var(--text));
+  font-weight: var(--weight-bold);
+}
+
+/* ---------- Results ---------- */
+.k-symbol-picker__list,
+.k-symbol-picker__empty {
+  /* Keeps absolutely positioned children (visually hidden text) inside this scroll box. */
+  position: relative;
+  flex: 0 1 auto;
+  min-block-size: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: var(--border-strong) transparent;
+}
+
+.k-symbol-picker--fill > .k-symbol-picker__list,
+.k-symbol-picker--fill > .k-symbol-picker__empty {
+  flex: 1 1 auto;
+}
+
+.k-symbol-picker__list[hidden] {
+  display: none;
+}
+
+.k-symbol-picker__empty {
+  display: grid;
+}
+
+.k-symbol-picker__group-label {
+  position: sticky;
+  inset-block-start: 0;
+  z-index: 1;
+  padding: var(--space-2) var(--space-2) var(--space-1);
+  background: var(--k-symbol-picker-bg, var(--bg-raised));
+  color: var(--text-muted);
+  font-size: var(--text-2xs);
+  font-weight: var(--weight-medium);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.k-symbol-picker__row {
+  display: flex;
+  align-items: stretch;
+  gap: var(--space-1);
+  border-radius: var(--radius-sm);
+}
+
+.k-symbol-picker__row[data-active] {
+  background: var(--bg-hover);
+  box-shadow: inset 2px 0 0 var(--accent);
+}
+
+.k-symbol-picker__option {
+  display: grid;
+  flex: 1;
+  grid-template-columns: 8ch minmax(0, 1fr) auto 11ch 9ch;
+  align-items: center;
+  column-gap: var(--space-3);
+  min-inline-size: 0;
+  min-block-size: var(--row-h);
+  padding-inline: var(--space-2);
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.k-symbol-picker__ticker {
+  overflow: hidden;
+  color: var(--text);
+  font-weight: var(--weight-bold);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.k-symbol-picker__name {
+  overflow: hidden;
+  color: var(--text-muted);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.k-symbol-picker__mark {
+  border-radius: 2px;
+  background: var(--accent-soft);
+  color: var(--text);
+  box-shadow: inset 0 -1px 0 var(--accent);
+}
+
+.k-symbol-picker__price {
+  color: var(--text);
+  text-align: end;
+  white-space: nowrap;
+}
+
+.k-symbol-picker__change {
+  display: flex;
+  justify-content: flex-end;
+  min-inline-size: 0;
+}
+
+.k-symbol-picker__action {
+  display: flex;
+  flex: none;
+  align-items: center;
+  padding-inline-end: var(--space-1);
+}
+
+/* Narrow containers: two lines per row, name under the ticker and change under the price. */
+@container k-symbol-picker (max-width: 459px) {
+  .k-symbol-picker__option {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    grid-template-areas:
+      'ticker class price'
+      'name name change';
+    row-gap: 2px;
+    column-gap: var(--space-2);
+    min-block-size: calc(var(--row-h) + 12px);
+    padding-block: var(--space-1);
+  }
+
+  .k-symbol-picker__ticker {
+    grid-area: ticker;
+  }
+
+  .k-symbol-picker__name {
+    grid-area: name;
+    font-size: var(--text-xs);
+  }
+
+  .k-symbol-picker__class {
+    grid-area: class;
+    justify-self: start;
+  }
+
+  .k-symbol-picker__price {
+    grid-area: price;
+  }
+
+  .k-symbol-picker__change {
+    grid-area: change;
+  }
+
+  .k-symbol-picker__hints {
+    display: none;
+  }
+}
+
+/* ---------- Footer ---------- */
+.k-symbol-picker__footer {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-3);
+  padding-block-start: var(--space-2);
+  border-block-start: 1px solid var(--border);
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+}
+
+.k-symbol-picker__source {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  color: color-mix(in srgb, var(--warn) 62%, var(--text));
+}
+
+.k-symbol-picker__hints {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  margin-inline-start: auto;
+}
+
+@media (pointer: coarse) {
+  /* 16px text keeps mobile browsers from zooming the page when the field is focused. */
+  .k-symbol-picker__input {
+    font-size: var(--text-lg);
+  }
+
+  .k-symbol-picker__hints {
+    display: none;
+  }
+}

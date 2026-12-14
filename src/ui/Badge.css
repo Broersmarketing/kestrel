@@ -1,0 +1,54 @@
+.k-badge {
+  --k-tone: var(--text-muted);
+  --k-tone-soft: var(--bg-hover);
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  block-size: 20px;
+  padding-inline: 7px;
+  border: 1px solid color-mix(in srgb, var(--k-tone) 32%, transparent);
+  border-radius: var(--radius-pill);
+  background: var(--k-tone-soft);
+  /* Tone-tinted text, pulled towards the body text colour so it keeps >= 4.5:1 on the soft fill. */
+  color: color-mix(in srgb, var(--k-tone) 62%, var(--text));
+  font-size: var(--text-2xs);
+  font-weight: var(--weight-medium);
+  line-height: 1;
+  letter-spacing: 0.01em;
+  white-space: nowrap;
+  vertical-align: middle;
+}
+.k-badge--neutral {
+  border-color: var(--border-strong);
+  color: var(--text-muted);
+}
+.k-badge--accent {
+  --k-tone: var(--accent);
+  --k-tone-soft: var(--accent-soft);
+}
+.k-badge--up {
+  --k-tone: var(--up);
+  --k-tone-soft: var(--up-soft);
+}
+.k-badge--down {
+  --k-tone: var(--down);
+  --k-tone-soft: var(--down-soft);
+}
+.k-badge--warn {
+  --k-tone: var(--warn);
+  --k-tone-soft: var(--warn-soft);
+}
+.k-badge--info {
+  --k-tone: var(--info);
+  --k-tone-soft: var(--info-soft);
+}
+.k-badge__dot {
+  flex: none;
+  inline-size: 6px;
+  block-size: 6px;
+  border-radius: var(--radius-pill);
+  background: var(--k-tone);
+}
+.k-badge__icon {
+  margin-inline-start: -1px;
+}
