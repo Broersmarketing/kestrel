@@ -51,6 +51,37 @@ export type { RangeWindow } from './range';
 export { DEFAULT_FAVORITES, FAVORITE_IDS, resetToolsStore, sanitizeToolsPreferences, useToolsStore } from './toolsStore';
 export type { BarPosition, FavoriteId, ToolsState } from './toolsStore';
 
+/* Chart appearance and comparison symbols */
+export {
+  CANDLE_COLOR_KEYS,
+  CANDLE_PRESETS,
+  COMPARE_COLORS,
+  MAX_COMPARE_SYMBOLS,
+  compareColor,
+  resetChartPrefsStore,
+  sanitizeCandleColors,
+  sanitizeChartPrefs,
+  useChartPrefsStore,
+} from './chartPrefsStore';
+export type { ChartPrefsState } from './chartPrefsStore';
+
+/* Price alerts */
+export {
+  ALERT_CONDITIONS,
+  ALERT_CONDITION_LABELS,
+  MAX_ALERTS,
+  MAX_ALERT_MESSAGE,
+  alertFires,
+  describeAlert,
+  resetAlertsStore,
+  sanitizeAlerts,
+  selectActiveAlertCount,
+  useAlertsStore,
+} from './alertsStore';
+export type { AlertCondition, AlertDraft, AlertsState, PriceAlert } from './alertsStore';
+export { onAlertTriggered, startAlertMonitoring } from './alerts';
+export type { AlertListener } from './alerts';
+
 /* Saved layouts */
 export {
   MAX_LAYOUTS,

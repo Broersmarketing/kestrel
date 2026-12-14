@@ -25,6 +25,21 @@ export type ChartStatus = 'loading' | 'ready' | 'empty' | 'error';
 /** One indicator on the chart with its computed plots (empty for a hidden instance). */
 export type LegendIndicator = ChartIndicator;
 
+/** A symbol compared with the charted one, lined up with the loaded bars. */
+export interface CompareView {
+  symbol: string;
+  color: string;
+  status: 'loading' | 'ready' | 'error';
+  /** User-presentable reason while `status` is 'error'. */
+  error: string | null;
+  /** The symbol's own close for every loaded bar (null before its first bar). Same length as `candles`. */
+  closes: readonly (number | null)[];
+  /** `closes` rescaled onto the main price scale, meeting the main close at `baseIndex`. */
+  plot: readonly (number | null)[];
+  /** The bar both lines start from, or null when they share none. */
+  baseIndex: number | null;
+}
+
 /** State of {@link ChartViewStore}. */
 export interface ChartViewState {
   /** The engine, or null before it is created and after it is destroyed. */
@@ -50,6 +65,8 @@ export interface ChartViewState {
   atRealtime: boolean;
   /** The chart surface holds keyboard focus (focus-visible). */
   keyboardFocus: boolean;
+  /** Symbols compared with the charted one, in the order they were added. */
+  compares: readonly CompareView[];
   /** Id of the indicator whose settings dialog is open, or null. */
   settingsId: string | null;
   /** `monotonicNow()` of the last range preset the chart applied; gestures before it are not "by hand". */
@@ -67,6 +84,8 @@ export type ChartViewStore = StoreApi<ChartViewState>;
 /** The shared empty candle list (stable identity). */
 export const EMPTY_CANDLES: readonly Candle[] = Object.freeze([]);
 const NO_INDICATORS: readonly LegendIndicator[] = Object.freeze([]);
+/** The shared empty comparison list (stable identity). */
+export const NO_COMPARES: readonly CompareView[] = Object.freeze([]);
 
 /** Creates the view store for one ChartArea. */
 export function createChartViewStore(): ChartViewStore {
@@ -80,6 +99,7 @@ export function createChartViewStore(): ChartViewStore {
     historyExhausted: false,
     historyLoading: false,
     indicators: NO_INDICATORS,
+    compares: NO_COMPARES,
     crosshair: null,
     layout: null,
     atRealtime: true,

@@ -4,6 +4,7 @@ import { formatCompact, formatPrice } from '../../lib/format';
 import { useChartStore } from '../../store';
 import type { Candle, Interval } from '../../types';
 import { IconButton, PriceChange } from '../../ui';
+import { CompareLegendRow } from './CompareLegendRow';
 import { IndicatorLegendRow } from './IndicatorLegendRow';
 import { barsLabel } from './lib/labels';
 import { isCurrentSeries, useChartView } from './viewStore';
@@ -83,6 +84,7 @@ export function ChartLegend() {
   const interval = useChartStore((state) => state.interval);
   const layout = useChartView((state) => state.layout);
   const indicators = useChartView((state) => state.indicators);
+  const compares = useChartView((state) => state.compares);
   const [userCollapsed, setUserCollapsed] = useState<boolean | null>(null);
 
   const info = getSymbol(symbol);
@@ -132,6 +134,13 @@ export function ChartLegend() {
             </span>
           ) : null}
         </div>
+        {!collapsed && compares.length > 0 ? (
+          <ul className="k-legend__rows" aria-label="Compared symbols">
+            {compares.map((compare) => (
+              <CompareLegendRow key={compare.symbol} compare={compare} />
+            ))}
+          </ul>
+        ) : null}
         {!collapsed && mainRows.length > 0 ? (
           <ul className="k-legend__rows" aria-label="Indicators on the price pane">
             {mainRows.map((indicator) => (

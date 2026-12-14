@@ -30,6 +30,9 @@ export const HOTKEYS = {
   saveLayout: ['mod+s'],
   toggleSidebar: ['alt+w'],
   toggleTrading: ['alt+p'],
+  quickSearch: ['mod+shift+k'],
+  createAlert: ['alt+a'],
+  screenshot: ['alt+s'],
 } as const satisfies Record<string, readonly string[]>;
 
 /** The shortcut groups, in display order. */
@@ -39,10 +42,13 @@ export const SHORTCUT_GROUPS: readonly ShortcutGroup[] = [
     title: 'Global',
     entries: [
       { label: 'Search symbols', combos: HOTKEYS.search },
+      { label: 'Quick search for commands', combos: HOTKEYS.quickSearch },
       { label: 'Search by typing a ticker', literal: ['A–Z', '0–9'] },
       { label: 'Save the chart layout', combos: HOTKEYS.saveLayout },
       { label: 'Show or hide the watchlist and details', combos: HOTKEYS.toggleSidebar },
       { label: 'Show or hide the paper trading panel', combos: HOTKEYS.toggleTrading },
+      { label: 'Price alerts', combos: HOTKEYS.createAlert },
+      { label: 'Download a chart image', combos: HOTKEYS.screenshot },
       { label: 'Show keyboard shortcuts', combos: HOTKEYS.shortcuts },
       { label: 'Close a dialog, menu or drawer', combos: ['escape'] },
     ],

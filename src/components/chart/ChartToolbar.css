@@ -43,3 +43,7 @@
 .k-chart-toolbar[data-compact] {
   gap: var(--space-1);
 }
+/* Comparison symbols on the chart: the button takes the accent so the state is visible at a glance. */
+.k-chart-toolbar__compare[data-active] {
+  color: var(--accent);
+}

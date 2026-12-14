@@ -2,9 +2,20 @@ import { act, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { CHART_TYPES, CHART_TYPE_LABELS } from '../../chart';
 import type { Drawing } from '../../chart/drawings/types';
-import { resetChartStore, resetUiStore, selectDrawings, useChartStore, useUiStore } from '../../store';
+import {
+  resetAlertsStore,
+  resetChartPrefsStore,
+  resetChartStore,
+  resetUiStore,
+  selectDrawings,
+  useAlertsStore,
+  useChartPrefsStore,
+  useChartStore,
+  useUiStore,
+} from '../../store';
 import { dismissToast } from '../../ui';
 import { ChartToolbar } from './ChartToolbar';
+import { useReplayStore } from './replay';
 
 const store = () => useChartStore.getState();
 const toolbar = () => screen.getByRole('toolbar', { name: 'Chart controls' });
@@ -22,6 +33,8 @@ beforeEach(() => {
   dismissToast();
   resetUiStore();
   resetChartStore();
+  resetAlertsStore();
+  resetChartPrefsStore();
   localStorage.clear();
   store().setInterval('1D');
 });
@@ -132,10 +145,41 @@ describe('ChartToolbar', () => {
     expect(within(toolbar()).getByRole('button', { name: 'Chart type: Candles' })).toHaveFocus();
     await user.keyboard('{ArrowRight}');
     expect(within(toolbar()).getByRole('button', { name: 'Indicators, 3 on the chart' })).toHaveFocus();
+    await user.keyboard('{ArrowRight}');
+    expect(within(toolbar()).getByRole('button', { name: 'Price alerts' })).toHaveFocus();
     await user.keyboard('{Home}');
-    expect(interval).toHaveFocus();
+    expect(within(toolbar()).getByRole('button', { name: 'Compare symbols' })).toHaveFocus();
     // Undo and redo are disabled, so End lands on the last enabled control.
     await user.keyboard('{End}');
-    expect(within(toolbar()).getByRole('button', { name: 'Indicators, 3 on the chart' })).toHaveFocus();
+    expect(within(toolbar()).getByRole('button', { name: 'Bar replay' })).toHaveFocus();
+  });
+
+  it('opens the compare and alert dialogs and shows how many alerts are active', async () => {
+    const user = userEvent.setup();
+    render(<ChartToolbar />);
+    await user.click(within(toolbar()).getByRole('button', { name: 'Compare symbols' }));
+    expect(useUiStore.getState().compareOpen).toBe(true);
+
+    act(() => {
+      useAlertsStore.getState().addAlert({ symbol: 'AAPL', condition: 'crossing', price: 100 });
+    });
+    await user.click(within(toolbar()).getByRole('button', { name: 'Alert, 1 active' }));
+    expect(useUiStore.getState().alertsOpen).toBe(true);
+    expect(useUiStore.getState().compareOpen).toBe(false);
+
+    act(() => {
+      useChartPrefsStore.getState().addCompareSymbol('MSFT');
+    });
+    expect(within(toolbar()).getByRole('button', { name: 'Compare symbols, 1 added' })).toBeInTheDocument();
+  });
+
+  it('starts choosing a replay bar only once a chart has loaded', async () => {
+    const user = userEvent.setup();
+    render(<ChartToolbar />);
+    const replay = within(toolbar()).getByRole('button', { name: 'Replay' });
+    expect(replay).toHaveAttribute('aria-pressed', 'false');
+    // No chart is mounted in this test, so the replay cannot start.
+    await user.click(replay);
+    expect(useReplayStore.getState().phase).toBe('off');
   });
 });

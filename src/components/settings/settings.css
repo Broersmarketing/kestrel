@@ -176,3 +176,139 @@
   margin: 0;
   color: var(--text);
 }
+
+/* ---------- Chart settings ---------- */
+.k-chart-settings .k-dialog__body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+.k-chart-settings__title {
+  margin: 0 0 var(--space-2);
+  color: var(--text-muted);
+  font-size: var(--text-2xs);
+  font-weight: var(--weight-bold);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+.k-chart-settings__rows {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+.k-chart-settings__note {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+  line-height: var(--leading-normal);
+}
+
+/* ---------- Candle colours ---------- */
+.k-candle-colors {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+}
+.k-candle-preview {
+  flex: none;
+  padding: var(--space-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--chart-bg);
+  box-sizing: content-box;
+}
+.k-candle-colors__grid {
+  display: grid;
+  grid-template-columns: auto auto auto;
+  align-items: center;
+  gap: var(--space-2) var(--space-4);
+}
+/* Rows are groups for assistive technology but lay out as cells of the outer grid. */
+.k-candle-colors__row {
+  display: contents;
+}
+.k-candle-colors__head {
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+  text-align: center;
+}
+.k-candle-colors__part {
+  color: var(--text);
+  font-size: var(--text-sm);
+}
+.k-candle-colors__presets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+}
+
+/* ---------- One candle colour ---------- */
+.k-candle-color {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  justify-self: center;
+  inline-size: 40px;
+  block-size: var(--control-h);
+  margin: 0;
+  padding: 0;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--bg-surface);
+  cursor: pointer;
+}
+.k-candle-color:hover,
+.k-candle-color[aria-expanded='true'] {
+  background: var(--bg-hover);
+}
+.k-candle-color__swatch {
+  inline-size: 22px;
+  block-size: 16px;
+  border-radius: 3px;
+  background: var(--k-swatch);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text) 18%, transparent);
+}
+/* "No fill": a checkerboard, so an empty body is not mistaken for a dark one. */
+.k-candle-color__swatch[data-transparent] {
+  background: repeating-conic-gradient(var(--bg-active) 0% 25%, var(--bg-surface) 0% 50%) 0 0 / 8px 8px;
+}
+.k-candle-color__panel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  /* Two even rows of nine small swatches. */
+  inline-size: 258px;
+  padding: var(--space-3);
+}
+.k-candle-color__custom {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+.k-candle-color__native {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+  cursor: pointer;
+}
+.k-candle-color__native input {
+  inline-size: 30px;
+  block-size: 26px;
+  padding: 0;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: none;
+  cursor: pointer;
+}
+.k-candle-color__hex {
+  flex: 1 1 auto;
+  min-inline-size: 0;
+  font-family: var(--font-mono);
+}
+/* A faint ring, so the darkest and lightest swatches stay visible on the panel. */
+.k-candle-color__panel .k-swatches__swatch:not([aria-checked='true']) {
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text) 22%, transparent);
+}

@@ -5,7 +5,7 @@ import { computeIndicator, findIndicatorDef } from '../../../indicators';
 import type { IndicatorInstance, IndicatorResult } from '../../../indicators';
 import { useChartStore } from '../../../store';
 import type { Candle } from '../../../types';
-import type { ChartViewStore } from '../viewStore';
+import type { ChartViewStore, CompareView } from '../viewStore';
 
 interface CacheEntry {
   type: IndicatorInstance['type'];
@@ -15,6 +15,23 @@ interface CacheEntry {
 }
 
 const HIDDEN_RESULT: IndicatorResult = Object.freeze({ plots: [] });
+
+/** Prefix of the ids the engine knows comparison lines by. */
+export const COMPARE_ID_PREFIX = 'compare:';
+
+/**
+ * A comparison symbol as an overlay the engine can paint: one line in the symbol's colour. It is
+ * not a real indicator instance (the type is a placeholder the engine never reads); it is not
+ * listed with the indicators, the legend shows it in its own row.
+ */
+function compareOverlay(compare: CompareView): ChartIndicator {
+  return {
+    instance: { id: `${COMPARE_ID_PREFIX}${compare.symbol}`, type: 'sma', params: {}, colors: [compare.color], visible: true },
+    shortName: compare.symbol,
+    placement: 'overlay',
+    result: { plots: [{ key: 'close', label: compare.symbol, style: 'line', colorSlot: 0, values: compare.plot as (number | null)[] }] },
+  };
+}
 
 /**
  * Computes every indicator instance over the loaded bars and hands the results to the engine and
@@ -35,7 +52,7 @@ export function useChartIndicators(store: ChartViewStore): void {
     const cache = new Map<string, CacheEntry>();
 
     const sync = (): void => {
-      const candles = store.getState().candles;
+      const { candles, compares } = store.getState();
       const instances = useChartStore.getState().indicators;
       const all: ChartIndicator[] = [];
       const seen = new Set<string>();
@@ -58,13 +75,15 @@ export function useChartIndicators(store: ChartViewStore): void {
       for (const id of Array.from(cache.keys())) {
         if (!seen.has(id)) cache.delete(id);
       }
-      chart.setIndicators(all.filter((indicator) => indicator.instance.visible));
+      // A comparison computed for another set of bars is skipped until it catches up (same step).
+      const overlays = compares.filter((compare) => compare.plot.length === candles.length && compare.baseIndex !== null).map(compareOverlay);
+      chart.setIndicators([...overlays, ...all.filter((indicator) => indicator.instance.visible)]);
       store.setState({ indicators: all });
     };
 
     sync();
     const offCandles = store.subscribe((state, previous) => {
-      if (state.candles !== previous.candles) sync();
+      if (state.candles !== previous.candles || state.compares !== previous.compares) sync();
     });
     const offConfig = useChartStore.subscribe((state, previous) => {
       if (state.indicators !== previous.indicators) sync();

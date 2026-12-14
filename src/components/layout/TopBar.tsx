@@ -1,11 +1,14 @@
-import { Button, Divider, ErrorBoundary, IconButton } from '../../ui';
+import { useUiStore } from '../../store';
+import { Button, Divider, ErrorBoundary, IconButton, Menu, MenuItem, Tooltip } from '../../ui';
 import type { Breakpoint } from '../../ui';
 import { ChartToolbar } from '../chart/ChartToolbar';
+import { copySnapshot, downloadSnapshot } from '../chart/lib/snapshot';
 import { DataBadge } from '../common/DataBadge';
 import { LayoutsMenu } from '../layouts/LayoutsMenu';
 import { SettingsMenu } from '../settings/SettingsMenu';
 import { HOTKEYS } from '../settings/shortcuts';
 import { BrandMark } from './BrandMark';
+import { fullscreenSupported, toggleFullscreen, useFullscreen } from './fullscreen';
 import { SymbolButton } from './SymbolButton';
 import { toggleSidebar, toggleTrading, useSidebarOpen, useTradingOpen } from './panels';
 import './TopBar.css';
@@ -24,12 +27,47 @@ function ToolbarFallback({ reset }: { reset: () => void }) {
   );
 }
 
+/** Quick search, chart settings, full screen and the chart image menu. */
+function ChartActions() {
+  const fullscreen = useFullscreen();
+  return (
+    <>
+      <IconButton
+        icon="bolt"
+        label="Quick search"
+        shortcut={HOTKEYS.quickSearch[0]}
+        tooltipPlacement="bottom"
+        aria-haspopup="dialog"
+        onClick={() => useUiStore.getState().openDialog('quickSearch')}
+      />
+      <IconButton icon="gear" label="Chart settings" tooltipPlacement="bottom" aria-haspopup="dialog" onClick={() => useUiStore.getState().openDialog('chartSettings')} />
+      {fullscreenSupported() ? (
+        <IconButton
+          icon={fullscreen ? 'fullscreen-exit' : 'fullscreen'}
+          label={fullscreen ? 'Exit full screen' : 'Full screen'}
+          tooltipPlacement="bottom"
+          onClick={toggleFullscreen}
+        />
+      ) : null}
+      <Menu label="Chart image" placement="bottom-end" trigger={<IconButton icon="camera" label="Chart image" shortcut={HOTKEYS.screenshot[0]} tooltipPlacement="bottom" />}>
+        <MenuItem icon="download" shortcut={HOTKEYS.screenshot[0]} onSelect={() => void downloadSnapshot()}>
+          Download image
+        </MenuItem>
+        <MenuItem icon="copy" onSelect={() => void copySnapshot()}>
+          Copy image
+        </MenuItem>
+      </Menu>
+    </>
+  );
+}
+
 /**
  * The application banner.
  *
  *  - Desktop and tablet: brand, symbol button, the chart toolbar (it takes the flexible space and
- *    scrolls inside itself), then layouts, the data-source badge, the panel toggles and the
- *    settings menu. On tablets the brand shrinks to its mark, the toolbar is compact and the badge
+ *    scrolls inside itself), then layouts, the data-source badge, quick search, chart settings,
+ *    full screen, the chart image menu, the panel toggles (the paper trading one labelled "Trade"
+ *    on desktop) and the settings menu. On tablets the brand shrinks to its mark, the toolbar is compact and the badge
  *    uses its short text.
  *  - Phone: brand mark, symbol button, the short badge and one overflow menu that also carries the
  *    layout actions. The chart toolbar moves to its own row under the bar.
@@ -70,6 +108,8 @@ export function TopBar({ breakpoint }: TopBarProps) {
         <LayoutsMenu />
         <DataBadge short={tablet} />
         <Divider orientation="vertical" className="k-topbar__divider" />
+        <ChartActions />
+        <Divider orientation="vertical" className="k-topbar__divider" />
         {tablet ? (
           <IconButton
             icon="panel-right"
@@ -90,14 +130,22 @@ export function TopBar({ breakpoint }: TopBarProps) {
             onClick={() => toggleSidebar(breakpoint)}
           />
         )}
-        <IconButton
-          icon="panel-bottom"
-          label="Paper trading panel"
-          shortcut={HOTKEYS.toggleTrading[0]}
-          tooltipPlacement="bottom"
-          pressed={tradingOpen}
-          onClick={() => toggleTrading(breakpoint)}
-        />
+        {tablet ? (
+          <IconButton
+            icon="panel-bottom"
+            label="Paper trading panel"
+            shortcut={HOTKEYS.toggleTrading[0]}
+            tooltipPlacement="bottom"
+            pressed={tradingOpen}
+            onClick={() => toggleTrading(breakpoint)}
+          />
+        ) : (
+          <Tooltip content="Paper trading panel" shortcut={HOTKEYS.toggleTrading[0]} placement="bottom" describeChild={false}>
+            <Button variant="secondary" leadingIcon="trade" className="k-topbar__trade" aria-pressed={tradingOpen} onClick={() => toggleTrading(breakpoint)}>
+              Trade
+            </Button>
+          </Tooltip>
+        )}
         <SettingsMenu />
       </div>
     </header>

@@ -217,3 +217,11 @@
     display: none;
   }
 }
+
+/* ---------- Comparison rows ---------- */
+.k-legend-row--compare {
+  padding-inline-start: var(--space-2);
+}
+.k-legend-row--compare .k-legend-row__key {
+  block-size: 2px;
+}

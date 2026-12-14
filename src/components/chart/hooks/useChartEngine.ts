@@ -1,7 +1,8 @@
 import { useEffect } from 'react';
 import type { RefObject } from 'react';
-import { createChart, readChartTheme } from '../../../chart';
-import { useChartStore } from '../../../store';
+import { candleAccent, createChart, readChartTheme } from '../../../chart';
+import type { ChartTheme } from '../../../chart';
+import { useChartPrefsStore, useChartStore } from '../../../store';
 import { monotonicNow as now } from '../viewStore';
 import type { ChartViewStore } from '../viewStore';
 
@@ -9,6 +10,37 @@ import type { ChartViewStore } from '../viewStore';
 const GESTURE_WINDOW_MS = 600;
 const VIEW_KEYS: ReadonlySet<string> = new Set(['+', '=', '-', '_', 'Home', 'End', '0', 'r', 'R', 'ArrowLeft', 'ArrowRight']);
 
+/** Opacity of volume bars, matching the theme's own volume colours. */
+const VOLUME_ALPHA = 0.38;
+
+/** `#rgb` / `#rrggbb` as rgba() with `alpha`, or null for any other colour syntax. */
+export function hexWithAlpha(color: string, alpha: number): string | null {
+  const match = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(color.trim());
+  if (!match) return null;
+  const hex = match[1].length === 3 ? match[1].replace(/./g, (digit) => digit + digit) : match[1];
+  const value = Number.parseInt(hex, 16);
+  return `rgba(${(value >> 16) & 255}, ${(value >> 8) & 255}, ${value & 255}, ${alpha})`;
+}
+
+/**
+ * The theme read from the tokens, with the chart preferences applied: grid lines off, and custom
+ * candle colours (volume bars follow them, translucent like the theme's own volume colours).
+ */
+export function chartTheme(host: HTMLElement): ChartTheme {
+  const prefs = useChartPrefsStore.getState();
+  let theme = readChartTheme(host);
+  if (!prefs.showGrid) theme = { ...theme, grid: 'rgba(0, 0, 0, 0)' };
+  const candles = prefs.candleColors;
+  if (candles) {
+    theme = {
+      ...theme,
+      candles,
+      volumeUp: hexWithAlpha(candleAccent(candles, true), VOLUME_ALPHA) ?? theme.volumeUp,
+      volumeDown: hexWithAlpha(candleAccent(candles, false), VOLUME_ALPHA) ?? theme.volumeDown,
+    };
+  }
+  return theme;
+}
 
 function focusVisible(element: Element): boolean {
   try {
@@ -25,7 +57,7 @@ function focusVisible(element: Element): boolean {
  *   mount / unmount / mount: every run builds a fresh engine and tears its own one down).
  * - Mirrors engine events (layout, crosshair, viewport) into the view store.
  * - Re-reads the theme tokens whenever `data-theme` or `data-palette` on `<html>` changes or the
- *   system colour scheme flips.
+ *   system colour scheme flips, and when the grid or candle colour preferences change.
  * - Re-measures when the chart becomes visible again (a hidden phone view, a hidden tab).
  * - Clears the active range preset once the user pans or zooms by hand.
  */
@@ -34,7 +66,7 @@ export function useChartEngine(store: ChartViewStore, hostRef: RefObject<HTMLDiv
     const host = hostRef.current;
     if (!host) return;
     const config = useChartStore.getState();
-    const theme = readChartTheme(host);
+    const theme = chartTheme(host);
     const chart = createChart(host, {
       theme,
       chartType: config.chartType,
@@ -79,7 +111,7 @@ export function useChartEngine(store: ChartViewStore, hostRef: RefObject<HTMLDiv
     ];
 
     const applyTheme = (): void => {
-      const next = readChartTheme(host);
+      const next = chartTheme(host);
       chart.setTheme(next);
       store.setState({ theme: next });
     };
@@ -88,6 +120,9 @@ export function useChartEngine(store: ChartViewStore, hostRef: RefObject<HTMLDiv
     themeObserver?.observe(root, { attributes: true, attributeFilter: ['data-theme', 'data-palette'] });
     const scheme = typeof window.matchMedia === 'function' ? window.matchMedia('(prefers-color-scheme: dark)') : null;
     scheme?.addEventListener('change', applyTheme);
+    const offPrefs = useChartPrefsStore.subscribe((state, previous) => {
+      if (state.showGrid !== previous.showGrid || state.candleColors !== previous.candleColors) applyTheme();
+    });
 
     // Shown again after `display: none` / `hidden`, or after the tab was in the background.
     const remeasure = (): void => chart.resize();
@@ -111,6 +146,7 @@ export function useChartEngine(store: ChartViewStore, hostRef: RefObject<HTMLDiv
       document.removeEventListener('visibilitychange', onVisibilityChange);
       sizeObserver?.disconnect();
       visibility?.disconnect();
+      offPrefs();
       scheme?.removeEventListener('change', applyTheme);
       themeObserver?.disconnect();
       for (const off of offs) off();

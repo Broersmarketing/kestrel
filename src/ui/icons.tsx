@@ -144,6 +144,17 @@ export const ICON_NAMES = [
   'wallet',
   'bell',
   'external',
+  'compare',
+  'replay',
+  'play',
+  'pause',
+  'step-forward',
+  'bolt',
+  'gear',
+  'fullscreen',
+  'fullscreen-exit',
+  'camera',
+  'download',
 ] as const;
 
 /** Name of an icon in the Kestrel set. */
@@ -443,4 +454,30 @@ export const ICON_SHAPES: Record<IconName, ReactNode> = {
   ),
   bell: <path d="M6.5 16.5V11a5.5 5.5 0 0111 0v5.5l1.5 2H5zM10 20.5a2.2 2.2 0 004 0" />,
   external: <path d="M13.5 4.5h6v6M19.5 4.5L11 13M17.5 14v4A1.5 1.5 0 0116 19.5H6A1.5 1.5 0 014.5 18V8A1.5 1.5 0 016 6.5h4" />,
+  compare: (
+    <>
+      <circle cx="12" cy="12" r="8.5" />
+      <path d="M12 8v8M8 12h8" />
+    </>
+  ),
+  replay: <path d="M11 7l-6 5 6 5zM19 7l-6 5 6 5z" />,
+  play: <path d="M8 5.5v13l10.5-6.5z" />,
+  pause: <path d="M8.5 5.5v13M15.5 5.5v13" />,
+  'step-forward': <path d="M6 5.5v13l9-6.5zM18 5.5v13" />,
+  bolt: <path d="M13 3.5L5.5 13.5H12l-1 7 7.5-10H12z" />,
+  gear: (
+    <>
+      <path d="M12 3.5l7.4 4.25v8.5L12 20.5l-7.4-4.25v-8.5z" />
+      <circle cx="12" cy="12" r="2.8" />
+    </>
+  ),
+  fullscreen: <path d="M4.5 9V4.5H9M15 4.5h4.5V9M19.5 15v4.5H15M9 19.5H4.5V15" />,
+  'fullscreen-exit': <path d="M9 4.5V9H4.5M19.5 9H15V4.5M15 19.5V15h4.5M4.5 15H9v4.5" />,
+  camera: (
+    <>
+      <path d="M4 8.5A1.5 1.5 0 015.5 7h2.3L9.3 5h5.4l1.5 2h2.3A1.5 1.5 0 0120 8.5v9a1.5 1.5 0 01-1.5 1.5h-13A1.5 1.5 0 014 17.5z" />
+      <circle cx="12" cy="12.8" r="3.3" />
+    </>
+  ),
+  download: <path d="M12 4.5v10.5M7.5 10.5L12 15l4.5-4.5M5 19.5h14" />,
 };

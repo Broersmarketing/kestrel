@@ -5,6 +5,7 @@
  */
 import type { Candle } from '../../../types';
 import type { ChartType } from '../../types';
+import { candleAccent, candleColorsOf } from '../../types';
 import type { PriceScale } from '../priceScale';
 import type { TimeScale } from '../timeScale';
 import type { RenderContext } from './context';
@@ -69,6 +70,7 @@ function drawDenseColumns(
   last: number,
 ): void {
   const { ctx, dpr, theme } = rc;
+  const colors = candleColorsOf(theme);
   const inv = 1 / dpr;
 
   for (let pass = 0; pass < 2; pass++) {
@@ -100,7 +102,7 @@ function drawDenseColumns(
         if (c.low < low) low = c.low;
       }
     }
-    ctx.fillStyle = wantUp ? theme.up : theme.down;
+    ctx.fillStyle = candleAccent(colors, wantUp);
     ctx.fill();
   }
 }
@@ -124,41 +126,80 @@ function drawCandleBodies(
   const thin = ts.barSpacing < THIN_BAR_SPACING;
   const body = bodyWidthDevicePx(ts.barSpacing, dpr);
   const half = (body - wick) / 2;
+  const colors = candleColorsOf(theme);
+
+  /** Device-pixel geometry of bar `i`. */
+  const geometry = (i: number) => {
+    const c = candles[i];
+    const wl = Math.round(ts.indexToX(i) * dpr - wick / 2);
+    const yh = Math.round(ps.valueToY(c.high) * dpr);
+    const yl = Math.max(yh + 1, Math.round(ps.valueToY(c.low) * dpr));
+    const yo = Math.round(ps.valueToY(c.open) * dpr);
+    const yc = Math.round(ps.valueToY(c.close) * dpr);
+    const top = Math.min(yo, yc);
+    const bottom = Math.max(top + wick, Math.max(yo, yc));
+    return { wl, yh, yl, top, bottom, bl: wl - half };
+  };
 
   for (let pass = 0; pass < 2; pass++) {
     const up = pass === 0;
-    const outline = hollow && up && !thin;
+    const bodyColor = up ? colors.upBody : colors.downBody;
+    const borderColor = up ? colors.upBorder : colors.downBorder;
+    const wickColor = up ? colors.upWick : colors.downWick;
+    // Hollow candles leave rising bodies empty: only the border shows.
+    const hollowBody = hollow && up;
+    const matches = (i: number): boolean => candles[i].close >= candles[i].open === up;
+
+    if (thin) {
+      // Too narrow for a body: one high-low line per bar, in the colour that shows the most.
+      ctx.beginPath();
+      for (let i = first; i <= last; i++) {
+        if (!matches(i)) continue;
+        const g = geometry(i);
+        ctx.rect(g.wl * inv, g.yh * inv, wick * inv, (g.yl - g.yh) * inv);
+      }
+      ctx.fillStyle = hollowBody ? borderColor : candleAccent(colors, up);
+      ctx.fill();
+      continue;
+    }
+
+    // Wicks, above and below the body (never through it, so a hollow body stays empty).
     ctx.beginPath();
     for (let i = first; i <= last; i++) {
-      const c = candles[i];
-      if (c.close >= c.open !== up) continue;
-      const wl = Math.round(ts.indexToX(i) * dpr - wick / 2);
-      const yh = Math.round(ps.valueToY(c.high) * dpr);
-      const yl = Math.max(yh + 1, Math.round(ps.valueToY(c.low) * dpr));
-      if (thin) {
-        ctx.rect(wl * inv, yh * inv, wick * inv, (yl - yh) * inv);
-        continue;
-      }
-      const yo = Math.round(ps.valueToY(c.open) * dpr);
-      const yc = Math.round(ps.valueToY(c.close) * dpr);
-      const top = Math.min(yo, yc);
-      const bottom = Math.max(top + wick, Math.max(yo, yc));
-      const bl = wl - half;
-      if (outline) {
-        // Even-odd fill: wick segments must not overlap the body, the inner rect punches the hole.
-        if (top > yh) ctx.rect(wl * inv, yh * inv, wick * inv, (top - yh) * inv);
-        if (yl > bottom) ctx.rect(wl * inv, bottom * inv, wick * inv, (yl - bottom) * inv);
-        ctx.rect(bl * inv, top * inv, body * inv, (bottom - top) * inv);
-        if (body > 2 * wick && bottom - top > 2 * wick) {
-          ctx.rect((bl + wick) * inv, (top + wick) * inv, (body - 2 * wick) * inv, (bottom - top - 2 * wick) * inv);
-        }
-      } else {
-        ctx.rect(wl * inv, yh * inv, wick * inv, (yl - yh) * inv);
-        ctx.rect(bl * inv, top * inv, body * inv, (bottom - top) * inv);
-      }
+      if (!matches(i)) continue;
+      const g = geometry(i);
+      if (g.top > g.yh) ctx.rect(g.wl * inv, g.yh * inv, wick * inv, (g.top - g.yh) * inv);
+      if (g.yl > g.bottom) ctx.rect(g.wl * inv, g.bottom * inv, wick * inv, (g.yl - g.bottom) * inv);
     }
-    ctx.fillStyle = up ? theme.up : theme.down;
-    ctx.fill(outline ? 'evenodd' : 'nonzero');
+    ctx.fillStyle = wickColor;
+    ctx.fill();
+
+    if (!hollowBody) {
+      ctx.beginPath();
+      for (let i = first; i <= last; i++) {
+        if (!matches(i)) continue;
+        const g = geometry(i);
+        ctx.rect(g.bl * inv, g.top * inv, body * inv, (g.bottom - g.top) * inv);
+      }
+      ctx.fillStyle = bodyColor;
+      ctx.fill();
+    }
+
+    // Borders: a one-wick-wide ring (even-odd: the inner rect punches the hole). A body too small
+    // for a hole is filled with the border colour, as an outline that thick would cover it anyway.
+    if (hollowBody || borderColor !== bodyColor) {
+      ctx.beginPath();
+      for (let i = first; i <= last; i++) {
+        if (!matches(i)) continue;
+        const g = geometry(i);
+        ctx.rect(g.bl * inv, g.top * inv, body * inv, (g.bottom - g.top) * inv);
+        if (body > 2 * wick && g.bottom - g.top > 2 * wick) {
+          ctx.rect((g.bl + wick) * inv, (g.top + wick) * inv, (body - 2 * wick) * inv, (g.bottom - g.top - 2 * wick) * inv);
+        }
+      }
+      ctx.fillStyle = borderColor;
+      ctx.fill('evenodd');
+    }
   }
 }
 
@@ -179,6 +220,7 @@ function drawOhlcBars(
   const wick = wickDevicePx(dpr);
   const thin = ts.barSpacing < THIN_BAR_SPACING;
   const tick = Math.max(wick, Math.round(Math.min(ts.barSpacing * 0.32, 7) * dpr));
+  const colors = candleColorsOf(theme);
 
   for (let pass = 0; pass < 2; pass++) {
     const up = pass === 0;
@@ -196,7 +238,7 @@ function drawOhlcBars(
       ctx.rect((wl - tick) * inv, yo * inv, tick * inv, wick * inv);
       ctx.rect((wl + wick) * inv, yc * inv, tick * inv, wick * inv);
     }
-    ctx.fillStyle = up ? theme.up : theme.down;
+    ctx.fillStyle = candleAccent(colors, up);
     ctx.fill();
   }
 }
@@ -274,8 +316,9 @@ function drawLineSeries(
 /**
  * Draw bars `first..last` (inclusive; nothing when first > last) in the given chart type.
  *  - candles: filled bodies with 1 px wicks; high-low lines when the spacing is under 3 px.
- *  - hollow:  like candles but rising bars are outlined only.
- *  - bars:    OHLC stems with open (left) and close (right) ticks.
+ *    Body, border and wick each take their own colour per direction (see `CandleColors`).
+ *  - hollow:  like candles but rising bars are outlined only (in the up border colour).
+ *  - bars:    OHLC stems with open (left) and close (right) ticks, in the body colours.
  *  (all three merge bars into one high-low column per device pixel once bars are narrower than
  *  a wick, see isDense)
  *  - line:    close-to-close line.

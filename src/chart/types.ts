@@ -31,6 +31,47 @@ export const CHART_TYPE_LABELS: Record<ChartType, string> = {
   area: 'Area',
 };
 
+/**
+ * Colours of the parts of a candle, per direction. "up" is a bar that closed at or above its open.
+ * Also used for OHLC bars (body colour) and the last-price line (body colour).
+ */
+export interface CandleColors {
+  upBody: string;
+  downBody: string;
+  upBorder: string;
+  downBorder: string;
+  upWick: string;
+  downWick: string;
+}
+
+/** The parts of a candle that can be coloured, in display order. */
+export const CANDLE_PARTS = ['Body', 'Border', 'Wick'] as const;
+export type CandlePart = (typeof CANDLE_PARTS)[number];
+
+/** The candle colours `theme` paints with: its own `candles`, or every part in the up / down colour. */
+export function candleColorsOf(theme: Pick<ChartTheme, 'up' | 'down' | 'candles'>): CandleColors {
+  return (
+    theme.candles ?? {
+      upBody: theme.up,
+      downBody: theme.down,
+      upBorder: theme.up,
+      downBorder: theme.down,
+      upWick: theme.up,
+      downWick: theme.down,
+    }
+  );
+}
+
+/**
+ * The colour that stands for a direction where a candle has no room for its parts (thin and dense
+ * bars, OHLC bars, the last-price line, volume): the body colour, or the border colour when the
+ * body is transparent.
+ */
+export function candleAccent(colors: CandleColors, up: boolean): string {
+  const body = up ? colors.upBody : colors.downBody;
+  return body.trim().toLowerCase() === 'transparent' ? (up ? colors.upBorder : colors.downBorder) : body;
+}
+
 /** Resolved colours for the canvas. Built from CSS custom properties by src/chart/theme.ts. */
 export interface ChartTheme {
   background: string;
@@ -53,6 +94,8 @@ export interface ChartTheme {
   textMuted: string;
   fontFamily: string;
   monoFontFamily: string;
+  /** User-chosen candle colours; when absent every part uses `up` / `down`. */
+  candles?: CandleColors;
 }
 
 export interface ChartSeriesMeta {

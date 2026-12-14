@@ -32,7 +32,7 @@ export const FALLBACK_CHART_THEME: Readonly<ChartTheme> = Object.freeze({
   monoFontFamily: "ui-monospace, 'SF Mono', SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace",
 });
 
-type ColorKey = Exclude<keyof ChartTheme, 'fontFamily' | 'monoFontFamily'>;
+type ColorKey = Exclude<keyof ChartTheme, 'fontFamily' | 'monoFontFamily' | 'candles'>;
 
 const COLOR_TOKENS: Record<ColorKey, string> = {
   background: '--chart-bg',

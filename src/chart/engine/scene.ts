@@ -7,6 +7,7 @@
 import type { Candle, Interval } from '../../types';
 import { formatBarTime, formatPrice } from '../../lib/format';
 import type { ChartIndicator, ChartTheme, ChartType, CursorMode, PriceLine } from '../types';
+import { candleAccent, candleColorsOf } from '../types';
 import { pickContrast } from './color';
 import type { EngineLayout } from './layout';
 import type { PriceScale } from './priceScale';
@@ -143,7 +144,7 @@ function paintPricePane(rc: RenderContext, scene: Scene, pane: Pane): void {
     drawSeries(rc, scene.chartType, ts, pane.scale, candles, first, last);
     for (const indicator of scene.overlays) drawIndicator(rc, ts, pane.scale, indicator, n, first, last);
     const newest = candles[n - 1];
-    drawLastPriceLine(rc, pane.scale, plotW, newest.close, newest.close >= newest.open ? theme.up : theme.down);
+    drawLastPriceLine(rc, pane.scale, plotW, newest.close, candleAccent(candleColorsOf(theme), newest.close >= newest.open));
   }
   drawPriceLines(rc, pane.scale, plotW, scene.priceLines);
   // Drawings go above the series and indicators; guard the ctx state around foreign painting.
@@ -168,7 +169,7 @@ function forEachPriceMarker(scene: Scene, pane: Pane, visit: (price: number, y: 
   const n = candles.length;
   if (n === 0) return;
   const newest = candles[n - 1];
-  consider(newest.close, newest.close >= newest.open ? theme.up : theme.down);
+  consider(newest.close, candleAccent(candleColorsOf(theme), newest.close >= newest.open));
 }
 
 /** Collect where the filled axis labels of the price pane will sit, so tick labels can avoid them. */

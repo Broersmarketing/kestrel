@@ -1,0 +1,81 @@
+/* Compare dialog: the compared symbols, a status line, then the search filling the rest. */
+.k-compare-dialog .k-dialog__body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  block-size: min(600px, 76dvh);
+  overflow: hidden;
+}
+.k-compare__list {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.k-compare__item {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  max-inline-size: 100%;
+  padding-inline-start: var(--space-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-pill);
+  background: var(--bg-surface);
+  font-size: var(--text-sm);
+}
+.k-compare__item[data-charted] {
+  opacity: 0.6;
+}
+.k-compare__key {
+  flex: none;
+  inline-size: 12px;
+  block-size: 3px;
+  border-radius: 2px;
+  background: var(--k-key);
+}
+.k-compare__symbol {
+  flex: none;
+  color: var(--text);
+  font-weight: var(--weight-bold);
+}
+.k-compare__name {
+  min-inline-size: 0;
+  max-inline-size: 22ch;
+  overflow: hidden;
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.k-compare__feedback {
+  flex: none;
+  margin: 0;
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+}
+.k-compare__feedback:empty {
+  display: none;
+}
+.k-compare__feedback[data-tone='danger'] {
+  color: var(--danger);
+}
+.k-compare__picker {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-block-size: 0;
+}
+.k-compare__charted {
+  color: var(--text-faint);
+  font-size: var(--text-xs);
+}
+
+@media (max-width: 767px) {
+  .k-compare-dialog .k-dialog__body {
+    block-size: auto;
+    flex: 1 1 auto;
+  }
+}

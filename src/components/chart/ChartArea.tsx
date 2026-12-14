@@ -1,6 +1,7 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { RefObject } from 'react';
 import { useChartStore } from '../../store';
+import { registerActiveChart } from './activeChart';
 import { DrawingInspector } from './DrawingInspector';
 import { DrawingRail } from './DrawingRail';
 import { useCandles } from './hooks/useCandles';
@@ -9,14 +10,17 @@ import { useChartEngine } from './hooks/useChartEngine';
 import { useChartHotkeys } from './hooks/useChartHotkeys';
 import { useChartIndicators } from './hooks/useChartIndicators';
 import { useChartOptions } from './hooks/useChartOptions';
+import { useCompareSeries } from './hooks/useCompareSeries';
 import { useElementWidth, useIsShown } from './hooks/useElementWidth';
 import { useRangePresets } from './hooks/useRangePresets';
+import { useReplay } from './hooks/useReplay';
 import { useTradingLines } from './hooks/useTradingLines';
 import { IndicatorSettingsDialog } from './IndicatorSettingsDialog';
 import { IndicatorsDialog } from './IndicatorsDialog';
 import { barsLabel } from './lib/labels';
 import { PriceChart } from './PriceChart';
 import { RangeBar } from './RangeBar';
+import { ReplayBar } from './ReplayBar';
 import { ChartViewContext, createChartViewStore } from './viewStore';
 import type { ChartViewStore } from './viewStore';
 import './ChartArea.css';
@@ -40,10 +44,14 @@ function ChartRuntime({ store, hostRef, shown }: ChartRuntimeProps) {
   useChartOptions(store, hostRef);
   const loader = useCandles(store);
   useRangePresets(store, loader);
+  useCompareSeries(store);
   useChartIndicators(store);
   useChartDrawings(store);
   useTradingLines(store);
+  useReplay(store, hostRef);
   useChartHotkeys(store, shown);
+  // The top bar's chart actions (screenshot, replay, quick search) act on this chart.
+  useEffect(() => registerActiveChart(store, () => hostRef.current), [store, hostRef]);
   return null;
 }
 
@@ -81,6 +89,7 @@ export function ChartArea() {
         <div className="k-chart-area__main">
           <PriceChart hostRef={hostRef} floatingInspector={!narrow} />
           {narrow ? <DrawingInspector variant="docked" /> : null}
+          <ReplayBar />
           <RangeBar />
         </div>
         <IndicatorsDialog />

@@ -20,8 +20,10 @@ export function createChart(container: HTMLElement, options: ChartOptions): Char
 }
 
 export { FALLBACK_CHART_THEME, readChartTheme } from './theme';
-export { CHART_TYPES, CHART_TYPE_LABELS, CURSOR_MODES } from './types';
+export { CANDLE_PARTS, CHART_TYPES, CHART_TYPE_LABELS, CURSOR_MODES, candleAccent, candleColorsOf } from './types';
 export type {
+  CandleColors,
+  CandlePart,
   ChartApi,
   ChartEvents,
   ChartIndicator,

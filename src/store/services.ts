@@ -3,6 +3,7 @@
  * with preferences, and matching working orders against the latest quotes.
  */
 import type { Quote } from '../types';
+import { startAlertMonitoring } from './alerts';
 import { getLatestQuote, subscribeQuotes } from './quotes';
 import { applyTheme } from './theme';
 import { selectTradedSymbols, useTradingStore } from './tradingStore';
@@ -74,8 +75,8 @@ export function startOrderMatching(): () => void {
 let running: (() => void) | null = null;
 
 /**
- * Starts every background service: theme application (`applyTheme`) and order matching
- * (`startOrderMatching`). Call once at start-up.
+ * Starts every background service: theme application (`applyTheme`), order matching
+ * (`startOrderMatching`) and price alerts (`startAlertMonitoring`). Call once at start-up.
  *
  * Idempotent: while the services are running, further calls start nothing and return the same
  * stop function. Calling that function stops everything; afterwards `startServices` can start
@@ -85,9 +86,11 @@ export function startServices(): () => void {
   if (running) return running;
   const stopTheme = applyTheme();
   const stopMatching = startOrderMatching();
+  const stopAlerts = startAlertMonitoring();
   const stop = (): void => {
     if (running !== stop) return;
     running = null;
+    stopAlerts();
     stopMatching();
     stopTheme();
   };

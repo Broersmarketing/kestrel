@@ -116,7 +116,7 @@ describe('AppShell on desktop', () => {
     expect(within(banner).getByRole('button', { name: /Yahoo Finance · delayed/ })).toBeInTheDocument();
 
     const sidebarToggle = within(banner).getByRole('button', { name: 'Watchlist and details' });
-    const tradingToggle = within(banner).getByRole('button', { name: 'Paper trading panel' });
+    const tradingToggle = within(banner).getByRole('button', { name: 'Trade' });
     expect(sidebarToggle).toHaveAttribute('aria-pressed', 'true');
     expect(tradingToggle).toHaveAttribute('aria-pressed', 'true');
 

@@ -25,7 +25,7 @@ export type BottomPanelTab = 'ticket' | 'positions' | 'orders' | 'history';
 /** The single view a phone shows at a time. */
 export type MobileView = 'chart' | 'watchlist' | 'details' | 'trade';
 /** Dialogs the shell can open. Each has a matching `<name>Open` flag in the store. */
-export type DialogName = 'symbolSearch' | 'indicators' | 'layouts' | 'shortcuts' | 'settings';
+export type DialogName = 'symbolSearch' | 'indicators' | 'layouts' | 'shortcuts' | 'settings' | 'alerts' | 'compare' | 'chartSettings' | 'quickSearch';
 
 /** Every theme preference, in the order the settings dialog offers them. */
 export const THEME_PREFERENCES: readonly ThemePreference[] = ['dark', 'light', 'system'];
@@ -38,7 +38,7 @@ export const BOTTOM_PANEL_TABS: readonly BottomPanelTab[] = ['ticket', 'position
 /** Phone views, in the order of the bottom navigation. */
 export const MOBILE_VIEWS: readonly MobileView[] = ['chart', 'watchlist', 'details', 'trade'];
 /** Every dialog name. */
-export const DIALOG_NAMES: readonly DialogName[] = ['symbolSearch', 'indicators', 'layouts', 'shortcuts', 'settings'];
+export const DIALOG_NAMES: readonly DialogName[] = ['symbolSearch', 'indicators', 'layouts', 'shortcuts', 'settings', 'alerts', 'compare', 'chartSettings', 'quickSearch'];
 
 /** Display labels for the trading panel tabs. */
 export const BOTTOM_PANEL_TAB_LABELS: Record<BottomPanelTab, string> = {
@@ -136,6 +136,10 @@ const CLOSED_DIALOGS: DialogFlags = {
   layoutsOpen: false,
   shortcutsOpen: false,
   settingsOpen: false,
+  alertsOpen: false,
+  compareOpen: false,
+  chartSettingsOpen: false,
+  quickSearchOpen: false,
 };
 
 const EPHEMERAL_DEFAULTS = {

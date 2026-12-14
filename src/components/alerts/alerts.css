@@ -1,0 +1,129 @@
+/* Price alerts dialog: the form, then the list of alerts. */
+.k-alerts__form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding-block-end: var(--space-4);
+  border-block-end: 1px solid var(--border);
+}
+.k-alerts__heading {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  margin: 0;
+  color: var(--text);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-bold);
+}
+.k-alerts__last {
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-regular);
+}
+.k-alerts__fields {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: var(--space-3);
+}
+.k-alerts__submit {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  flex-wrap: wrap;
+}
+.k-alerts__status {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+}
+.k-alerts__status:empty {
+  display: none;
+}
+.k-alerts__list-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  margin-block: var(--space-4) var(--space-2);
+}
+.k-alerts__list {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.k-alert-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas:
+    'main actions'
+    'meta actions';
+  align-items: center;
+  gap: 2px var(--space-3);
+  padding: var(--space-2) var(--space-2) var(--space-2) var(--space-3);
+  border-radius: var(--radius-sm);
+  background: var(--bg-surface);
+}
+.k-alert-row[data-status='triggered'] {
+  background: color-mix(in srgb, var(--warn) 7%, var(--bg-surface));
+}
+.k-alert-row__main {
+  display: flex;
+  grid-area: main;
+  align-items: center;
+  gap: var(--space-2);
+  min-inline-size: 0;
+  font-size: var(--text-sm);
+}
+.k-alert-row__symbol {
+  flex: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-weight: var(--weight-bold);
+  cursor: pointer;
+}
+.k-alert-row__symbol:hover {
+  color: var(--accent);
+  text-decoration: underline;
+}
+.k-alert-row__rule {
+  min-inline-size: 0;
+  overflow: hidden;
+  color: var(--text-muted);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.k-alert-row__rule .num {
+  color: var(--text);
+}
+.k-alert-row__meta {
+  display: flex;
+  grid-area: meta;
+  flex-wrap: wrap;
+  gap: 0 var(--space-3);
+  min-inline-size: 0;
+  color: var(--text-faint);
+  font-size: var(--text-xs);
+}
+.k-alert-row__message {
+  color: var(--text-muted);
+}
+.k-alert-row__actions {
+  display: inline-flex;
+  grid-area: actions;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+@media (max-width: 480px) {
+  .k-alerts__fields {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

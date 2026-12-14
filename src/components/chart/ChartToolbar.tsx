@@ -2,7 +2,7 @@ import { useRef } from 'react';
 import type { KeyboardEvent } from 'react';
 import { CHART_TYPES, CHART_TYPE_LABELS } from '../../chart';
 import type { ChartType } from '../../chart';
-import { useChartStore, useUiStore } from '../../store';
+import { selectActiveAlertCount, useAlertsStore, useChartPrefsStore, useChartStore, useUiStore } from '../../store';
 import type { Interval } from '../../types';
 import { INTERVALS, INTERVAL_LABELS } from '../../types';
 import type { IconName, SegmentOption } from '../../ui';
@@ -21,16 +21,18 @@ import {
   Tooltip,
   focusAndReveal,
 } from '../../ui';
+import { HOTKEYS } from '../settings/shortcuts';
 import { REDO_SHORTCUT, UNDO_SHORTCUT, redoDrawings, undoDrawings } from './lib/drawingCommands';
 import { INTERVAL_SHORT_LABELS } from './lib/labels';
 import { useOverflowCollapse } from './hooks/useOverflowCollapse';
 import { useScrollEdges } from './hooks/useScrollEdges';
+import { toggleReplay, useReplayStore } from './replay';
 import './ChartToolbar.css';
 
 /**
  * Chart controls rendered by the app shell in the top bar (desktop) or in a horizontally
- * scrollable row under it (tablet / phone): interval picker, chart type, Indicators button,
- * undo / redo for drawings. Self-contained (reads and writes the chart store). Renders a single
+ * scrollable row under it (tablet / phone): compare, interval picker, chart type, Indicators,
+ * Alert and Replay buttons, undo / redo for drawings. Self-contained (reads and writes the chart store). Renders a single
  * element with role="toolbar" that never wraps; when `compact` is true it uses the tightest
  * presentation (e.g. a select-style interval menu instead of a segmented control).
  */
@@ -53,8 +55,8 @@ const INTERVAL_OPTIONS: SegmentOption<Interval>[] = INTERVALS.map((interval) => 
 }));
 
 /**
- * The chart's top controls: interval, chart type (with the volume toggle), Indicators and undo /
- * redo for drawings, in one row that never wraps and scrolls sideways inside itself when it does
+ * The chart's top controls: compare symbols, interval, chart type (with the volume toggle),
+ * Indicators, price alerts, bar replay and undo / redo for drawings, in one row that never wraps and scrolls sideways inside itself when it does
  * not fit. Left and Right arrows move between the controls; each is also a Tab stop.
  */
 export function ChartToolbar({ compact = false }: ChartToolbarProps) {
@@ -65,6 +67,9 @@ export function ChartToolbar({ compact = false }: ChartToolbarProps) {
   const indicatorCount = useChartStore((state) => state.indicators.length);
   const canUndo = useChartStore((state) => state.canUndo);
   const canRedo = useChartStore((state) => state.canRedo);
+  const compareCount = useChartPrefsStore((state) => state.compareSymbols.length);
+  const alertCount = useAlertsStore(selectActiveAlertCount);
+  const replayOn = useReplayStore((state) => state.phase !== 'off');
   // Not enough room for the segmented control: use the interval menu, as in compact mode.
   const crowded = useOverflowCollapse(ref);
   const edges = useScrollEdges(ref);
@@ -97,6 +102,18 @@ export function ChartToolbar({ compact = false }: ChartToolbarProps) {
       data-more-end={edges.end ? '' : undefined}
       onKeyDown={onKeyDown}
     >
+      <IconButton
+        icon="compare"
+        label={compareCount > 0 ? `Compare symbols, ${compareCount} added` : 'Compare symbols'}
+        tooltipPlacement="bottom"
+        aria-haspopup="dialog"
+        className="k-chart-toolbar__compare"
+        data-active={compareCount > 0 || undefined}
+        onClick={() => useUiStore.getState().openDialog('compare')}
+      />
+
+      <Divider orientation="vertical" className="k-chart-toolbar__divider" />
+
       {intervalMenu ? (
         <Menu
           label="Interval"
@@ -166,6 +183,40 @@ export function ChartToolbar({ compact = false }: ChartToolbarProps) {
         <span>Indicators</span>
         {indicatorCount > 0 ? <Badge className="k-chart-toolbar__count num">{indicatorCount}</Badge> : null}
       </Button>
+
+      {compact ? (
+        <IconButton
+          icon="bell"
+          label={alertCount > 0 ? `Price alerts, ${alertCount} active` : 'Price alerts'}
+          shortcut={HOTKEYS.createAlert[0]}
+          tooltipPlacement="bottom"
+          aria-haspopup="dialog"
+          onClick={() => useUiStore.getState().openDialog('alerts')}
+        />
+      ) : (
+        <Tooltip content="Price alerts" shortcut={HOTKEYS.createAlert[0]} placement="bottom" describeChild={false}>
+          <Button
+            variant="ghost"
+            leadingIcon="bell"
+            aria-label={alertCount > 0 ? `Alert, ${alertCount} active` : 'Alert'}
+            aria-haspopup="dialog"
+            onClick={() => useUiStore.getState().openDialog('alerts')}
+          >
+            <span>Alert</span>
+            {alertCount > 0 ? <Badge className="k-chart-toolbar__count num">{alertCount}</Badge> : null}
+          </Button>
+        </Tooltip>
+      )}
+
+      {compact ? (
+        <IconButton icon="replay" label="Bar replay" tooltipPlacement="bottom" pressed={replayOn} onClick={toggleReplay} />
+      ) : (
+        <Tooltip content={replayOn ? 'Leave the bar replay' : 'Replay history bar by bar'} placement="bottom" describeChild={false}>
+          <Button variant="ghost" leadingIcon="replay" aria-pressed={replayOn} className="k-chart-toolbar__replay" onClick={toggleReplay}>
+            Replay
+          </Button>
+        </Tooltip>
+      )}
 
       <Divider orientation="vertical" className="k-chart-toolbar__divider" />
 

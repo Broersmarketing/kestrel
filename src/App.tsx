@@ -1,10 +1,15 @@
 import { useEffect } from 'react';
+import { AlertToasts } from './components/alerts/AlertToasts';
+import { AlertsDialog } from './components/alerts/AlertsDialog';
+import { CompareDialog } from './components/chart/CompareDialog';
 import { AppShell } from './components/layout/AppShell';
 import { DocumentTitle } from './components/layout/DocumentTitle';
 import { GlobalHotkeys } from './components/layout/GlobalHotkeys';
 import { TradeToasts } from './components/layout/TradeToasts';
 import { LayoutDialogs } from './components/layouts/LayoutDialogs';
+import { QuickSearchDialog } from './components/search/QuickSearchDialog';
 import { SymbolSearchDialog } from './components/search/SymbolSearchDialog';
+import { ChartSettingsDialog } from './components/settings/ChartSettingsDialog';
 import { AboutDataDialog } from './components/settings/AboutDataDialog';
 import { ResetDataDialog } from './components/settings/ResetDataDialog';
 import { ShortcutsDialog } from './components/settings/ShortcutsDialog';
@@ -35,7 +40,7 @@ function CrashScreen() {
 
 /** The workspace: shell, app-wide dialogs, hotkeys, trade notifications and background services. */
 function Workspace() {
-  // Theme sync and order matching. `startServices` is idempotent and returns its own stop
+  // Theme sync, order matching and price alerts. `startServices` is idempotent and returns its own stop
   // function, so the double invocation of effects in StrictMode starts them exactly once.
   useEffect(() => startServices(), []);
 
@@ -44,6 +49,10 @@ function Workspace() {
       <ErrorBoundary fallback={() => <CrashScreen />}>
         <AppShell />
         <SymbolSearchDialog />
+        <QuickSearchDialog />
+        <CompareDialog />
+        <AlertsDialog />
+        <ChartSettingsDialog />
         <LayoutDialogs />
         <ShortcutsDialog />
         <AboutDataDialog />
@@ -51,6 +60,7 @@ function Workspace() {
         <GlobalHotkeys />
       </ErrorBoundary>
       <TradeToasts />
+      <AlertToasts />
       <DocumentTitle />
       <Toaster />
     </>

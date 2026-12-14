@@ -1,6 +1,8 @@
 /**
  * "Erase everything" for the settings dialog.
  */
+import { resetAlertsStore } from './alertsStore';
+import { resetChartPrefsStore } from './chartPrefsStore';
 import { resetChartStore } from './chartStore';
 import { resetLayoutStore } from './layoutStore';
 import { clearPersistedData } from './storage';
@@ -23,6 +25,8 @@ export function resetAllData(): void {
   resetTradingStore();
   resetUiStore();
   resetToolsStore();
+  resetChartPrefsStore();
+  resetAlertsStore();
   // Last: resetting the stores re-persists their defaults, which this then removes.
   clearPersistedData();
 }

@@ -6,6 +6,7 @@ import { subscribeQuotes, useChartStore } from '../../../store';
 import type { Candle, Interval } from '../../../types';
 import { toast, useEvent } from '../../../ui';
 import { HISTORY_PAGE_SIZE, initialBarCount, missingBarCount } from '../lib/range';
+import { abandonReplay, isReplaying } from '../replay';
 import { EMPTY_CANDLES, isCurrentSeries } from '../viewStore';
 import type { ChartViewStore, SeriesKey } from '../viewStore';
 
@@ -84,7 +85,8 @@ export function useCandles(store: ChartViewStore): CandleLoader {
   const loadOlder = useEvent((count: number): Promise<HistoryOutcome> => {
     const state = store.getState();
     const { chart: engine, series, candles } = state;
-    if (!engine || !series || state.status !== 'ready' || candles.length === 0) return Promise.resolve('stale');
+    // A replay holds bars back; paging in history would mix the hidden ones in again.
+    if (!engine || !series || state.status !== 'ready' || candles.length === 0 || isReplaying()) return Promise.resolve('stale');
     const running = historyRef.current;
     if (running && running.series === series) return running.promise;
     if (state.historyExhausted) return Promise.resolve('exhausted');
@@ -152,6 +154,8 @@ export function useCandles(store: ChartViewStore): CandleLoader {
   // Load the series.
   useEffect(() => {
     if (!chart) return;
+    // A new series (or a reload) ends any replay; the load below replaces the bars anyway.
+    abandonReplay();
     const controller = new AbortController();
     let active = true;
     const meta = seriesMeta(symbol, interval);
@@ -218,6 +222,8 @@ export function useCandles(store: ChartViewStore): CandleLoader {
     const sync = (): void => {
       const state = store.getState();
       if (state.chart !== chart || state.status !== 'ready' || !isCurrentSeries(state.series, symbol, interval)) return;
+      // During a replay the chart shows history on purpose; the full series is restored on exit.
+      if (isReplaying()) return;
       const candles = state.candles;
       const count = candles.length;
       if (count === 0) return;

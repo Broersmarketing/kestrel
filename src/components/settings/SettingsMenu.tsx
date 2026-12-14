@@ -2,6 +2,7 @@ import { useUiStore } from '../../store';
 import type { PaletteId, ThemePreference } from '../../store';
 import { IconButton, Menu, MenuGroup, MenuItem, MenuRadioItem, MenuSeparator } from '../../ui';
 import type { IconName } from '../../ui';
+import { copySnapshot, downloadSnapshot } from '../chart/lib/snapshot';
 import { useShellStore } from '../common/shellStore';
 import { openManageLayouts, openSaveLayoutAs, saveLayout } from '../layouts/layoutActions';
 import { HOTKEYS } from './shortcuts';
@@ -10,8 +11,8 @@ import { HOTKEYS } from './shortcuts';
 export interface SettingsMenuProps {
   /**
    * 'settings' (default) is the gear-style menu of the desktop and tablet top bar. 'overflow' is
-   * the phone's "more" menu: the same settings preceded by the layout actions that have no room
-   * in the compact top bar.
+   * the phone's "more" menu: the same settings preceded by the layout and chart actions that have
+   * no room in the compact top bar.
    */
   variant?: 'settings' | 'overflow';
 }
@@ -58,6 +59,21 @@ export function SettingsMenu({ variant = 'settings' }: SettingsMenuProps) {
             </MenuItem>
             <MenuItem icon="layout" onSelect={openManageLayouts}>
               Saved layouts…
+            </MenuItem>
+          </MenuGroup>
+          <MenuSeparator />
+          <MenuGroup label="Chart">
+            <MenuItem icon="bolt" onSelect={() => openDialog('quickSearch')}>
+              Quick search…
+            </MenuItem>
+            <MenuItem icon="gear" onSelect={() => openDialog('chartSettings')}>
+              Chart settings…
+            </MenuItem>
+            <MenuItem icon="download" onSelect={() => void downloadSnapshot()}>
+              Download chart image
+            </MenuItem>
+            <MenuItem icon="copy" onSelect={() => void copySnapshot()}>
+              Copy chart image
             </MenuItem>
           </MenuGroup>
           <MenuSeparator />
