@@ -9,6 +9,8 @@ describe('coin logos', () => {
     expect(coinOf('BTCUSDT')).toBe('BTC');
     expect(coinOf('BTC-PERP')).toBe('BTC');
     expect(coinOf('1000PEPE-PERP')).toBe('PEPE');
+    expect(coinOf('1000SATSUSDT')).toBe('SATS');
+    expect(coinOf('1000SATS-PERP')).toBe('SATS');
     expect(coinOf('btc-perp')).toBe('BTC');
     expect(coinOf('AAPL')).toBeNull();
     expect(coinOf('EURUSD')).toBeNull();
@@ -22,6 +24,10 @@ describe('coin logos', () => {
     expect(coinLogoUrl('BTCUSDT')).toBe(bitcoin);
     expect(coinLogoUrl('BTC-PERP')).toBe(bitcoin);
     expect(coinLogoUrl('1000PEPE-PERP')).toBe(`${COIN_LOGO_HOST}${COIN_LOGOS.PEPE}`);
+    // 1000SATS is an asset of its own on Binance: its logo is listed under that code, not SATS.
+    expect(COIN_LOGOS['1000SATS']).toBeDefined();
+    expect(coinLogoUrl('1000SATSUSDT')).toBe(`${COIN_LOGO_HOST}${COIN_LOGOS['1000SATS']}`);
+    expect(coinLogoUrl('1000SATS-PERP')).toBe(coinLogoUrl('1000SATSUSDT'));
     expect(coinLogoUrl('AAPL')).toBeNull();
     expect(coinLogoUrl('SPX')).toBeNull();
   });

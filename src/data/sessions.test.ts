@@ -49,6 +49,37 @@ describe('nextSessionChange', () => {
     expect(nextSessionChange('us-equity', Date.UTC(2027, 2, 12, 22, 0))).toEqual({ at: Date.UTC(2027, 2, 15, 13, 30), opens: true });
   });
 
+  it('lands on the right minute across a daylight-saving change, in either direction and hemisphere', () => {
+    // Amsterdam goes from UTC+1 to UTC+2 on Sunday 29 March 2026.
+    expect(nextSessionChange('ams', Date.UTC(2026, 2, 27, 17, 0))).toEqual({ at: Date.UTC(2026, 2, 30, 7, 0), opens: true });
+    expect(nextSessionChange('ams', Date.UTC(2026, 2, 30, 7, 30))).toEqual({ at: Date.UTC(2026, 2, 30, 15, 30), opens: false });
+    // London goes back from UTC+1 to UTC on Sunday 25 October 2026.
+    expect(nextSessionChange('lse', Date.UTC(2026, 9, 23, 16, 0))).toEqual({ at: Date.UTC(2026, 9, 26, 8, 0), opens: true });
+    // Sydney and Auckland go back an hour on Sunday 5 April 2026.
+    expect(nextSessionChange('asx', Date.UTC(2026, 3, 3, 6, 0))).toEqual({ at: Date.UTC(2026, 3, 6, 0, 0), opens: true });
+    expect(nextSessionChange('nze', Date.UTC(2026, 3, 3, 5, 0))).toEqual({ at: Date.UTC(2026, 3, 5, 22, 0), opens: true });
+    // Forex opens Sunday 17:00 New York time, which is 21:00 UTC once New York is on summer time.
+    expect(nextSessionChange('fx', Date.UTC(2026, 2, 7, 12, 0))).toEqual({ at: Date.UTC(2026, 2, 8, 21, 0), opens: true });
+  });
+
+  it('crosses a weekend and a midday break without missing a change', () => {
+    // Tokyo on Friday evening: Monday 09:00; then the break, the reopening and the close.
+    let at = Date.UTC(2026, 11, 11, 8, 0);
+    const changes: { at: number; opens: boolean }[] = [];
+    for (let i = 0; i < 4; i += 1) {
+      const change = nextSessionChange('jpx', at);
+      if (!change) break;
+      changes.push(change);
+      at = change.at;
+    }
+    expect(changes).toEqual([
+      { at: Date.UTC(2026, 11, 14, 0, 0), opens: true },
+      { at: Date.UTC(2026, 11, 14, 2, 30), opens: false },
+      { at: Date.UTC(2026, 11, 14, 3, 30), opens: true },
+      { at: Date.UTC(2026, 11, 14, 6, 30), opens: false },
+    ]);
+  });
+
   it('describes every session', () => {
     expect(Object.keys(SESSION_HOURS)).toEqual(expect.arrayContaining(['crypto', 'fx', 'us-equity', 'ams', 'lse', 'jpx']));
     expect(SESSION_HOURS['us-equity']).toBe('Monday to Friday, 09:30–16:00 New York time');

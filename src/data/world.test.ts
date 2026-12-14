@@ -1,4 +1,15 @@
-import { adoptSymbol, canSearchWorldwide, fetchCandles, getDataSource, getSymbol, keepSymbolsInUse, searchSymbols, searchWorldwide } from './index';
+import {
+  adoptSymbol,
+  canSearchWorldwide,
+  fetchCandles,
+  getDataSource,
+  getSymbol,
+  getUniverseVersion,
+  keepSymbolsInUse,
+  searchSymbols,
+  searchWorldwide,
+  subscribeUniverse,
+} from './index';
 import { NOW_OPEN, installFakeSources } from './testing';
 import type { FakeSources } from './testing';
 import { ADDED_INSTRUMENTS_KEY } from './world';
@@ -55,6 +66,26 @@ describe('searchWorldwide', () => {
     expect(getSymbol('SHEL.L')).toMatchObject({ exchange: 'LSE', currency: 'GBp', session: 'lse' });
     expect(searchSymbols('shel').map((info) => info.symbol)).toContain('SHEL.L');
     expect(localStorage.getItem(ADDED_INSTRUMENTS_KEY)).toBeNull();
+  });
+
+  it('adds what it finds in one go, so the symbol search is indexed again once', async () => {
+    const before = getUniverseVersion();
+    let calls = 0;
+    const stop = subscribeUniverse(() => {
+      calls += 1;
+    });
+    expect((await searchWorldwide('.l')).map((info) => info.symbol)).toEqual(['CSPX.L', 'SHEL.L']);
+    expect(calls).toBe(1);
+    expect(getUniverseVersion()).toBe(before + 1);
+    // Found again: nothing new.
+    await searchWorldwide('.l');
+    expect(calls).toBe(1);
+    stop();
+    expect(searchSymbols('.l').map((info) => info.symbol)).toEqual(expect.arrayContaining(['CSPX.L', 'SHEL.L']));
+
+    // A refined description replaces the old one in the search too.
+    await adoptSymbol('CSPX.L');
+    expect(searchSymbols('cspx')[0]).toMatchObject({ symbol: 'CSPX.L', currency: 'USD' });
   });
 
   it('only asks Yahoo Finance for a query of two characters or more', async () => {

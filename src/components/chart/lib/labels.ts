@@ -22,7 +22,7 @@ export function barsLabel(interval: Interval): string {
 }
 
 /**
- * "delayed data", "data refreshed every 3 seconds" or "real-time data": how fresh a symbol's
+ * "real-time data", "data refreshed every 15 seconds" or "delayed data": how fresh a symbol's
  * prices are right now, as a phrase.
  */
 export function dataFreshnessPhrase(symbol: string): string {
@@ -33,7 +33,7 @@ export function dataFreshnessPhrase(symbol: string): string {
 }
 
 /**
- * "AAPL price chart, 1 day bars, delayed data": the accessible name of the chart surface. The last
+ * "AAPL price chart, 1 day bars, real-time data": the accessible name of the chart surface. The last
  * part follows the symbol's data source.
  */
 export function chartAriaLabel(symbol: string, interval: Interval): string {

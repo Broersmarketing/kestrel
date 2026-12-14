@@ -274,16 +274,13 @@ export function isBuiltInSymbol(symbol: string): boolean {
   return BUILT_IN_SYMBOLS.has(symbol);
 }
 
-/**
- * Adds an instrument, or replaces one added earlier with the same symbol (a refined description).
- * A built-in instrument is never replaced. Returns the instrument now registered under the symbol.
- */
-export function registerInstrument(instrument: Instrument): Instrument {
+/** Adds or refines one instrument without telling anyone. Returns what is registered under its symbol, and whether that changed. */
+function put(instrument: Instrument): { registered: Instrument; changed: boolean } {
   const existing = BY_TICKER.get(instrument.symbol);
-  if (existing && (BUILT_IN_SYMBOLS.has(existing.symbol) || sameInstrument(existing, instrument))) return existing;
+  if (existing && (BUILT_IN_SYMBOLS.has(existing.symbol) || sameInstrument(existing, instrument))) return { registered: existing, changed: false };
   const sourceKey = `${instrument.source}:${instrument.ticker}`;
   const sameTicker = BY_SOURCE_TICKER.get(sourceKey);
-  if (sameTicker && sameTicker.symbol !== instrument.symbol) return sameTicker;
+  if (sameTicker && sameTicker.symbol !== instrument.symbol) return { registered: sameTicker, changed: false };
   const frozen = Object.freeze({ ...instrument });
   const info = toPublic(frozen);
   if (existing) {
@@ -298,6 +295,30 @@ export function registerInstrument(instrument: Instrument): Instrument {
   BY_TICKER.set(frozen.symbol, frozen);
   BY_SOURCE_TICKER.set(sourceKey, frozen);
   PUBLIC_BY_TICKER.set(frozen.symbol, info);
+  return { registered: frozen, changed: true };
+}
+
+/**
+ * Adds an instrument, or replaces one added earlier with the same symbol (a refined description).
+ * A built-in instrument is never replaced. Returns the instrument now registered under the symbol.
+ */
+export function registerInstrument(instrument: Instrument): Instrument {
+  return registerInstruments([instrument])[0];
+}
+
+/**
+ * {@link registerInstrument} for several instruments at once: the universe's version changes, and
+ * its listeners are called, once for the lot (and not at all when nothing changed). Returns what
+ * is registered under each symbol, in order.
+ */
+export function registerInstruments(instruments: readonly Instrument[]): Instrument[] {
+  let changed = false;
+  const registered = instruments.map((instrument) => {
+    const result = put(instrument);
+    changed ||= result.changed;
+    return result.registered;
+  });
+  if (!changed) return registered;
   version += 1;
   for (const listener of Array.from(registryListeners)) {
     try {
@@ -306,7 +327,7 @@ export function registerInstrument(instrument: Instrument): Instrument {
       // Listener errors are the listener's problem.
     }
   }
-  return frozen;
+  return registered;
 }
 
 function sameInstrument(a: Instrument, b: Instrument): boolean {

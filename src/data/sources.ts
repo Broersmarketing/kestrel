@@ -19,9 +19,9 @@
  * (`getDataSource`, `listDataSources`, `dataSourcesOf`) and read them again after
  * `subscribeDataSources` reports a change. `DATA_SOURCES` holds each provider's polled description.
  */
-import type { DataSourceId, DataSourceInfo } from '../types';
+import type { AssetClass, DataSourceId, DataSourceInfo } from '../types';
 import { hasStreamDelivered, isStreamLive, subscribeStreamState, yahooStreamId } from './stream';
-import { findInstrument } from './universe';
+import { findInstrument, getUniverseVersion, listSymbols } from './universe';
 import type { Instrument } from './universe';
 
 /** How often Binance quotes are fetched again. */
@@ -163,4 +163,44 @@ export function dataSourcesOf(symbols: Iterable<string>): DataSourceInfo[] {
   }
   const order = [YAHOO_STREAMED, DATA_SOURCES.yahoo, YAHOO_DELAYED, current('binance-spot'), current('binance')];
   return order.filter((source) => used.has(source));
+}
+
+/** Which kinds of source an asset class's symbols use: Yahoo's US prices, Yahoo's delayed ones, or a Binance market. */
+type SourceKind = DataSourceId | 'delayed';
+
+let kindsByClass: { version: number; byClass: Map<AssetClass, Set<SourceKind>> } | null = null;
+
+function sourceKindsByClass(): Map<AssetClass, Set<SourceKind>> {
+  const version = getUniverseVersion();
+  if (kindsByClass !== null && kindsByClass.version === version) return kindsByClass.byClass;
+  const byClass = new Map<AssetClass, Set<SourceKind>>();
+  for (const info of listSymbols()) {
+    const instrument = findInstrument(info.symbol);
+    if (!instrument) continue;
+    let kinds = byClass.get(info.assetClass);
+    if (!kinds) byClass.set(info.assetClass, (kinds = new Set()));
+    kinds.add(instrument.delayed ? 'delayed' : instrument.source);
+  }
+  kindsByClass = { version, byClass };
+  return byClass;
+}
+
+/**
+ * The providers behind every symbol of an asset class ('all': every symbol), as they are right
+ * now, in display order. Yahoo Finance's US prices are described by the connection, as in
+ * {@link listDataSources}: a class holds thousands of symbols, most of them not on screen. Cheap
+ * to call again and again: which providers each class uses is only gathered again after the
+ * universe changed.
+ */
+export function dataSourcesOfClass(assetClass: AssetClass | 'all'): DataSourceInfo[] {
+  const kinds = new Set<SourceKind>();
+  for (const [cls, used] of sourceKindsByClass()) {
+    if (assetClass === 'all' || cls === assetClass) for (const kind of used) kinds.add(kind);
+  }
+  const out: DataSourceInfo[] = [];
+  if (kinds.has('yahoo')) out.push(current('yahoo'));
+  if (kinds.has('delayed')) out.push(YAHOO_DELAYED);
+  if (kinds.has('binance-spot')) out.push(current('binance-spot'));
+  if (kinds.has('binance')) out.push(current('binance'));
+  return out;
 }

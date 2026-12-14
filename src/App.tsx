@@ -69,7 +69,9 @@ function Workspace() {
 
 /**
  * Root of Kestrel. Renders the workspace, or the UI kit gallery when the URL has `?gallery`.
- * Prices come from Yahoo Finance (delayed) and, for crypto perpetuals, from Binance (see src/data).
+ * Prices come from Yahoo Finance (US markets streamed in real time while its stream delivers them,
+ * polled otherwise; exchanges abroad delayed) and from Binance for its spot pairs and perpetuals.
+ * Each is labelled with its source and how fresh it is (see src/data/sources.ts).
  */
 export function App() {
   return wantsGallery() ? <UiGallery /> : <Workspace />;

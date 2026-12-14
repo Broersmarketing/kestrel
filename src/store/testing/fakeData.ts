@@ -7,6 +7,7 @@
  * Not part of the public store API and never imported by application code.
  */
 // The real descriptions of the data sources: plain constants, so the labels in tests match the app's.
+import { coinOfBase } from '../../data/coinCodes';
 import { getSessionSpec } from '../../data/sessions';
 import { DATA_SOURCES } from '../../data/sources';
 import type { AssetClass, DataSourceId, DataSourceInfo, Quote, SessionId, SymbolInfo } from '../../types';
@@ -167,6 +168,7 @@ export const fakeDataModule = {
   // Every instrument of the fake universe is served by the default source.
   getDataSource: (_symbol: string): DataSourceInfo => DATA_SOURCES.yahoo,
   dataSourcesOf: (symbols: Iterable<string>): DataSourceInfo[] => (Array.from(symbols).some((symbol) => getSymbolQuietly(symbol)) ? [DATA_SOURCES.yahoo] : []),
+  dataSourcesOfClass: (): DataSourceInfo[] => [DATA_SOURCES.yahoo],
   subscribeDataSources: (): (() => void) => () => {},
   isStreamLive: (): boolean => false,
   getPerpInfo: (_symbol: string): null => null,
@@ -180,10 +182,13 @@ export const fakeDataModule = {
   getSessionSpec,
   // No logos: rows show their letter.
   logoUrl: (): string | null => null,
+  // Plain string handling: the real one.
+  coinOfBase,
   // The fake universe never grows: the worldwide search finds nothing.
   getUniverseVersion: (): number => 0,
   subscribeUniverse: (): (() => void) => () => {},
   canSearchWorldwide: (): boolean => false,
+  isListingAbroad: (): boolean => false,
   searchWorldwide: async (): Promise<SymbolInfo[]> => [],
   adoptSymbol: async (): Promise<void> => {},
   keepSymbolsInUse: (symbols: Iterable<string>): void => {

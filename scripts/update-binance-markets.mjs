@@ -22,9 +22,9 @@
 import { writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { coinOfBase, splitMultiplier } from '../src/data/coinCodes.ts';
 
 const DATA_DIR = resolve(dirname(fileURLToPath(import.meta.url)), '../src/data');
-const MULTIPLIER = /^(1000000|100000|10000|1000|1M)([A-Z0-9]+)$/;
 const MULTIPLIER_LABEL = {
   1000000: '×1,000,000',
   100000: '×100,000',
@@ -68,15 +68,15 @@ function tidy(name) {
 }
 
 function nameOf(base, names) {
-  const match = MULTIPLIER.exec(base);
-  const core = match ? match[2] : base;
+  const split = splitMultiplier(base);
+  const core = coinOfBase(base);
   const name = names.get(core);
   const coin = name && /^[\p{L}\p{N} .&'()-]+$/u.test(name) ? tidy(name) : core;
-  return match ? `${coin} ${MULTIPLIER_LABEL[match[1]]}` : coin;
+  return split ? `${coin} ${MULTIPLIER_LABEL[split.multiplier]}` : coin;
 }
 
 const PLAIN_BASE = /^[A-Z0-9]{1,15}$/;
-const sortKey = (base) => MULTIPLIER.exec(base)?.[2] ?? base;
+const sortKey = (base) => coinOfBase(base);
 const today = new Date().toISOString().slice(0, 10);
 
 /** [base, name, price decimals, quantity decimals] of a market, or null when its steps are unusable. */

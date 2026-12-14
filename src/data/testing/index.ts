@@ -400,6 +400,7 @@ export const FAKE_SEARCH_LISTINGS: readonly Record<string, string>[] = [
   { symbol: 'SIE.F', longname: 'Siemens Aktiengesellschaft', exchange: 'FRA', quoteType: 'EQUITY', sector: 'Industrials' },
   { symbol: 'SHEL.L', longname: 'Shell plc', exchange: 'LSE', quoteType: 'EQUITY', sector: 'Energy' },
   { symbol: '7203.T', longname: 'Toyota Motor Corporation', exchange: 'JPX', quoteType: 'EQUITY', sector: 'Consumer Cyclical' },
+  { symbol: 'TD.TO', longname: 'The Toronto-Dominion Bank', exchange: 'TOR', quoteType: 'EQUITY', sector: 'Financial Services' },
   { symbol: 'ASMLF', longname: 'ASML Holding N.V.', exchange: 'PNK', quoteType: 'EQUITY', sector: 'Technology' },
 ];
 

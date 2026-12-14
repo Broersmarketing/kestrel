@@ -268,6 +268,23 @@ describe('SymbolPicker', () => {
     await vi.waitFor(() => expect(localStorage.getItem('kestrel:instruments')).toContain('ASML.AS'));
   });
 
+  it('keeps listings found abroad under their heading while the next search is on its way', async () => {
+    const { user, input } = setup();
+    await user.type(input, 'shel');
+    await screen.findByRole('group', { name: 'Other exchanges · delayed' });
+    // The next keystroke asks Yahoo Finance again, after a pause: meanwhile the heading stays,
+    // with the listing found before (it still matches), and the main list never takes it.
+    await user.type(input, 'l');
+    const abroad = screen.getByRole('group', { name: 'Other exchanges · delayed' });
+    expect(within(abroad).getAllByRole('option').map((row) => row.querySelector('.k-symbol-picker__ticker')?.textContent)).toEqual(['SHEL.L']);
+    expect(screen.getByRole('status')).toHaveTextContent('searching other exchanges');
+    const own = options().filter((option) => !abroad.contains(option));
+    expect(own.map((option) => option.querySelector('.k-symbol-picker__ticker')?.textContent)).not.toContain('SHEL.L');
+    // A listing found before that no longer matches is not listed at all.
+    await user.type(input, 'x');
+    expect(screen.queryByRole('group', { name: 'Other exchanges · delayed' })).not.toBeInTheDocument();
+  });
+
   it('does not search abroad for asset classes that only exist here', async () => {
     const { user, input } = setup();
     await user.click(screen.getByRole('radio', { name: 'Forex' }));

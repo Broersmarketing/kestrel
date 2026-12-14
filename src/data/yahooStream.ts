@@ -15,10 +15,23 @@ export type MarketHours = 'pre' | 'regular' | 'post' | 'extended' | 'unknown';
 
 const MARKET_HOURS: readonly MarketHours[] = ['pre', 'regular', 'post', 'extended'];
 
+/**
+ * The gap between neighbouring single-precision floats around `value`. Yahoo's stream sends prices
+ * as single-precision floats, which hold about seven significant digits, so a streamed price is
+ * within half of this of the real one: 0.0625 for a price near 700,000, about 0.00002 near 200. 0 for 0 and anything that is not a finite number.
+ */
+export function float32Step(value: number): number {
+  const size = Math.abs(value);
+  if (!Number.isFinite(size) || size === 0) return 0;
+  // Below 2^-126 the floats are subnormal and evenly spaced.
+  return 2 ** (Math.max(Math.floor(Math.log2(size)), -126) - 23);
+}
+
 /** One price pushed by Yahoo Finance's stream. */
 export interface PricingMessage {
   /** Yahoo's ticker, e.g. 'AAPL'. */
   ticker: string;
+  /** A single-precision float widened: only as exact as {@link float32Step} allows. */
   price: number;
   /** Time of the trade, unix ms. */
   time: number;

@@ -23,7 +23,7 @@ import { worldExchange } from './exchanges';
 import type { WorldExchange } from './exchanges';
 import { notifyDataChanged } from './scheduler';
 import { request, withAbort } from './transport';
-import { findInstrument, getSymbol, isBuiltInSymbol, registerInstrument } from './universe';
+import { findInstrument, getSymbol, isBuiltInSymbol, registerInstruments } from './universe';
 import type { Instrument } from './universe';
 import { chartRangePath, parseListingFacts, parseSearch, searchPath } from './yahoo';
 import type { SearchHit } from './yahoo';
@@ -138,11 +138,14 @@ function build(entry: Kept, market: WorldExchange): Instrument {
   };
 }
 
-function register(entry: Kept): SymbolInfo | undefined {
-  const market = worldExchange(entry.exchange);
-  if (!market) return undefined;
-  const instrument = registerInstrument(build(entry, market));
-  return getSymbol(instrument.symbol);
+/** Adds the instruments to the universe (or refines them) in one go: its listeners hear of it once. */
+function register(list: readonly Kept[]): void {
+  const instruments: Instrument[] = [];
+  for (const entry of list) {
+    const market = worldExchange(entry.exchange);
+    if (market) instruments.push(build(entry, market));
+  }
+  if (instruments.length > 0) registerInstruments(instruments);
 }
 
 /** Brings back the instruments kept in this browser. Runs once, when the data layer loads, before any store reads its saved symbols. */
@@ -161,12 +164,14 @@ function restore(): void {
     return;
   }
   if (!Array.isArray(list)) return;
+  const restored: Kept[] = [];
   for (const value of list) {
     if (!isKept(value) || isBuiltInSymbol(value.symbol) || kept.has(value.symbol)) continue;
     known.set(value.symbol, value);
     kept.add(value.symbol);
-    register(value);
+    restored.push(value);
   }
+  register(restored);
 }
 
 restore();
@@ -202,18 +207,23 @@ export function canSearchWorldwide(query: string): boolean {
 export async function searchWorldwide(query: string, signal?: AbortSignal): Promise<SymbolInfo[]> {
   if (!canSearchWorldwide(query)) return [];
   const json = await withAbort(request(searchPath(query.trim()), signal), signal);
-  const out: SymbolInfo[] = [];
-  const seen = new Set<string>();
+  const found: string[] = [];
+  const added: Kept[] = [];
   for (const hit of parseSearch(json)) {
     const entry = fromHit(hit);
-    if (!entry || seen.has(entry.symbol)) continue;
-    seen.add(entry.symbol);
+    if (!entry || found.includes(entry.symbol)) continue;
+    found.push(entry.symbol);
     // One already kept (or found earlier) keeps its description, checked or not.
     if (!known.has(entry.symbol)) {
       known.set(entry.symbol, entry);
-      register(entry);
+      added.push(entry);
     }
-    const info = getSymbol(entry.symbol);
+  }
+  // All at once, so the symbol search re-indexes once rather than once per listing.
+  register(added);
+  const out: SymbolInfo[] = [];
+  for (const symbol of found) {
+    const info = getSymbol(symbol);
     if (info) out.push(info);
   }
   return out;
@@ -242,7 +252,7 @@ function check(symbol: string): Promise<void> {
       known.set(symbol, next);
       failedAt.delete(symbol);
       if (kept.has(symbol)) save();
-      register(next);
+      register([next]);
       notifyDataChanged();
     })
     .catch(() => {
@@ -261,6 +271,11 @@ function check(symbol: string): Promise<void> {
 function entryOf(symbol: string): Kept | undefined {
   const instrument = findInstrument(symbol);
   return instrument ? known.get(instrument.symbol) : undefined;
+}
+
+/** Whether `symbol` is a share or fund on an exchange abroad that the worldwide search found (this visit or before). */
+export function isListingAbroad(symbol: string): boolean {
+  return typeof symbol === 'string' && entryOf(symbol) !== undefined;
 }
 
 /**

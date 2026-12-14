@@ -11,7 +11,17 @@
  */
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import type { KeyboardEvent, PointerEvent as ReactPointerEvent, ReactNode } from 'react';
-import { adoptSymbol, canSearchWorldwide, dataSourcesOf, getSymbol, getUniverseVersion, searchSymbols, searchWorldwide, subscribeUniverse } from '../../data';
+import {
+  adoptSymbol,
+  canSearchWorldwide,
+  dataSourcesOfClass,
+  getSymbol,
+  getUniverseVersion,
+  isListingAbroad,
+  searchSymbols,
+  searchWorldwide,
+  subscribeUniverse,
+} from '../../data';
 import { summariseSources } from './sourceLabels';
 import { useStreamStates } from './useDataSource';
 import type { AssetClass, SymbolInfo } from '../../types';
@@ -101,15 +111,26 @@ interface Listing {
 function buildSections(query: string, filter: ClassFilter, recent: readonly string[], world: WorldResults): Listing {
   const results = searchSymbols(query, { assetClass: filter });
   const total = results.length;
-  if (query.trim() !== '') {
-    // Listings found abroad join the universe, so the local search finds them too: while the
-    // worldwide search for this query is shown, they are listed under its heading only.
-    const abroad = world.query === query.trim() ? world.items.filter((info) => filter === 'all' || info.assetClass === filter) : [];
-    const foundAbroad = new Set(abroad.map((info) => info.symbol));
-    const local = abroad.length > 0 ? results.filter((info) => !foundAbroad.has(info.symbol)) : results;
-    const sections: Section[] = [{ id: 'results', label: null, items: local.slice(0, MAX_ROWS) }];
+  const trimmed = query.trim();
+  if (trimmed !== '') {
+    // Listings found abroad join the universe, so the local search finds them too. They are always
+    // listed under their own heading, never among the app's own symbols: Yahoo Finance's answer
+    // for this query first, in its order, then any others already known that match. While the
+    // next answer is on its way, those already known that still match stay where they are.
+    const own: SymbolInfo[] = [];
+    const known: SymbolInfo[] = [];
+    for (const info of results) (isListingAbroad(info.symbol) ? known : own).push(info);
+    const answered = world.query === trimmed ? world.items.filter((info) => filter === 'all' || info.assetClass === filter) : [];
+    const listed = new Set<string>();
+    const abroad: SymbolInfo[] = [];
+    for (const info of [...answered, ...known]) {
+      if (listed.has(info.symbol) || abroad.length >= MAX_ROWS) continue;
+      listed.add(info.symbol);
+      abroad.push(info);
+    }
+    const sections: Section[] = [{ id: 'results', label: null, items: own.slice(0, MAX_ROWS) }];
     if (abroad.length > 0) sections.push({ id: 'world', label: 'Other exchanges · delayed', items: abroad });
-    return { sections, total: local.length };
+    return { sections, total: own.length };
   }
 
   const seen = new Set<string>();
@@ -392,9 +413,9 @@ export function SymbolPicker({
   const streams = useStreamStates();
   // `streams` is a dependency because the sources' descriptions change with the stream states.
   const sourceLabel = useMemo(
-    () => summariseSources(dataSourcesOf([...searchSymbols('', { assetClass: filter }), ...world.items].map((info) => info.symbol))).label,
+    () => summariseSources(dataSourcesOfClass(filter)).label,
     // streams and universeVersion change the descriptions.
-    [filter, streams, world, universeVersion],
+    [filter, streams, universeVersion],
   );
   const active = count === 0 ? -1 : Math.min(activeIndex, count - 1);
   const optionId = useCallback((symbol: string) => `${baseId}-opt-${symbol}`, [baseId]);

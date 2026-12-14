@@ -13,7 +13,7 @@ import {
 import { NOW_OPEN, encodePricingMessage, installFakeSources, installFakeYahooStream } from './testing';
 import type { FakeSources, FakeYahooSocket, FakeYahooStream } from './testing';
 import { yahooStreamId } from './stream';
-import { decodePricingMessage } from './yahooStream';
+import { decodePricingMessage, float32Step } from './yahooStream';
 
 let fake: FakeSources;
 let stream: FakeYahooStream;
@@ -72,6 +72,18 @@ describe('decodePricingMessage', () => {
     const time = Date.UTC(2026, 11, 14, 15, 0, 1, 250);
     const decoded = decodePricingMessage(encodePricingMessage({ ticker: 'ASML.AS', price: 1221.2, time, marketHours: 1, dayVolume: 455_526 }));
     expect(decoded).toEqual({ ticker: 'ASML.AS', price: expect.closeTo(1221.2, 3), time, marketHours: 'regular', dayVolume: 455_526 });
+  });
+
+  it('says how exact a single-precision price is', () => {
+    expect(float32Step(700_000)).toBe(0.0625);
+    expect(float32Step(200)).toBe(2 ** -16);
+    expect(float32Step(1)).toBe(2 ** -23);
+    expect(float32Step(-3)).toBe(2 ** -22);
+    expect(float32Step(0)).toBe(0);
+    expect(float32Step(Number.NaN)).toBe(0);
+    // A streamed price is within half a step of the real one.
+    const real = 712_345.67;
+    expect(Math.abs(Math.fround(real) - real)).toBeLessThanOrEqual(float32Step(real) / 2);
   });
 
   it('rejects anything that is not a usable price', () => {
@@ -207,6 +219,21 @@ describe('Yahoo Finance stream', () => {
     advance(16_000);
     await poll();
     expect(getQuote('AAPL')?.price).toBe(price);
+  });
+
+  it('takes a streamed price within one float step of the one shown as that same price', async () => {
+    const socket = await connect();
+    advance(1_000);
+    socket.pushPrice('AAPL', { price: 700_000, time: now });
+    expect(getQuote('AAPL')?.price).toBe(700_000);
+    // 700000.04 arrives as 700000.0625: no move, and not 700000.06.
+    advance(1_000);
+    socket.pushPrice('AAPL', { price: 700_000.04, time: now });
+    expect(getQuote('AAPL')).toMatchObject({ price: 700_000, time: now });
+    // A move larger than the step is a move.
+    advance(1_000);
+    socket.pushPrice('AAPL', { price: 700_001.5, time: now });
+    expect(getQuote('AAPL')?.price).toBe(700_001.5);
   });
 
   it('finds the instrument behind a currency pair against the dollar by the stream id', async () => {

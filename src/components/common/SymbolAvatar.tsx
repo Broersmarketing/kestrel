@@ -1,20 +1,20 @@
 import { useState } from 'react';
 import type { CSSProperties } from 'react';
-import { logoUrl } from '../../data';
+import { coinOfBase, logoUrl } from '../../data';
 import { SERIES_COLORS } from '../../palette';
 import type { SymbolInfo } from '../../types';
 import { cx } from '../../ui';
 import './SymbolAvatar.css';
 
 /**
- * What a symbol's round icon stands for: the coin of a pair or contract (so BTCUSD, BTCUSDT and
- * BTC-PERP share one), the base currency of a forex pair, otherwise the ticker without its
- * exchange suffix.
+ * What a symbol's round icon stands for: the coin of a pair or contract, without any contract
+ * multiplier (so BTCUSD, BTCUSDT and BTC-PERP share one, as do 1000SATSUSDT and 1000SATS-PERP),
+ * the base currency of a forex pair, otherwise the ticker without its exchange suffix.
  */
 export function avatarBase(info: SymbolInfo): string {
   const { symbol } = info;
-  if (info.assetClass === 'perp') return symbol.replace(/-PERP$/, '').replace(/^(1000000|1000|1M)(?=[A-Z])/, '');
-  if (info.assetClass === 'crypto') return symbol.replace(/(USDT|USD)$/, '');
+  if (info.assetClass === 'perp') return coinOfBase(symbol.replace(/-PERP$/, ''));
+  if (info.assetClass === 'crypto') return coinOfBase(symbol.replace(/(USDT|USD)$/, ''));
   if (info.assetClass === 'forex') return symbol.slice(0, 3);
   return symbol.replace(/\..*$/, '');
 }

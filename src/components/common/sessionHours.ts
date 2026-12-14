@@ -27,18 +27,34 @@ export function sessionZone(session: SessionId): { timeZone: string; zoneName: s
   return { timeZone: EXCHANGE_TIME_ZONE, zoneName: EXCHANGE_ZONE_NAME };
 }
 
+/** Formatters by kind and time zone: building one is far slower than using it. */
+const cache = new Map<string, Intl.DateTimeFormat>();
+
+function formatter(kind: 'weekday' | 'time' | 'clock', timeZone: string | undefined): Intl.DateTimeFormat {
+  const key = `${kind}|${timeZone ?? ''}`;
+  let format = cache.get(key);
+  if (!format) {
+    const options: Intl.DateTimeFormatOptions =
+      kind === 'weekday'
+        ? { weekday: 'short', timeZone }
+        : kind === 'time'
+          ? { hour: '2-digit', minute: '2-digit', hourCycle: 'h23', timeZone }
+          : { weekday: 'short', hour: 'numeric', minute: 'numeric', hourCycle: 'h23', timeZone };
+    format = new Intl.DateTimeFormat('en-US', options);
+    cache.set(key, format);
+  }
+  return format;
+}
+
 function formatters(timeZone?: string): { weekday: Intl.DateTimeFormat; time: Intl.DateTimeFormat } {
-  return {
-    weekday: new Intl.DateTimeFormat('en-US', { weekday: 'short', timeZone }),
-    time: new Intl.DateTimeFormat('en-US', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23', timeZone }),
-  };
+  return { weekday: formatter('weekday', timeZone), time: formatter('time', timeZone) };
 }
 
 const WEEKDAY_SHORT = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
 /** The first day open after `now` on the first trading day of the week (Monday for most exchanges), or null. */
 function firstOpenOfWeek(session: SessionId, spec: SessionSpec, now: number): number | null {
-  const clock = new Intl.DateTimeFormat('en-US', { weekday: 'short', hour: 'numeric', minute: 'numeric', hourCycle: 'h23', timeZone: spec.timeZone });
+  const clock = formatter('clock', spec.timeZone);
   let cursor = now;
   try {
     for (let step = 0; step < MAX_STEPS; step += 1) {

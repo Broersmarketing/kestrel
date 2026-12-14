@@ -156,7 +156,8 @@ export const RANGE_PRESETS: readonly RangePresetDef[] = [
 ];
 
 /**
- * A point-in-time snapshot for one symbol, from the market-data source. Prices may be delayed.
+ * A point-in-time snapshot for one symbol, from the market-data source. How fresh it is depends on
+ * the source and its stream (see {@link DataSourceInfo}): real-time, polled, or delayed by the exchange.
  * Fields the source has not supplied (yet) are NaN; formatters render NaN as a dash.
  */
 export interface Quote {

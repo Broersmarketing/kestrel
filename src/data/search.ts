@@ -43,9 +43,28 @@ function buildEntry(info: SymbolInfo): SearchEntry {
   return { info, ticker, alias: alias === ticker ? null : alias, name, wordStarts, tier };
 }
 
-let entries: readonly SearchEntry[] | null = null;
-/** The universe version `entries` was built from: symbols added later rebuild it. */
+let entries: SearchEntry[] = [];
+/** The universe version `entries` was built from. */
 let builtFor = -1;
+
+/**
+ * The search entries, one per symbol in display order. After the universe changed, only the
+ * symbols added or refined since are indexed again (the universe keeps an unchanged symbol's
+ * description object); the thousands of others keep their entry.
+ */
+function index(): readonly SearchEntry[] {
+  const version = getUniverseVersion();
+  if (builtFor === version) return entries;
+  const symbols = listSymbols();
+  const next: SearchEntry[] = new Array<SearchEntry>(symbols.length);
+  for (let i = 0; i < symbols.length; i += 1) {
+    const old = entries[i];
+    next[i] = old !== undefined && old.info === symbols[i] ? old : buildEntry(symbols[i]);
+  }
+  entries = next;
+  builtFor = version;
+  return entries;
+}
 
 /** Rank of a match: lower is better, -1 means no match. */
 function rank(entry: SearchEntry, query: string): number {
@@ -74,10 +93,7 @@ function rank(entry: SearchEntry, query: string): number {
  * Never throws: a non-string query is treated as empty.
  */
 export function searchSymbols(query: string, opts?: { assetClass?: AssetClass | 'all'; limit?: number }): SymbolInfo[] {
-  if (entries === null || builtFor !== getUniverseVersion()) {
-    entries = listSymbols().map(buildEntry);
-    builtFor = getUniverseVersion();
-  }
+  const indexed = index();
   const text = typeof query === 'string' ? normalise(query) : '';
   const assetClass = opts?.assetClass;
   const rawLimit = opts?.limit;
@@ -85,8 +101,8 @@ export function searchSymbols(query: string, opts?: { assetClass?: AssetClass | 
     typeof rawLimit === 'number' && !Number.isNaN(rawLimit) ? Math.max(0, Math.floor(rawLimit)) : Number.POSITIVE_INFINITY;
 
   const matches: { info: SymbolInfo; rank: number; tier: number; order: number }[] = [];
-  for (let order = 0; order < entries.length; order++) {
-    const entry = entries[order];
+  for (let order = 0; order < indexed.length; order++) {
+    const entry = indexed[order];
     if (assetClass && assetClass !== 'all' && entry.info.assetClass !== assetClass) continue;
     const score = text ? rank(entry, text) : 0;
     // Browsing (no query) keeps the display order as it is.

@@ -191,12 +191,21 @@ export interface TradableAlternative {
   related: boolean;
 }
 
-/** A company name without legal-form and ADR noise, for matching listings of one company: 'shell plc'. */
+/**
+ * Words that say how a company is incorporated or listed rather than which company it is, so they
+ * differ between listings of one company: 'Toyota Motor Corporation' and 'Toyota Motor Corp',
+ * 'The Toronto-Dominion Bank' and 'Toronto Dominion Bank (The)', 'Shell plc' and 'Shell PLC ADR'.
+ */
+const NOT_THE_NAME =
+  /\b(the|adrs?|ads|american depositary (shares?|receipts?)|depositary (shares?|receipts?)|sponsored|unsponsored|corporation|corp|incorporated|inc|company|co|plc|limited|ltd|holdings?|n v|nv|s a|sa|s p a|spa|ag|se|a s|asa|ab|oyj|k k|gmbh)\b/g;
+
+/** A company name without those words or punctuation, for matching listings of one company: 'toronto dominion bank'. */
 function companyKey(name: string): string {
   return name
     .toLowerCase()
-    .replace(/\b(adr|ads|american depositary (shares?|receipts?))\b/g, '')
-    .replace(/[.,()]/g, ' ')
+    .replace(/[.,()/&-]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .replace(NOT_THE_NAME, ' ')
     .replace(/\s+/g, ' ')
     .trim();
 }
@@ -207,7 +216,9 @@ function dollarListing(symbol: Pick<SymbolInfo, 'symbol'>): SymbolInfo | undefin
   if (!info || info.assetClass === 'index' || info.currency === 'USD') return undefined;
   const key = companyKey(info.name);
   if (key === '') return undefined;
-  return searchSymbols(info.name.split(/\s+/)[0] ?? '', { assetClass: info.assetClass, limit: 50 }).find(
+  // Every listing whose name holds the company's, not just the first few found by its first word:
+  // a common one ('The', 'Banco', 'China') would crowd the right listing out.
+  return searchSymbols(key, { assetClass: info.assetClass }).find(
     (candidate) => candidate.symbol !== info.symbol && candidate.tradable && candidate.currency === 'USD' && companyKey(candidate.name) === key,
   );
 }

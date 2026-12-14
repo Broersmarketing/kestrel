@@ -30,6 +30,7 @@ import { DataError, request } from './transport';
 import { binanceMarket, findInstrument, findInstrumentByTicker, findYahooInstrumentByStreamId, requireInstrument } from './universe';
 import type { Instrument } from './universe';
 import { parseSpark, sparkPath } from './yahoo';
+import { float32Step } from './yahooStream';
 
 /** How often wanted Yahoo Finance quotes are refreshed. */
 export const QUOTE_POLL_MS = DATA_SOURCES.yahoo.refreshMs;
@@ -144,7 +145,10 @@ onStreamEvent((event, now, source) => {
     lastFetchAt = 0;
     return;
   }
-  const price = roundTo(event.price, instrument.pricePrecision);
+  // The stream's prices are single-precision floats: one within a float's step of the price shown
+  // is that same price, not a move (BRK-A near 700,000 arrives as 700000.0625, not 700000.00).
+  const same = Math.abs(event.price - entry.price) <= float32Step(event.price);
+  const price = same ? entry.price : roundTo(event.price, instrument.pricePrecision);
   entry.streamAt = now;
   if (price === entry.price && event.time === entry.time) return;
   entry.time = event.time;

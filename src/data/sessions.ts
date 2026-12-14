@@ -15,7 +15,9 @@
 import type { SessionId } from '../types';
 
 const MINUTE_MS = 60_000;
-/** Scan step when looking for the next change; every session lasts longer than this. */
+const DAY_MIN = 24 * 60;
+const WEEK_MIN = 7 * DAY_MIN;
+/** Fallback scan step when looking for the next change; every session lasts longer than this. */
 const SCAN_STEP_MS = 15 * MINUTE_MS;
 const SCAN_STEPS = 8 * 96; // eight days of quarter hours
 
@@ -144,16 +146,18 @@ export function isMarketOpen(session: SessionId, time?: number): boolean {
   return !hours.breaks.some(([start, end]) => minutes >= start && minutes < end);
 }
 
-/**
- * Next time (unix ms, strictly after `time`) at which the session's regular hours start or end,
- * midday breaks included. `null` for 'crypto', which never closes. Holidays are not taken into account.
- */
-export function nextSessionChange(session: SessionId, time?: number): { at: number; opens: boolean } | null {
-  if (session === 'crypto') return null;
-  const from = resolveTime(time);
-  const openNow = isMarketOpen(session, from);
-  // Every boundary falls on a whole minute, in every time zone: scan in quarter hours, then narrow
-  // down to the minute.
+/** The zone a session's hours are kept in, and its boundaries as minutes of the week (0 = Sunday 00:00), in order. */
+function weeklyBoundaries(session: Exclude<SessionId, 'crypto'>): { timeZone: string; points: readonly number[] } {
+  if (session === 'fx') return { timeZone: 'America/New_York', points: [FX_EDGE_MIN, 5 * DAY_MIN + FX_EDGE_MIN] };
+  const hours = getSessionSpec(session);
+  if (!hours) return { timeZone: 'UTC', points: [] };
+  const daily = [hours.open, ...hours.breaks.flat(), hours.close];
+  const points = hours.days.flatMap((day) => daily.map((minute) => day * DAY_MIN + minute));
+  return { timeZone: hours.timeZone, points: points.sort((a, b) => a - b) };
+}
+
+/** The old way, kept for anything the direct way cannot settle: scan in quarter hours, then narrow down to the minute. */
+function scanForChange(session: SessionId, from: number, openNow: boolean): { at: number; opens: boolean } | null {
   let previous = Math.floor(from / MINUTE_MS) * MINUTE_MS;
   for (let step = 0; step < SCAN_STEPS; step += 1) {
     const probe = previous + SCAN_STEP_MS;
@@ -170,6 +174,38 @@ export function nextSessionChange(session: SessionId, time?: number): { at: numb
     previous = probe;
   }
   return null;
+}
+
+/**
+ * Next time (unix ms, strictly after `time`) at which the session's regular hours start or end,
+ * midday breaks included. `null` for 'crypto', which never closes. Holidays are not taken into account.
+ *
+ * Every boundary is a known minute of the exchange's week (an open, a close, a break), so the
+ * next one is worked out from the local clock now and confirmed at that instant: a handful of
+ * clock readings, rather than a scan through the week. A daylight-saving change before it moves
+ * the instant by the change, which the confirmation corrects.
+ */
+export function nextSessionChange(session: SessionId, time?: number): { at: number; opens: boolean } | null {
+  if (session === 'crypto') return null;
+  const from = resolveTime(time);
+  const openNow = isMarketOpen(session, from);
+  const { timeZone, points } = weeklyBoundaries(session);
+  const base = Math.floor(from / MINUTE_MS) * MINUTE_MS;
+  const now = localClock(timeZone, base);
+  const nowOfWeek = now.weekday * DAY_MIN + now.minutes;
+  // Minutes until each boundary, nearest first; one exactly now has passed (strictly after `time`).
+  const ahead = points.map((point) => (point - nowOfWeek + WEEK_MIN) % WEEK_MIN || WEEK_MIN).sort((a, b) => a - b);
+  for (const minutes of ahead) {
+    let at = base + minutes * MINUTE_MS;
+    // Across a daylight-saving change the local clock reads an hour off there: move by that.
+    const local = localClock(timeZone, at);
+    const wanted = (nowOfWeek + minutes) % WEEK_MIN;
+    const drift = ((wanted - (local.weekday * DAY_MIN + local.minutes) + WEEK_MIN + WEEK_MIN / 2) % WEEK_MIN) - WEEK_MIN / 2;
+    at += drift * MINUTE_MS;
+    if (at <= from) continue;
+    if (isMarketOpen(session, at) !== openNow && isMarketOpen(session, at - MINUTE_MS) === openNow) return { at, opens: !openNow };
+  }
+  return scanForChange(session, from, openNow);
 }
 
 function clockText(minutes: number): string {

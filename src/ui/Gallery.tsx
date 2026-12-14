@@ -353,8 +353,11 @@ export function UiGallery() {
                 </>
               )}
             </Popover>
-            <Popover trigger={<IconButton icon="info" label="About delayed prices" />} placement="right" aria-label="About delayed prices" className="k-gallery__popover">
-              <p className="k-gallery__note">Prices in Kestrel come from Yahoo Finance and can be delayed. They are not real-time quotes.</p>
+            <Popover trigger={<IconButton icon="info" label="About the prices" />} placement="right" aria-label="About the prices" className="k-gallery__popover">
+              <p className="k-gallery__note">
+                Prices in Kestrel are real market data from Yahoo Finance and Binance, each labelled with how fresh it is: real-time while a stream delivers it,
+                refreshed every few seconds otherwise, and delayed for exchanges outside the US.
+              </p>
             </Popover>
           </Row>
         </Section>
