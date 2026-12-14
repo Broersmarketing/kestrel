@@ -2,32 +2,40 @@
  * Drawing actions shared by the tool rail, the chart toolbar and the keyboard shortcuts, so that
  * every entry point gives the same feedback.
  */
+import { DRAWING_TYPES } from '../../../chart/drawings/types';
 import type { DrawingTool, DrawingType } from '../../../chart/drawings/types';
 import type { ActionResult } from '../../../store';
 import { useChartStore } from '../../../store';
 import type { IconName } from '../../../ui';
 import { toast } from '../../../ui';
 
-/** Keyboard shortcut of each drawing tool. */
-export const TOOL_SHORTCUTS: Record<DrawingType, string> = {
+/** Keyboard shortcuts of the most used drawing tools. */
+export const TOOL_SHORTCUTS: Partial<Record<DrawingType, string>> = {
   trendline: 'alt+t',
   ray: 'alt+y',
   hline: 'alt+h',
+  hray: 'alt+j',
   vline: 'alt+v',
   rect: 'alt+r',
   fib: 'alt+f',
 };
 
-/** Icon of each drawing tool (and of the cursor). */
-export const TOOL_ICONS: Record<DrawingTool, IconName> = {
+/** The original tools have their own icon names; the catalogue tools use `tool-<type>`. */
+const OWN_ICONS: Partial<Record<DrawingTool, IconName>> = {
   cursor: 'cursor',
   trendline: 'trendline',
   ray: 'ray',
   hline: 'hline',
+  hray: 'hray',
   vline: 'vline',
   rect: 'rect',
   fib: 'fib',
 };
+
+/** Icon of each drawing tool (and of the cursor). */
+export const TOOL_ICONS = Object.fromEntries(
+  (['cursor', ...DRAWING_TYPES] as DrawingTool[]).map((tool) => [tool, OWN_ICONS[tool] ?? (`tool-${tool}` as IconName)]),
+) as Record<DrawingTool, IconName>;
 
 export const UNDO_SHORTCUT = 'mod+z';
 export const REDO_SHORTCUT = 'mod+shift+z';

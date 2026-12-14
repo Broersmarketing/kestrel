@@ -20,7 +20,7 @@ export function createChart(container: HTMLElement, options: ChartOptions): Char
 }
 
 export { FALLBACK_CHART_THEME, readChartTheme } from './theme';
-export { CHART_TYPES, CHART_TYPE_LABELS } from './types';
+export { CHART_TYPES, CHART_TYPE_LABELS, CURSOR_MODES } from './types';
 export type {
   ChartApi,
   ChartEvents,
@@ -31,6 +31,7 @@ export type {
   ChartTheme,
   ChartType,
   CrosshairState,
+  CursorMode,
   PaneRect,
   PriceLine,
   VisibleRange,

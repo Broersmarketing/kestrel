@@ -3,6 +3,7 @@ import type { PointerEvent, RefObject } from 'react';
 import { ChartLegend } from './ChartLegend';
 import { ChartStatus } from './ChartStatus';
 import { DrawingInspector } from './DrawingInspector';
+import { FavoritesBar } from './FavoritesBar';
 import { ToolHint } from './ToolHint';
 import { useChartView, useChartViewStore } from './viewStore';
 import { ZoomControls } from './ZoomControls';
@@ -49,6 +50,7 @@ export function PriceChart({ hostRef, floatingInspector }: PriceChartProps) {
       <ChartLegend />
       <ToolHint />
       {floatingInspector ? <DrawingInspector variant="float" dock={dock} /> : null}
+      {floatingInspector ? <FavoritesBar /> : null}
       <ZoomControls />
       <ChartStatus />
     </div>

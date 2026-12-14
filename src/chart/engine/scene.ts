@@ -6,7 +6,7 @@
  */
 import type { Candle, Interval } from '../../types';
 import { formatBarTime, formatPrice } from '../../lib/format';
-import type { ChartIndicator, ChartTheme, ChartType, PriceLine } from '../types';
+import type { ChartIndicator, ChartTheme, ChartType, CursorMode, PriceLine } from '../types';
 import { pickContrast } from './color';
 import type { EngineLayout } from './layout';
 import type { PriceScale } from './priceScale';
@@ -23,7 +23,7 @@ import {
 import { drawSeries } from './render/candles';
 import type { RenderContext } from './render/context';
 import { fillHLine, fillVLine } from './render/context';
-import { drawCrosshairLines } from './render/crosshair';
+import { drawCrosshairDot, drawCrosshairLines } from './render/crosshair';
 import { drawGrid } from './render/grid';
 import { drawGuides, drawIndicator } from './render/indicators';
 import { drawLastPriceLine, drawPriceLines } from './render/priceLines';
@@ -100,6 +100,10 @@ export interface SceneCrosshair {
   pane: number;
   /** Container y of the horizontal line, or null when it is not inside a pane. */
   y: number | null;
+  /** Cursor mode in effect (already 'cross' for drawing tools, touch and keyboard). Default 'cross'. */
+  mode?: CursorMode;
+  /** Container x of the pointer, for the dot; null for the keyboard crosshair (the bar centre is used). */
+  pointerX?: number | null;
 }
 
 const NO_MARKERS: readonly number[] = [];
@@ -274,10 +278,20 @@ export function paintOverlay(rc: RenderContext, scene: Scene, cross: SceneCrossh
   if (!cross || !candle) return;
   const plotW = layout.plotWidth;
   const x = scene.ts.indexToX(cross.index);
-  drawCrosshairLines(rc, x, 0, layout.timeAxisTop, cross.y, plotW);
+  const mode = cross.mode ?? 'cross';
+  // Arrow and eraser show the normal pointer only; the legend still follows the bar under it.
+  if (mode === 'arrow' || mode === 'eraser') return;
+  const showH = mode === 'cross' || mode === 'horizontal' || mode === 'dot';
+  const showV = mode === 'cross' || mode === 'vertical' || mode === 'dot';
+  if (mode === 'dot') {
+    const px = cross.pointerX ?? x;
+    if (cross.y !== null && px >= 0 && px <= plotW) drawCrosshairDot(rc, px, cross.y);
+  } else {
+    drawCrosshairLines(rc, showV ? x : null, 0, layout.timeAxisTop, showH ? cross.y : null, plotW);
+  }
 
   const pane = scene.panes[cross.pane];
-  if (cross.y !== null && pane) {
+  if (showH && cross.y !== null && pane) {
     drawPriceAxisLabel(
       rc,
       plotW,
@@ -290,7 +304,7 @@ export function paintOverlay(rc: RenderContext, scene: Scene, cross: SceneCrossh
       theme.labelText,
     );
   }
-  if (x >= 0 && x <= plotW) {
+  if (showV && x >= 0 && x <= plotW) {
     drawTimeAxisLabel(rc, x, layout.timeAxisTop, layout.timeAxisHeight, plotW, formatBarTime(candle.time, scene.interval));
   }
 }

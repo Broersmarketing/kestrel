@@ -98,6 +98,7 @@ export function createFakeChart(container: HTMLElement, options: ChartOptions): 
     setSelectedDrawing: record('setSelectedDrawing'),
     setDrawingStyle: record('setDrawingStyle'),
     setMagnet: record('setMagnet'),
+    setCursorMode: record('setCursorMode'),
     setVisibleTimeRange: record('setVisibleTimeRange'),
     zoomBy: record('zoomBy'),
     panBy: record('panBy'),

@@ -47,6 +47,10 @@ export type { DrawingsBySymbol, LayoutSnapshot } from './sanitize';
 export { rangePresetDef, rangePresetWindow } from './range';
 export type { RangeWindow } from './range';
 
+/* Pointer and toolbar preferences */
+export { DEFAULT_FAVORITES, FAVORITE_IDS, resetToolsStore, sanitizeToolsPreferences, useToolsStore } from './toolsStore';
+export type { BarPosition, FavoriteId, ToolsState } from './toolsStore';
+
 /* Saved layouts */
 export {
   MAX_LAYOUTS,

@@ -6,6 +6,8 @@
 import { clampLineWidth } from './edit';
 import type { DrawingShape, Pt } from './geometry';
 import { HANDLE_RADIUS, drawingShape, isShapeVisible } from './geometry';
+import { paintPrims } from './prims';
+import { buildPrims } from './tools';
 import type { CoordSpace, Drawing, DrawingLayerTheme, LineStyle } from './types';
 
 /** Formats a price for a label painted on the canvas. */
@@ -123,6 +125,22 @@ function traceLine(ctx: CanvasRenderingContext2D, a: Pt, b: Pt, lineWidth: numbe
   }
 }
 
+/** Price label at the right end of a horizontal line: above it, or below when it hugs the top edge. */
+function drawPriceLabel(
+  ctx: CanvasRenderingContext2D,
+  y: number,
+  width: number,
+  drawing: Drawing,
+  theme: DrawingLayerTheme,
+  formatPrice: PriceFormatter,
+  lineWidth: number,
+): void {
+  const labelHeight = fontPx(theme.font) + 4;
+  const offset = labelHeight / 2 + lineWidth / 2 + 2;
+  const labelY = y - offset - labelHeight / 2 < 0 ? y + offset : y - offset;
+  drawLabel(ctx, formatPrice(drawing.points[0].price), width - LABEL_EDGE_GAP, labelY, 'right', theme);
+}
+
 function paintShape(
   ctx: CanvasRenderingContext2D,
   shape: DrawingShape,
@@ -151,11 +169,22 @@ function paintShape(
         lineWidth,
         halo,
       );
-      const labelHeight = fontPx(theme.font) + 4;
-      const offset = labelHeight / 2 + lineWidth / 2 + 2;
-      // Above the line by default; below it when the line hugs the top edge.
-      const labelY = y - offset - labelHeight / 2 < 0 ? y + offset : y - offset;
-      drawLabel(ctx, formatPrice(drawing.points[0].price), shape.width - LABEL_EDGE_GAP, labelY, 'right', theme);
+      drawPriceLabel(ctx, y, shape.width, drawing, theme, formatPrice, lineWidth);
+      return;
+    }
+    case 'hray': {
+      const y = crisp(shape.a.y, lineWidth);
+      const end = Math.max(shape.width, shape.a.x);
+      strokePath(
+        ctx,
+        () => {
+          ctx.moveTo(shape.a.x, y);
+          ctx.lineTo(end, y);
+        },
+        lineWidth,
+        halo,
+      );
+      if (shape.a.x < shape.width - LABEL_EDGE_GAP) drawPriceLabel(ctx, y, shape.width, drawing, theme, formatPrice, lineWidth);
       return;
     }
     case 'vline': {
@@ -258,6 +287,23 @@ export function renderDrawing(
     ctx.lineCap = 'butt';
     ctx.lineJoin = 'round';
     ctx.setLineDash(dashPattern(drawing.lineStyle, baseWidth));
+    if (shape.kind === 'prims') {
+      // Rebuilt with the real formatter and font so labels read and measure right.
+      const prims = buildPrims(drawing, coords, formatPrice, theme) ?? shape.prims;
+      paintPrims(
+        ctx,
+        prims,
+        {
+          color: drawing.color,
+          lineWidth,
+          lineStyle: drawing.lineStyle,
+          dash: (style) => dashPattern(style, baseWidth),
+          halo: state.hovered === true && !state.selected,
+        },
+        theme,
+      );
+      return;
+    }
     paintShape(ctx, shape, drawing, coords, theme, formatPrice, lineWidth, state.hovered === true && !state.selected);
   } finally {
     ctx.restore();

@@ -25,6 +25,7 @@ import type {
   ChartTheme,
   ChartType,
   CrosshairState,
+  CursorMode,
   PriceLine,
   VisibleRange,
 } from '../types';
@@ -85,6 +86,11 @@ export interface ChartEngineDeps {
 
 /** needHistory fires when fewer than this many bars remain left of the viewport. */
 export const HISTORY_THRESHOLD_BARS = 30;
+/** Eraser pointer (black on a white outline, readable on both themes); hotspot at the eraser's tip. */
+const ERASER_CURSOR = `url("data:image/svg+xml,${encodeURIComponent(
+  "<svg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24' fill='none' stroke-linecap='round' stroke-linejoin='round'><path d='M8.5 20.5h11M3.9 15.4l9.8-9.8a2 2 0 012.8 0l3.3 3.3a2 2 0 010 2.8L11.6 20H8.5l-4.6-4.6z' stroke='white' stroke-width='4'/><path d='M8.5 20.5h11M3.9 15.4l9.8-9.8a2 2 0 012.8 0l3.3 3.3a2 2 0 010 2.8L11.6 20H8.5l-4.6-4.6zM9 10.3l5.6 5.6' stroke='black' stroke-width='1.6'/></svg>",
+)}") 5 18, auto`;
+
 /** Debounce for keyboard-crosshair announcements. */
 export const ANNOUNCE_DELAY_MS = 150;
 
@@ -132,6 +138,7 @@ class ChartEngine implements ChartApi {
   private chartType: ChartType;
   private showVolume: boolean;
   private magnet: boolean;
+  private cursorMode: CursorMode;
 
   private candles: Candle[] = [];
   private weights: number[] = [];
@@ -184,6 +191,7 @@ class ChartEngine implements ChartApi {
     this.chartType = options.chartType ?? 'candles';
     this.showVolume = options.showVolume ?? true;
     this.magnet = options.magnet ?? false;
+    this.cursorMode = options.cursorMode ?? 'cross';
 
     this.dom = createChartDom(container, options.ariaLabel ?? 'Price chart');
     this.baseCtx = context2d(this.dom.base);
@@ -206,6 +214,7 @@ class ChartEngine implements ChartApi {
     this.coordSpace = this.createCoordSpace();
     this.keyActions = this.createKeyActions();
     this.layer = deps.createDrawingLayer(this.createLayerHost());
+    this.layer.setEraser(this.cursorMode === 'eraser');
     this.input = new InputController(this.dom.root, this.createInputTarget());
 
     if (typeof ResizeObserver !== 'undefined') {
@@ -385,6 +394,19 @@ class ChartEngine implements ChartApi {
 
   setMagnet(on: boolean): void {
     this.magnet = on;
+  }
+
+  setCursorMode(mode: CursorMode): void {
+    if (this.destroyed || mode === this.cursorMode) return;
+    this.cursorMode = mode;
+    this.layer.setEraser(mode === 'eraser');
+    this.markOverlay();
+  }
+
+  /** The cursor mode in effect: drawing tools, touch and the keyboard crosshair always get the full cross. */
+  private effectiveCursorMode(source: Crosshair['source'] | null): CursorMode {
+    if (this.layer.getTool() !== 'cursor' || source === 'touch' || source === 'keyboard') return 'cross';
+    return this.cursorMode;
   }
 
   /* ------------------------------------------------------------------ view */
@@ -783,7 +805,15 @@ class ChartEngine implements ChartApi {
     paintOverlay(
       this.overlayRc,
       this.scene(),
-      cross ? { index: cross.index, pane: cross.pane, y: this.crosshairY(cross) } : null,
+      cross
+        ? {
+            index: cross.index,
+            pane: cross.pane,
+            y: this.crosshairY(cross),
+            mode: this.effectiveCursorMode(cross.source),
+            pointerX: cross.source === 'keyboard' ? null : cross.x,
+          }
+        : null,
     );
   }
 
@@ -1083,6 +1113,13 @@ class ChartEngine implements ChartApi {
       hasData: () => this.candles.length > 0,
       layer: () => this.layer,
       pricePaneTop: () => this.pricePane.top,
+      plotCursor: () => {
+        const mode = this.effectiveCursorMode('pointer');
+        if (mode === 'dot') return 'none';
+        if (mode === 'arrow') return 'default';
+        if (mode === 'eraser') return ERASER_CURSOR;
+        return 'crosshair';
+      },
       pageSize: () => Math.max(1, this.pricePane.height),
       scrollPx: (dx) => {
         this.flushPendingView();
@@ -1184,6 +1221,12 @@ class ChartEngine implements ChartApi {
       priceToY: (price) => scale.valueToY(price),
       yToPrice: (y) => scale.yToValue(y),
       snap: (x, y, radius) => this.snap(x, y, radius),
+      // Candles are structurally DrawingBars; a slice keeps the drawing layer from holding the live array.
+      bars: (from, to) => {
+        const start = lowerBoundTime(this.candles, from);
+        const end = Number.isFinite(to) ? lowerBoundTime(this.candles, to + 1) : this.candles.length;
+        return this.candles.slice(start, Math.max(start, end));
+      },
     };
   }
 

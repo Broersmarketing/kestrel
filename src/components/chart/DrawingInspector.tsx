@@ -1,6 +1,7 @@
+import { useState } from 'react';
 import type { CSSProperties } from 'react';
-import { DRAWING_TOOL_META } from '../../chart/drawings/types';
-import type { DrawingStyle, LineStyle } from '../../chart/drawings/types';
+import { DRAWING_TOOL_META, MAX_DRAWING_TEXT } from '../../chart/drawings/types';
+import type { Drawing, DrawingStyle, LineStyle } from '../../chart/drawings/types';
 import { LINE_STYLES, MAX_LINE_WIDTH, MIN_LINE_WIDTH, selectSelectedDrawing, useChartStore } from '../../store';
 import type { SegmentOption } from '../../ui';
 import { ColorSwatchPicker, Icon, IconButton, Popover, SegmentedControl, Tooltip, colorName } from '../../ui';
@@ -24,6 +25,37 @@ const STYLE_OPTIONS: SegmentOption<LineStyle>[] = LINE_STYLES.map((style) => ({
   ariaLabel: LINE_STYLE_LABELS[style],
   label: <span className="k-inspector__stroke" data-style={style} aria-hidden="true" />,
 }));
+
+/** Emoji offered by the emoji tool. */
+const EMOJI = ['🚀', '📈', '📉', '💰', '🔥', '⚠️', '✅', '❌', '⭐', '🎯', '🐂', '🐻', '💎', '🙂', '😱', '🤔', '👀', '🏁', '📌', '💡'];
+
+/**
+ * The text of a text tool. Edits are committed on Enter or when the field loses focus, so typing
+ * a word is one undo step; Escape puts the stored text back.
+ */
+function TextEditor({ drawing, symbol }: { drawing: Drawing; symbol: string }) {
+  const stored = drawing.text ?? '';
+  const [value, setValue] = useState(stored);
+  const commit = (): void => {
+    if (value !== stored) useChartStore.getState().updateDrawing(symbol, drawing.id, { text: value.slice(0, MAX_DRAWING_TEXT) });
+  };
+  return (
+    <input
+      className="k-inspector__text"
+      type="text"
+      aria-label="Text"
+      value={value}
+      maxLength={MAX_DRAWING_TEXT}
+      onChange={(event) => setValue(event.target.value)}
+      onBlur={commit}
+      onKeyDown={(event) => {
+        event.stopPropagation();
+        if (event.key === 'Enter') commit();
+        if (event.key === 'Escape') setValue(stored);
+      }}
+    />
+  );
+}
 
 /** Props for {@link DrawingInspector}. */
 export interface DrawingInspectorProps {
@@ -77,6 +109,38 @@ export function DrawingInspector({ variant, dock = 'top' }: DrawingInspectorProp
         <Icon name={TOOL_ICONS[drawing.type]} size={14} />
         <span className="k-inspector__type-label">{typeLabel}</span>
       </span>
+      {drawing.type === 'emoji' ? (
+        <Popover
+          aria-label="Choose an emoji"
+          placement="bottom"
+          trigger={
+            <button type="button" className="k-inspector__emoji" aria-label={`Emoji: ${drawing.text ?? ''}`}>
+              {drawing.text}
+            </button>
+          }
+        >
+          {(api) => (
+            <div className="k-inspector__emoji-grid">
+              {EMOJI.map((emoji) => (
+                <button
+                  key={emoji}
+                  type="button"
+                  className="k-inspector__emoji"
+                  aria-pressed={drawing.text === emoji}
+                  onClick={() => {
+                    useChartStore.getState().updateDrawing(symbol, drawing.id, { text: emoji });
+                    api.close();
+                  }}
+                >
+                  {emoji}
+                </button>
+              ))}
+            </div>
+          )}
+        </Popover>
+      ) : DRAWING_TOOL_META[drawing.type].text !== undefined ? (
+        <TextEditor key={`${drawing.id}:${drawing.text ?? ''}`} drawing={drawing} symbol={symbol} />
+      ) : null}
       <Popover
         aria-label="Drawing colour"
         placement="bottom"

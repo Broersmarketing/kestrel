@@ -1,13 +1,13 @@
 import { useEffect } from 'react';
 import type { RefObject } from 'react';
 import { useStore } from 'zustand';
-import { useChartStore } from '../../../store';
+import { useChartStore, useToolsStore } from '../../../store';
 import { useDataSource } from '../../common/useDataSource';
 import { chartAriaLabel } from '../lib/labels';
 import type { ChartViewStore } from '../viewStore';
 
 /**
- * Pushes the simple chart settings from the chart store to the engine (chart type, volume) and
+ * Pushes the simple chart settings to the engine (chart type, volume, cursor mode) and
  * keeps the chart surface's accessible name in step with the charted series, e.g.
  * "AAPL price chart, 1 day bars, delayed data".
  */
@@ -17,6 +17,7 @@ export function useChartOptions(store: ChartViewStore, hostRef: RefObject<HTMLDi
   const interval = useChartStore((state) => state.interval);
   const chartType = useChartStore((state) => state.chartType);
   const showVolume = useChartStore((state) => state.showVolume);
+  const cursorMode = useToolsStore((state) => state.cursorMode);
   const source = useDataSource(symbol);
 
   useEffect(() => {
@@ -26,6 +27,10 @@ export function useChartOptions(store: ChartViewStore, hostRef: RefObject<HTMLDi
   useEffect(() => {
     chart?.setShowVolume(showVolume);
   }, [chart, showVolume]);
+
+  useEffect(() => {
+    chart?.setCursorMode(cursorMode);
+  }, [chart, cursorMode]);
 
   useEffect(() => {
     if (!chart) return;

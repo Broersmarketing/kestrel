@@ -1,0 +1,77 @@
+/* Floating favourites toolbar over the chart. Positioned inline by FavoritesBar.tsx. */
+.k-favbar {
+  position: absolute;
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  max-inline-size: calc(100% - 16px);
+  padding: var(--space-1);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--bg-raised);
+  box-shadow: var(--shadow-pop);
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.k-favbar::-webkit-scrollbar {
+  display: none;
+}
+.k-favbar .k-btn__icon {
+  inline-size: 18px;
+  block-size: 18px;
+}
+.k-favbar .k-btn--sm .k-btn__icon {
+  inline-size: 14px;
+  block-size: 14px;
+}
+.k-favbar .k-btn[aria-disabled='true'] {
+  opacity: 0.45;
+}
+.k-favbar__grip {
+  display: grid;
+  flex: none;
+  place-items: center;
+  inline-size: 18px;
+  block-size: var(--control-h);
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-muted);
+  cursor: grab;
+  touch-action: none;
+}
+.k-favbar__grip:hover {
+  background: var(--bg-hover);
+  color: var(--text);
+}
+.k-favbar__grip:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: -2px;
+}
+.k-favbar[data-dragging] .k-favbar__grip {
+  cursor: grabbing;
+}
+.k-favbar__divider {
+  align-self: center;
+  block-size: 60%;
+  margin-inline: 2px;
+}
+.k-favbar__empty {
+  padding-inline: var(--space-2);
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+  white-space: nowrap;
+}
+.k-favbar__editor-title {
+  margin: 0;
+  padding: var(--space-2) var(--space-2) var(--space-1);
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-bold);
+}
+.k-favbar__editor {
+  max-block-size: min(480px, calc(100vh - 120px));
+  overflow-y: auto;
+}

@@ -4,6 +4,7 @@
 import { resetChartStore } from './chartStore';
 import { resetLayoutStore } from './layoutStore';
 import { clearPersistedData } from './storage';
+import { resetToolsStore } from './toolsStore';
 import { resetTradingStore } from './tradingStore';
 import { resetUiStore } from './uiStore';
 import { resetWatchlistStore } from './watchlistStore';
@@ -21,6 +22,7 @@ export function resetAllData(): void {
   resetLayoutStore();
   resetTradingStore();
   resetUiStore();
+  resetToolsStore();
   // Last: resetting the stores re-persists their defaults, which this then removes.
   clearPersistedData();
 }

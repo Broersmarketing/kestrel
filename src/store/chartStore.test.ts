@@ -228,7 +228,7 @@ describe('view options and tools', () => {
     store().selectDrawing(drawing.id);
     store().setActiveTool('rect');
     expect(store()).toMatchObject({ activeTool: 'rect', selectedDrawingId: null });
-    store().setActiveTool('brush' as never);
+    store().setActiveTool('laser' as never);
     expect(store().activeTool).toBe('rect');
     store().setActiveTool('cursor');
     expect(store().activeTool).toBe('cursor');
@@ -708,7 +708,7 @@ describe('sanitizeChartData', () => {
             good,
             { ...good },
             { id: 'no-type', points: [] },
-            { id: 'bad-type', type: 'circle', points: good.points },
+            { id: 'bad-type', type: 'blob', points: good.points },
             { id: 'short', type: 'rect', points: [{ time: 1, price: 1 }] },
             { id: 'nan', type: 'hline', points: [{ time: 1, price: null }] },
             { id: 'extra', type: 'vline', points: [{ time: 1, price: 2 }, { time: 3, price: 4 }], lineWidth: 9, lineStyle: 'zigzag', color: 7, locked: 'yes' },

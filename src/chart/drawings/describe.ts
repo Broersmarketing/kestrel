@@ -3,12 +3,13 @@
  * announcements.
  */
 import type { Drawing, DrawingPoint, DrawingToolMeta } from './types';
-import { DRAWING_TOOL_META } from './types';
+import { DRAWING_TOOL_META, requiredPoints } from './types';
 
 /**
  * One sentence describing a drawing, without a trailing full stop, e.g.
  *  - "Horizontal level at 231.40"
  *  - "Vertical line at Dec 3, 15:30"
+ *  - "Horizontal ray at 231.40 from Dec 3, 15:30"
  *  - "Trend line from Dec 3, 15:30 at 228.10 to Dec 9, 17:00 at 236.75"
  *  - "Ray from Dec 3, 15:30 at 228.10 through Dec 9, 17:00 at 236.75"
  *  - "Rectangle from Dec 3, 15:30 to Dec 9, 17:00, between 228.10 and 236.75" (earlier time and
@@ -26,7 +27,7 @@ export function describeDrawing(
   const suffix = drawing.locked ? ', locked' : '';
   if (!meta) return `Drawing${suffix}`;
   const points: readonly DrawingPoint[] = Array.isArray(drawing.points) ? drawing.points : [];
-  if (points.length < meta.points) return `${meta.label}${suffix}`;
+  if (points.length < requiredPoints(drawing.type)) return `${meta.label}${suffix}`;
   const a = points[0];
   const at = (p: DrawingPoint): string => `${formatTime(p.time)} at ${formatPrice(p.price)}`;
   let body: string;
@@ -36,6 +37,9 @@ export function describeDrawing(
       break;
     case 'vline':
       body = `${meta.label} at ${formatTime(a.time)}`;
+      break;
+    case 'hray':
+      body = `${meta.label} at ${formatPrice(a.price)} from ${formatTime(a.time)}`;
       break;
     case 'ray':
       body = `${meta.label} from ${at(a)} through ${at(points[1])}`;
@@ -49,8 +53,17 @@ export function describeDrawing(
       body = `${meta.label} from ${from} to ${to}, between ${low} and ${high}`;
       break;
     }
-    default:
+    case 'trendline':
+    case 'fib':
       body = `${meta.label} from ${at(a)} to ${at(points[1])}`;
+      break;
+    default: {
+      const last = points[points.length - 1];
+      if (meta.text !== undefined) body = `${meta.label} "${drawing.text ?? meta.text}" at ${at(a)}`;
+      else if (points.length === 1) body = `${meta.label} at ${at(a)}`;
+      else if (points.length === 2) body = `${meta.label} from ${at(a)} to ${at(last)}`;
+      else body = `${meta.label} with ${points.length} points, from ${at(a)} to ${at(last)}`;
+    }
   }
   return body + suffix;
 }

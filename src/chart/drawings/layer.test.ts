@@ -913,3 +913,97 @@ describe('gesture accounting', () => {
     expect(host.changes.every((c, i, all) => i === 0 || c.drawings !== all[i - 1].drawings)).toBe(true);
   });
 });
+
+describe('eraser', () => {
+  it('removes an unlocked drawing on press, keeps a locked one, and lets misses through', () => {
+    const { host, layer } = setup();
+    const free = drawingAt('hline', [[100, 100]]);
+    const locked = drawingAt('hline', [[100, 200]], { locked: true });
+    layer.setDrawings([free, locked]);
+    layer.setEraser(true);
+
+    expect(click(layer, 300, 100)[0]).toBe(true);
+    expect(host.changes.at(-1)).toMatchObject({ kind: 'remove', id: free.id });
+    expect(layer.getDrawings().map((d) => d.id)).toEqual([locked.id]);
+
+    expect(click(layer, 300, 200)[0]).toBe(true);
+    expect(layer.getDrawings()).toHaveLength(1);
+    expect(layer.cursorAt(300, 200)).toBe('not-allowed');
+
+    // Empty space: not consumed, so the engine still pans.
+    expect(click(layer, 300, 320)[0]).toBe(false);
+
+    layer.setEraser(false);
+    click(layer, 300, 200);
+    expect(layer.getSelected()).toBe(locked.id);
+  });
+});
+
+describe('catalogue tools', () => {
+  it('places a three-point tool with three clicks and stores all three points', () => {
+    const { host, layer } = setup();
+    layer.setTool('pitchfork');
+    click(layer, 100, 200);
+    expect(layer.isBusy()).toBe(true);
+    click(layer, 200, 100);
+    expect(host.changes).toHaveLength(0);
+    click(layer, 220, 260);
+    expect(host.changes.at(-1)?.kind).toBe('add');
+    expect(layer.getDrawings()[0].points).toHaveLength(3);
+    expect(layer.getTool()).toBe('cursor');
+  });
+
+  it('finishes an open path by clicking its last point again, or with Escape', () => {
+    const { host, layer } = setup();
+    layer.setTool('polyline');
+    click(layer, 100, 100);
+    click(layer, 200, 150);
+    click(layer, 300, 120);
+    click(layer, 300, 120);
+    expect(layer.getDrawings()[0].points).toHaveLength(3);
+
+    layer.setTool('path');
+    click(layer, 100, 300);
+    click(layer, 160, 260);
+    expect(layer.keyDown(key('Escape'))).toBe(true);
+    expect(host.changes.at(-1)?.kind).toBe('add');
+    expect(layer.getDrawings()[1].points).toHaveLength(2);
+  });
+
+  it('records a freehand stroke while the pointer is held', () => {
+    const { layer } = setup();
+    layer.setTool('brush');
+    layer.pointerDown(ptr(100, 100));
+    for (let x = 110; x <= 200; x += 10) layer.pointerMove(ptr(x, 100 + (x % 30)));
+    layer.pointerUp(ptr(200, 120));
+    const [stroke] = layer.getDrawings();
+    expect(stroke.type).toBe('brush');
+    expect(stroke.points.length).toBeGreaterThan(5);
+  });
+
+  it('places a position with one click and fills in a target and a stop', () => {
+    const { layer } = setup();
+    layer.setTool('longPosition');
+    click(layer, 200, 200);
+    const [position] = layer.getDrawings();
+    expect(position.points).toHaveLength(3);
+    const [entry, target, stop] = position.points;
+    expect(target.price).toBeGreaterThan(entry.price);
+    expect(stop.price).toBeLessThan(entry.price);
+    expect(target.time).toBeGreaterThan(entry.time);
+  });
+
+  it('gives text tools their default text and moves any handle of a catalogue tool', () => {
+    const { layer, space } = setup();
+    layer.setTool('callout');
+    click(layer, 100, 100);
+    click(layer, 200, 60);
+    const [callout] = layer.getDrawings();
+    expect(callout.text).toBe('Callout');
+    layer.setSelected(callout.id);
+    dragGesture(layer, [200, 60], [260, 40]);
+    const moved = layer.getDrawings()[0];
+    expect(space.timeToX(moved.points[1].time)).toBeCloseTo(260, 0);
+    expect(moved.points[0]).toEqual(callout.points[0]);
+  });
+});

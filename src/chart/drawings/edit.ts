@@ -5,7 +5,7 @@
  */
 import { uid } from '../../lib/id';
 import type { CoordSpace, Drawing, DrawingPoint, DrawingStyle, DrawingType } from './types';
-import { DRAWING_TOOL_META } from './types';
+import { DRAWING_TOOL_META, MAX_DRAWING_TEXT, maxPoints } from './types';
 
 /** Horizontal arrow-key step in px when the host does not supply `CoordSpace.barStep`. */
 export const FALLBACK_NUDGE_PX = 8;
@@ -54,15 +54,17 @@ function tidy(value: number): number {
  * enough points — see `isDegenerate` for validating a two-point shape first.
  */
 export function createDrawing(type: DrawingType, points: readonly DrawingPoint[], style: DrawingStyle): Drawing {
-  const count = DRAWING_TOOL_META[type].points;
-  return {
+  const drawing: Drawing = {
     id: uid('drw'),
     type,
-    points: points.slice(0, count).map((p) => ({ time: p.time, price: p.price })),
+    points: points.slice(0, maxPoints(type)).map((p) => ({ time: p.time, price: p.price })),
     color: style.color,
     lineWidth: clampLineWidth(style.lineWidth),
     lineStyle: style.lineStyle,
   };
+  const text = DRAWING_TOOL_META[type].text;
+  if (text !== undefined) drawing.text = text.slice(0, MAX_DRAWING_TEXT);
+  return drawing;
 }
 
 /** True when both lists hold the same times and prices in the same order. */
@@ -80,12 +82,18 @@ export function pointsEqual(a: readonly DrawingPoint[], b: readonly DrawingPoint
  * equal (every level would collapse onto one row). One-point tools are never degenerate.
  */
 export function isDegenerate(type: DrawingType, points: readonly DrawingPoint[]): boolean {
-  const count = DRAWING_TOOL_META[type].points;
+  const meta = DRAWING_TOOL_META[type];
+  const count = meta.freehand || meta.open ? Math.max(2, meta.points) : meta.points;
   if (points.length < count) return true;
   if (count === 1) return false;
   const [a, b] = points;
   if (type === 'fib') return a.price === b.price;
-  return a.time === b.time && a.price === b.price;
+  if (count === 2 || meta.freehand) return points.every((p) => p.time === a.time && p.price === a.price);
+  // Several points: no two in a row may coincide.
+  for (let i = 1; i < points.length; i++) {
+    if (points[i].time === points[i - 1].time && points[i].price === points[i - 1].price) return true;
+  }
+  return b === undefined;
 }
 
 /**
@@ -99,11 +107,11 @@ export function constrainHorizontal(type: DrawingType, anchor: DrawingPoint, poi
 }
 
 /**
- * Normalises a single anchor for its tool: hline prices are rounded to `minTick`; everything else
+ * Normalises a single anchor for its tool: hline / hray prices are rounded to `minTick`; everything else
  * passes through as a fresh object.
  */
 export function normalizePoint(type: DrawingType, point: DrawingPoint, minTick: number): DrawingPoint {
-  return { time: point.time, price: type === 'hline' ? roundToTick(point.price, minTick) : point.price };
+  return { time: point.time, price: type === 'hline' || type === 'hray' ? roundToTick(point.price, minTick) : point.price };
 }
 
 /**
@@ -131,6 +139,7 @@ export interface MoveHandleOptions {
  *  - trendline / ray / fib: handle i replaces point i (with the optional horizontal constraint for
  *    trendline / ray);
  *  - hline: only the price changes (rounded to minTick); vline: only the time changes;
+ *  - hray: the single anchor moves (hray price rounded to minTick);
  *  - rect: handles 0 and 2 replace points 1 and 2; handles 1 and 3 are the mixed corners and move
  *    one coordinate of each point, so the opposite corner stays fixed.
  * An out-of-range handle index returns the drawing unchanged (same object).
@@ -146,6 +155,10 @@ export function moveHandle(drawing: Drawing, handle: number, to: DrawingPoint, o
       if (handle !== 0 || points.length < 1) return drawing;
       points[0].time = to.time;
       break;
+    case 'hray':
+      if (handle !== 0 || points.length < 1) return drawing;
+      points[0] = normalizePoint(drawing.type, to, options.minTick);
+      break;
     case 'rect':
       if (points.length < 2 || handle < 0 || handle > 3) return drawing;
       if (handle === 0) points[0] = { time: to.time, price: to.price };
@@ -158,11 +171,18 @@ export function moveHandle(drawing: Drawing, handle: number, to: DrawingPoint, o
         points[1].price = to.price;
       }
       break;
-    default: {
+    case 'trendline':
+    case 'ray':
+    case 'fib': {
       if (points.length < 2 || (handle !== 0 && handle !== 1)) return drawing;
       const other = points[handle === 0 ? 1 : 0];
       points[handle] = constrainHorizontal(drawing.type, other, { time: to.time, price: to.price }, options.horizontal === true);
+      break;
     }
+    default:
+      // Catalogue tools: handle i is point i.
+      if (handle < 0 || handle >= points.length) return drawing;
+      points[handle] = { time: to.time, price: to.price };
   }
   return { ...drawing, points };
 }

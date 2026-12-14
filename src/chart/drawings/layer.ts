@@ -22,6 +22,7 @@ import type { Pt } from './geometry';
 import { distance, handlePositions, hitTestDrawing } from './geometry';
 import type { PriceFormatter } from './render';
 import { renderDrawing, renderHandles } from './render';
+import { completePoints } from './tools';
 import type {
   CoordSpace,
   Drawing,
@@ -34,7 +35,7 @@ import type {
   DrawingTool,
   DrawingType,
 } from './types';
-import { DRAWING_TOOL_META } from './types';
+import { DRAWING_TOOL_META, MAX_FREEHAND_POINTS, MAX_OPEN_POINTS } from './types';
 
 /** Hit tolerance in px for mouse and pen. */
 export const HIT_TOLERANCE_MOUSE = 6;
@@ -50,17 +51,21 @@ export const CREATE_DRAG_THRESHOLD = 6;
 const EDIT_DRAG_THRESHOLD_MOUSE = 3;
 const EDIT_DRAG_THRESHOLD_TOUCH = 8;
 const PREVIEW_ID = '__preview__';
+/** Pixels a freehand stroke must travel before another point is recorded. */
+const FREEHAND_STEP = 2;
+/** Clicking within this many pixels of an open path's last point finishes it. */
+const FINISH_RADIUS = 5;
 
 /** An armed tool and how far the user has got with it. Exists whenever the tool is not 'cursor'. */
 interface Creation {
   type: DrawingType;
-  /** First anchor of a two-point tool, once placed. */
-  first: DrawingPoint | null;
+  /** Anchors placed so far (for a one-point tool, always empty until it is finished). */
+  placed: DrawingPoint[];
   /** Latest pointer position resolved to data space; drives the preview. */
   cursor: DrawingPoint | null;
   /** True between pointerDown and pointerUp. */
   pressed: boolean;
-  /** Pixel position of the press that placed `first`, while that press is still held. */
+  /** Pixel position of the press that placed the first anchor, while that press is still held. */
   pressOrigin: Pt | null;
 }
 
@@ -128,9 +133,10 @@ export function createDrawingLayer(host: DrawingLayerHost): DrawingLayer {
   let style: DrawingStyle = { color: DEFAULT_DRAWING_COLOR, lineWidth: 2, lineStyle: 'solid' };
   let creation: Creation | null = null;
   let drag: Drag | null = null;
+  let eraser = false;
 
   function freshCreation(type: DrawingType): Creation {
-    return { type, first: null, cursor: null, pressed: false, pressOrigin: null };
+    return { type, placed: [], cursor: null, pressed: false, pressOrigin: null };
   }
 
   function findById(id: string | null): Drawing | undefined {
@@ -162,13 +168,19 @@ export function createDrawingLayer(host: DrawingLayerHost): DrawingLayer {
     return normalizePoint(type, resolvePoint(coords, p), coords.minTick);
   }
 
-  /** Point for the second anchor, honouring the Shift constraint against the first. */
-  function secondPoint(coords: CoordSpace, p: DrawingPointer, type: DrawingType, first: DrawingPoint): DrawingPoint {
-    return constrainHorizontal(type, first, resolvePoint(coords, p), p.shiftKey);
+  /** Point for a later anchor, honouring the Shift constraint against the previous one. */
+  function nextPoint(coords: CoordSpace, p: DrawingPointer, type: DrawingType, previous: DrawingPoint): DrawingPoint {
+    return constrainHorizontal(type, previous, resolvePoint(coords, p), p.shiftKey);
   }
 
-  function finishCreation(type: DrawingType, points: DrawingPoint[]): void {
-    const drawing = createDrawing(type, points, style);
+  /** Anchors a fixed-count tool needs from the user (open and freehand tools: no fixed count). */
+  function needed(type: DrawingType): number | null {
+    const meta = DRAWING_TOOL_META[type];
+    return meta.open || meta.freehand ? null : meta.points;
+  }
+
+  function finishCreation(type: DrawingType, placed: DrawingPoint[]): void {
+    const drawing = createDrawing(type, completePoints(type, placed, host.coords()), style);
     drawings = [...drawings, drawing];
     creation = null;
     tool = 'cursor';
@@ -257,22 +269,41 @@ export function createDrawingLayer(host: DrawingLayerHost): DrawingLayer {
   function renderPreview(ctx: CanvasRenderingContext2D, coords: CoordSpace, format: PriceFormatter): void {
     if (!creation) return;
     const theme = host.theme();
-    const { type, first, cursor } = creation;
-    const base = { id: PREVIEW_ID, type, color: style.color, lineWidth: style.lineWidth, lineStyle: style.lineStyle };
-    if (DRAWING_TOOL_META[type].points === 1) {
-      if (cursor) renderDrawing(ctx, { ...base, points: [cursor] }, coords, theme, format);
+    const { type, placed, cursor } = creation;
+    const meta = DRAWING_TOOL_META[type];
+    const base = { id: PREVIEW_ID, type, color: style.color, lineWidth: style.lineWidth, lineStyle: style.lineStyle, text: meta.text };
+    const toPx = (pt: DrawingPoint): Pt => ({ x: coords.timeToX(pt.time), y: coords.priceToY(pt.price) });
+    if (meta.freehand) {
+      if (placed.length >= 2) renderDrawing(ctx, { ...base, points: placed }, coords, theme, format);
+      else if (cursor) renderHandles(ctx, [toPx(cursor)], theme);
       return;
     }
-    if (!first) {
+    if (meta.points === 1 && !meta.open) {
+      if (cursor) renderDrawing(ctx, { ...base, points: completePoints(type, [cursor], coords) }, coords, theme, format);
+      return;
+    }
+    if (placed.length === 0) {
       // Not started: show where the first anchor would land (useful with the magnet on).
-      if (cursor) renderHandles(ctx, [{ x: coords.timeToX(cursor.time), y: coords.priceToY(cursor.price) }], theme);
+      if (cursor) renderHandles(ctx, [toPx(cursor)], theme);
       return;
     }
-    const second = cursor ?? first;
-    const preview: Drawing = { ...base, points: [first, second] };
-    if (!isDegenerate(type, preview.points)) renderDrawing(ctx, preview, coords, theme, format);
-    const anchors = [first, second].map((pt) => ({ x: coords.timeToX(pt.time), y: coords.priceToY(pt.price) }));
-    renderHandles(ctx, anchors, theme);
+    const points = [...placed, cursor ?? placed[placed.length - 1]];
+    const count = needed(type);
+    if (count === null || points.length >= count) {
+      const preview: Drawing = { ...base, points };
+      if (!isDegenerate(type, preview.points)) renderDrawing(ctx, preview, coords, theme, format);
+    } else {
+      // Not enough points for the shape yet: connect the anchors so far.
+      ctx.save();
+      ctx.strokeStyle = style.color;
+      ctx.lineWidth = style.lineWidth;
+      ctx.setLineDash([4, 4]);
+      ctx.beginPath();
+      points.map(toPx).forEach((q, i) => (i === 0 ? ctx.moveTo(q.x, q.y) : ctx.lineTo(q.x, q.y)));
+      ctx.stroke();
+      ctx.restore();
+    }
+    renderHandles(ctx, points.map(toPx), theme);
   }
 
   return {
@@ -287,6 +318,13 @@ export function createDrawingLayer(host: DrawingLayerHost): DrawingLayer {
 
     getDrawings() {
       return drawings.slice();
+    },
+
+    setEraser(on) {
+      if (on === eraser) return;
+      eraser = on;
+      if (on && drag) revertDrag();
+      host.requestRender();
     },
 
     setTool(next) {
@@ -326,14 +364,18 @@ export function createDrawingLayer(host: DrawingLayerHost): DrawingLayer {
         const active = creation;
         active.pressed = true;
         active.pressOrigin = null;
-        if (DRAWING_TOOL_META[active.type].points === 1) {
+        const meta = DRAWING_TOOL_META[active.type];
+        if (meta.freehand) {
+          active.placed = [firstPoint(coords, p, active.type)];
+          active.cursor = active.placed[0];
+        } else if (meta.points === 1 && !meta.open) {
           active.cursor = firstPoint(coords, p, active.type);
-        } else if (!active.first) {
-          active.first = firstPoint(coords, p, active.type);
-          active.cursor = active.first;
+        } else if (active.placed.length === 0) {
+          active.placed = [firstPoint(coords, p, active.type)];
+          active.cursor = active.placed[0];
           active.pressOrigin = { x: p.x, y: p.y };
         } else {
-          active.cursor = secondPoint(coords, p, active.type, active.first);
+          active.cursor = nextPoint(coords, p, active.type, active.placed[active.placed.length - 1]);
         }
         host.requestRender();
         return true;
@@ -342,6 +384,17 @@ export function createDrawingLayer(host: DrawingLayerHost): DrawingLayer {
       if (drag) revertDrag();
       if (!coords) return false;
       const hit = findHit(coords, p.x, p.y, hitTolerance(p.pointerType));
+      if (eraser) {
+        if (!hit) return false;
+        if (hit.drawing.locked) return true;
+        const target = hit.drawing;
+        drawings = drawings.filter((d) => d !== target);
+        if (hovered === target.id) hovered = null;
+        host.onChange(drawings.slice(), { kind: 'remove', id: target.id });
+        if (selected === target.id) select(null);
+        host.requestRender();
+        return true;
+      }
       if (!hit) {
         if (selected !== null) {
           select(null);
@@ -366,11 +419,24 @@ export function createDrawingLayer(host: DrawingLayerHost): DrawingLayer {
     pointerMove(p) {
       const coords = host.coords();
       if (creation) {
-        const busy = creation.pressed || creation.first !== null;
+        const active = creation;
+        const busy = active.pressed || active.placed.length > 0;
         if (!coords) return busy;
-        creation.cursor = creation.first
-          ? secondPoint(coords, p, creation.type, creation.first)
-          : firstPoint(coords, p, creation.type);
+        if (DRAWING_TOOL_META[active.type].freehand) {
+          if (active.pressed && active.placed.length > 0) {
+            const last = active.placed[active.placed.length - 1];
+            const lx = coords.timeToX(last.time);
+            const ly = coords.priceToY(last.price);
+            if (Math.hypot(p.x - lx, p.y - ly) >= FREEHAND_STEP && active.placed.length < MAX_FREEHAND_POINTS) {
+              active.placed.push(resolvePoint(coords, p));
+            }
+          }
+          active.cursor = resolvePoint(coords, p);
+          host.requestRender();
+          return busy;
+        }
+        const last = active.placed[active.placed.length - 1];
+        active.cursor = last ? nextPoint(coords, p, active.type, last) : firstPoint(coords, p, active.type);
         host.requestRender();
         return busy;
       }
@@ -400,24 +466,59 @@ export function createDrawingLayer(host: DrawingLayerHost): DrawingLayer {
         const origin = active.pressOrigin;
         active.pressOrigin = null;
         if (!coords) return true;
-        if (DRAWING_TOOL_META[active.type].points === 1) {
+        const meta = DRAWING_TOOL_META[active.type];
+        if (meta.freehand) {
+          if (active.placed.length >= 2 && !isDegenerate(active.type, active.placed)) finishCreation(active.type, active.placed);
+          else {
+            // A click without a stroke draws nothing; the tool stays armed.
+            active.placed = [];
+            host.requestRender();
+          }
+          return true;
+        }
+        if (meta.points === 1 && !meta.open) {
           finishCreation(active.type, [firstPoint(coords, p, active.type)]);
           return true;
         }
-        if (!active.first) return true;
-        if (origin && distance(origin, p) <= CREATE_DRAG_THRESHOLD) {
-          // A plain click: the first point is placed, the second comes from the next click.
-          active.cursor = active.first;
-          host.requestRender();
+        if (active.placed.length === 0) return true;
+        const count = needed(active.type);
+        if (origin && active.placed.length === 1) {
+          if (distance(origin, p) <= CREATE_DRAG_THRESHOLD) {
+            // A plain click: the first point is placed, the next comes from the next click.
+            active.cursor = active.placed[0];
+            host.requestRender();
+            return true;
+          }
+          // Pressed and dragged: the release places the second point.
+        }
+        const last = active.placed[active.placed.length - 1];
+        const next = nextPoint(coords, p, active.type, last);
+        active.cursor = next;
+        if (count === null) {
+          // Open path: clicking the last point again finishes it.
+          const lx = coords.timeToX(last.time);
+          const ly = coords.priceToY(last.price);
+          if (Math.hypot(p.x - lx, p.y - ly) <= FINISH_RADIUS) {
+            if (active.placed.length >= meta.points) finishCreation(active.type, active.placed);
+            host.requestRender();
+            return true;
+          }
+          active.placed.push(next);
+          if (active.placed.length >= MAX_OPEN_POINTS) finishCreation(active.type, active.placed);
+          else host.requestRender();
           return true;
         }
-        const second = secondPoint(coords, p, active.type, active.first);
-        active.cursor = second;
-        if (isDegenerate(active.type, [active.first, second])) {
-          host.requestRender();
+        const candidate = [...active.placed, next];
+        if (candidate.length >= count) {
+          if (isDegenerate(active.type, candidate)) {
+            host.requestRender();
+            return true;
+          }
+          finishCreation(active.type, candidate);
           return true;
         }
-        finishCreation(active.type, [active.first, second]);
+        if (next.time !== last.time || next.price !== last.price) active.placed.push(next);
+        host.requestRender();
         return true;
       }
 
@@ -436,11 +537,11 @@ export function createDrawingLayer(host: DrawingLayerHost): DrawingLayer {
 
     pointerCancel() {
       if (creation && creation.pressed) {
-        // Drop a first point that only exists because of the aborted press; keep an earlier one.
-        if (creation.pressOrigin) creation.first = null;
+        // Drop a first point that only exists because of the aborted press; keep earlier ones.
+        if (creation.pressOrigin || DRAWING_TOOL_META[creation.type].freehand) creation.placed = [];
         creation.pressed = false;
         creation.pressOrigin = null;
-        creation.cursor = creation.first;
+        creation.cursor = creation.placed[creation.placed.length - 1] ?? null;
       }
       drag = null;
       hovered = null;
@@ -451,7 +552,10 @@ export function createDrawingLayer(host: DrawingLayerHost): DrawingLayer {
       switch (e.key) {
         case 'Escape':
           if (creation) {
-            cancelCreation();
+            // An open path with enough points is finished, not thrown away.
+            const meta = DRAWING_TOOL_META[creation.type];
+            if (meta.open && creation.placed.length >= meta.points && !creation.pressed) finishCreation(creation.type, creation.placed);
+            else cancelCreation();
             return true;
           }
           if (drag) {
@@ -485,12 +589,14 @@ export function createDrawingLayer(host: DrawingLayerHost): DrawingLayer {
         if (drag.target === 'body') return 'move';
         if (drag.original.type === 'hline') return 'ns-resize';
         if (drag.original.type === 'vline') return 'ew-resize';
+        if (drag.original.type === 'hray') return 'move';
         return 'grabbing';
       }
       const coords = host.coords();
       if (!coords) return null;
       const hit = findHit(coords, x, y, HIT_TOLERANCE_MOUSE);
       if (!hit) return null;
+      if (eraser) return hit.drawing.locked ? 'not-allowed' : null;
       if (hit.drawing.locked) return 'pointer';
       if (hit.target === 'body') return 'move';
       if (hit.drawing.type === 'hline') return 'ns-resize';
@@ -500,7 +606,7 @@ export function createDrawingLayer(host: DrawingLayerHost): DrawingLayer {
 
     isBusy() {
       if (drag) return true;
-      return creation !== null && (creation.pressed || creation.first !== null);
+      return creation !== null && (creation.pressed || creation.placed.length > 0);
     },
 
     render(ctx) {

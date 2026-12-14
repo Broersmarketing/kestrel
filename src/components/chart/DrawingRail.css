@@ -17,7 +17,8 @@
   /* Keeps absolutely positioned children (visually hidden text) inside this scroll box. */
   position: relative;
   flex-direction: column;
-  inline-size: var(--toolrail-w);
+  /* Wider than --toolrail-w so the cursor button's chevron fits beside it. */
+  inline-size: calc(var(--toolrail-w) + 12px);
   border-inline-end: 1px solid var(--border);
   overflow: hidden auto;
 }
@@ -150,4 +151,112 @@
 }
 .k-objects__row .k-btn {
   flex: none;
+}
+
+/* Rail glyphs are 2px larger than the default 16px icon-button glyph. */
+.k-rail .k-btn__icon {
+  inline-size: 18px;
+  block-size: 18px;
+}
+
+/* Cursor button with a slim chevron that opens the cursor styles. */
+.k-rail__split {
+  position: relative;
+  display: flex;
+  flex: none;
+}
+.k-rail[data-orientation='vertical'] .k-rail__split {
+  /* Full rail width: the button stays centred, the chevron sits in the spare width on the right. */
+  align-self: stretch;
+  justify-content: center;
+}
+.k-rail .k-rail__more {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-end: 0;
+  inline-size: 10px;
+  min-inline-size: 10px;
+  block-size: auto;
+  padding: 0;
+  color: var(--text-muted);
+}
+.k-rail .k-rail__more .k-btn__icon {
+  inline-size: 10px;
+  block-size: 10px;
+}
+.k-rail .k-rail__more:not(:hover):not(:focus-visible):not([aria-expanded='true']) {
+  opacity: 0.6;
+}
+.k-rail[data-orientation='horizontal'] .k-rail__split {
+  padding-inline-end: 12px;
+}
+
+/* ---------- Tool rows (cursor styles, favourites editor) ---------- */
+.k-tool-popover {
+  inline-size: 240px;
+  padding: var(--space-1);
+}
+.k-tool-popover.k-popover--sheet {
+  inline-size: 100%;
+}
+.k-tool-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.k-tool-rows__row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding-inline-end: var(--space-1);
+  border-radius: var(--radius-sm);
+}
+.k-tool-rows__row:hover {
+  background: var(--bg-hover);
+}
+.k-tool-rows__row[data-active] {
+  background: var(--accent-soft);
+}
+.k-tool-rows__pick {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
+  gap: var(--space-3);
+  min-inline-size: 0;
+  min-block-size: var(--row-h);
+  padding: 0 var(--space-2);
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: var(--text-sm);
+  text-align: start;
+  cursor: pointer;
+}
+.k-tool-rows__pick[data-static] {
+  cursor: default;
+}
+.k-tool-rows__pick:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: -2px;
+}
+.k-tool-rows .k-tool-rows__star[aria-pressed='true'] {
+  --k-btn-bg: transparent;
+  --k-btn-border: transparent;
+  color: var(--warn);
+}
+.k-tool-popover {
+  max-block-size: min(560px, calc(100vh - 80px));
+  overflow-y: auto;
+}
+.k-tool-popover__title {
+  margin: 0;
+  padding: var(--space-2) var(--space-2) var(--space-1);
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-bold);
 }

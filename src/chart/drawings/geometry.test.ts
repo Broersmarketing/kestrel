@@ -314,3 +314,16 @@ describe('hitTestDrawing', () => {
     expect(hitTestDrawing(d, coords, 500, 134, 16)).toBe('body');
   });
 });
+
+describe('horizontal ray', () => {
+  const coords = makeCoords();
+  const TOL = 5;
+
+  it('hits a horizontal ray only from its start point to the right', () => {
+    const d = drawingAt('hray', [[200, 150]]);
+    expect(handlePositions(d, coords)).toHaveLength(1);
+    expect(hitTestDrawing(d, coords, 600, 152, TOL)).toBe('body');
+    expect(hitTestDrawing(d, coords, 100, 150, TOL)).toBeNull();
+    expect(hitTestDrawing(d, coords, 201, 151, TOL)).toEqual({ handle: 0 });
+  });
+});

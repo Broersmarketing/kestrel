@@ -20,13 +20,10 @@ export function useChartHotkeys(store: ChartViewStore, enabled: boolean): void {
       if (armTool(tool)) store.getState().chart?.focus();
     };
     return [
-      ...DRAWING_TYPES.map(
-        (type): HotkeyBinding => ({
-          combo: TOOL_SHORTCUTS[type],
-          handler: () => arm(type),
-          description: DRAWING_TOOL_META[type].label,
-        }),
-      ),
+      ...DRAWING_TYPES.flatMap((type): HotkeyBinding[] => {
+        const combo = TOOL_SHORTCUTS[type];
+        return combo ? [{ combo, handler: () => arm(type), description: DRAWING_TOOL_META[type].label }] : [];
+      }),
       {
         combo: 'escape',
         handler: () => useChartStore.getState().setActiveTool('cursor'),

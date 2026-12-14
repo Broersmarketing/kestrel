@@ -10,6 +10,19 @@ export type ChartType = 'candles' | 'hollow' | 'bars' | 'line' | 'area';
 
 export const CHART_TYPES: readonly ChartType[] = ['candles', 'hollow', 'bars', 'line', 'area'];
 
+/**
+ * How the pointer looks over the plot while no drawing tool is armed:
+ *  - cross: dashed horizontal and vertical lines with price and time labels (the default)
+ *  - horizontal / vertical: only that line, with its axis label
+ *  - dot: a small dot at the pointer with both labels, no lines
+ *  - arrow: the normal arrow pointer, no lines or labels
+ *  - eraser: like arrow, and clicking a drawing removes it (locked drawings are kept)
+ * Drawing tools, touch and the keyboard crosshair always use the full cross.
+ */
+export type CursorMode = 'cross' | 'horizontal' | 'vertical' | 'dot' | 'arrow' | 'eraser';
+
+export const CURSOR_MODES: readonly CursorMode[] = ['cross', 'horizontal', 'vertical', 'dot', 'arrow', 'eraser'];
+
 export const CHART_TYPE_LABELS: Record<ChartType, string> = {
   candles: 'Candles',
   hollow: 'Hollow candles',
@@ -128,6 +141,8 @@ export interface ChartOptions {
   chartType?: ChartType;
   showVolume?: boolean;
   magnet?: boolean;
+  /** Default 'cross'. */
+  cursorMode?: CursorMode;
   /** Accessible name for the focusable chart surface. */
   ariaLabel?: string;
 }
@@ -167,6 +182,8 @@ export interface ChartApi {
   setSelectedDrawing(id: string | null): void;
   setDrawingStyle(style: DrawingStyle): void;
   setMagnet(on: boolean): void;
+  /** How the pointer looks over the plot while no drawing tool is armed. */
+  setCursorMode(mode: CursorMode): void;
 
   /** Show bars whose open time is within [from, to] (clamped to loaded data), with auto price scale. */
   setVisibleTimeRange(from: number, to: number): void;

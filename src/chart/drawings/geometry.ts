@@ -3,8 +3,14 @@
  * handle positions, visibility and hit testing. Nothing in this file touches a canvas or keeps
  * state, so everything is directly unit-testable.
  */
+import type { Prim, PrimTheme } from './prims';
+import { hitPrim, primsBounds } from './prims';
+import { buildPrims, isCatalogueTool } from './tools';
 import type { CoordSpace, Drawing, DrawingPoint, DrawingToolMeta } from './types';
-import { DRAWING_TOOL_META } from './types';
+import { DRAWING_TOOL_META, requiredPoints } from './types';
+
+/** Theme used to size labels when no real one is at hand (hit testing, bounds). */
+const MEASURE_THEME: PrimTheme = { background: '#000', text: '#fff', font: '11px sans-serif' };
 
 /** A position in CSS pixels relative to the top-left of the price pane's plot area. */
 export interface Pt {
@@ -48,17 +54,21 @@ export interface FibLevelLine extends FibLevelPrice {
  *  - `segment`: trend line between `a` and `b`.
  *  - `ray`: starts at `a`, passes through `b` and continues to `end` (where it leaves the plot).
  *  - `hline` / `vline`: full-width row `y` / full-height column `x`.
+ *  - `hray`: row `a.y` from `a.x` to the right edge (`width`).
  *  - `rect`: normalised rectangle.
  *  - `fib`: anchors `a` (start of the move, ratio 1) and `b` (end of the move, ratio 0); level
  *    lines run from `left` to `right`.
+ *  - `prims`: a catalogue tool (tools.ts), as primitives.
  */
 export type DrawingShape =
   | { kind: 'segment'; a: Pt; b: Pt }
   | { kind: 'ray'; a: Pt; b: Pt; end: Pt }
   | { kind: 'hline'; y: number; width: number }
   | { kind: 'vline'; x: number; height: number }
+  | { kind: 'hray'; a: Pt; width: number }
   | { kind: 'rect'; rect: PixelRect }
-  | { kind: 'fib'; a: Pt; b: Pt; left: number; right: number; levels: FibLevelLine[] };
+  | { kind: 'fib'; a: Pt; b: Pt; left: number; right: number; levels: FibLevelLine[] }
+  | { kind: 'prims'; prims: Prim[] };
 
 /** Result of a hit test: the line/zone itself, one of its handles (by index), or a miss. */
 export type DrawingHit = 'body' | { handle: number } | null;
@@ -172,11 +182,16 @@ function toPixel(point: DrawingPoint, coords: CoordSpace): Pt | null {
  */
 export function drawingShape(drawing: Drawing, coords: CoordSpace): DrawingShape | null {
   const meta = DRAWING_TOOL_META[drawing.type] as DrawingToolMeta | undefined;
-  if (!meta || !Array.isArray(drawing.points) || drawing.points.length < meta.points) return null;
+  if (!meta || !Array.isArray(drawing.points) || drawing.points.length < requiredPoints(drawing.type)) return null;
+  if (isCatalogueTool(drawing.type)) {
+    const prims = buildPrims(drawing, coords);
+    return prims ? { kind: 'prims', prims } : null;
+  }
   const a = toPixel(drawing.points[0], coords);
   if (!a) return null;
   if (drawing.type === 'hline') return { kind: 'hline', y: a.y, width: coords.width };
   if (drawing.type === 'vline') return { kind: 'vline', x: a.x, height: coords.height };
+  if (drawing.type === 'hray') return { kind: 'hray', a, width: coords.width };
   const b = toPixel(drawing.points[1], coords);
   if (!b) return null;
   switch (drawing.type) {
@@ -197,6 +212,8 @@ export function drawingShape(drawing: Drawing, coords: CoordSpace): DrawingShape
       const right = Math.max(coords.width, a.x, b.x);
       return { kind: 'fib', a, b, left, right, levels };
     }
+    default:
+      return null;
   }
 }
 
@@ -211,6 +228,8 @@ export function shapeBounds(shape: DrawingShape): PixelRect {
       return { left: 0, right: shape.width, top: shape.y, bottom: shape.y };
     case 'vline':
       return { left: shape.x, right: shape.x, top: 0, bottom: shape.height };
+    case 'hray':
+      return { left: shape.a.x, right: Math.max(shape.width, shape.a.x), top: shape.a.y, bottom: shape.a.y };
     case 'rect':
       return shape.rect;
     case 'fib': {
@@ -222,6 +241,8 @@ export function shapeBounds(shape: DrawingShape): PixelRect {
       }
       return { left: shape.left, right: shape.right, top, bottom };
     }
+    case 'prims':
+      return primsBounds(shape.prims, MEASURE_THEME);
   }
 }
 
@@ -244,15 +265,27 @@ function insetClamp(value: number, size: number): number {
  *  - trendline / ray / fib: [point 1, point 2]
  *  - hline: one handle on the line at the anchor's time, kept inside the plot horizontally
  *  - vline: one handle on the line at the anchor's price, kept inside the plot vertically
+ *  - hray: one handle on the anchor
  *  - rect: four corners [point 1, (time 2, price 1), point 2, (time 1, price 2)]
  * Returns an empty array for a drawing that cannot be resolved.
  */
 export function handlePositions(drawing: Drawing, coords: CoordSpace): Pt[] {
   if (!drawingShape(drawing, coords)) return [];
+  if (isCatalogueTool(drawing.type)) {
+    if (DRAWING_TOOL_META[drawing.type].freehand) return [];
+    const out: Pt[] = [];
+    for (const point of drawing.points) {
+      const p = toPixel(point, coords);
+      if (!p) return [];
+      out.push(p);
+    }
+    return out;
+  }
   const a = toPixel(drawing.points[0], coords);
   if (!a) return [];
   if (drawing.type === 'hline') return [{ x: insetClamp(a.x, coords.width), y: a.y }];
   if (drawing.type === 'vline') return [{ x: a.x, y: insetClamp(a.y, coords.height) }];
+  if (drawing.type === 'hray') return [a];
   const b = toPixel(drawing.points[1], coords);
   if (!b) return [];
   if (drawing.type === 'rect') {
@@ -276,6 +309,8 @@ function hitsBody(shape: DrawingShape, p: Pt, tolerance: number): boolean {
       return Math.abs(p.y - shape.y) <= tolerance;
     case 'vline':
       return Math.abs(p.x - shape.x) <= tolerance;
+    case 'hray':
+      return Math.abs(p.y - shape.a.y) <= tolerance && p.x >= shape.a.x - tolerance;
     case 'rect':
       return pointInRect(p, shape.rect, tolerance);
     case 'fib': {
@@ -283,6 +318,8 @@ function hitsBody(shape: DrawingShape, p: Pt, tolerance: number): boolean {
       if (p.x < shape.left - tolerance || p.x > shape.right + tolerance) return false;
       return shape.levels.some((level) => Math.abs(p.y - level.y) <= tolerance);
     }
+    case 'prims':
+      return shape.prims.some((prim) => hitPrim(prim, p, tolerance, MEASURE_THEME));
   }
 }
 

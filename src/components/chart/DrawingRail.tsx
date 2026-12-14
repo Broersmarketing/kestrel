@@ -1,14 +1,17 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { MouseEvent } from 'react';
-import { DRAWING_TOOL_META, DRAWING_TYPES } from '../../chart/drawings/types';
-import type { DrawingTool } from '../../chart/drawings/types';
-import { selectDrawings, useChartStore } from '../../store';
+import { DRAWING_TOOL_GROUPS, DRAWING_TOOL_GROUP_LABELS, DRAWING_TOOL_META, DRAWING_TYPES } from '../../chart/drawings/types';
+import type { DrawingTool, DrawingToolGroup } from '../../chart/drawings/types';
+import { CURSOR_MODES } from '../../chart';
+import { selectDrawings, useChartStore, useToolsStore } from '../../store';
 import { ConfirmDialog, Divider, IconButton, Popover, toast } from '../../ui';
-import type { IconButtonProps } from '../../ui';
+import type { IconButtonProps, Placement } from '../../ui';
 import { useRovingToolbar } from './hooks/useRovingToolbar';
 import { useScrollEdges } from './hooks/useScrollEdges';
 import { REDO_SHORTCUT, TOOL_ICONS, TOOL_SHORTCUTS, UNDO_SHORTCUT, armTool, redoDrawings, toggleDrawingsVisible, undoDrawings } from './lib/drawingCommands';
+import { CURSOR_MODE_ICONS, CURSOR_MODE_LABELS, cursorFavoriteId } from './lib/toolCatalog';
 import { ObjectsList } from './ObjectsList';
+import { ToolRows } from './ToolRows';
 import { useChartViewStore } from './viewStore';
 import './DrawingRail.css';
 
@@ -35,9 +38,67 @@ function RailButton({ unavailable, onClick, ...props }: IconButtonProps & { unav
   );
 }
 
+/** Props for {@link ToolGroupButton}. */
+interface ToolGroupButtonProps {
+  group: DrawingToolGroup;
+  orientation: DrawingRailProps['orientation'];
+  itemProps: (id: string) => object;
+  onArm: (tool: DrawingTool, event?: MouseEvent<HTMLButtonElement>) => void;
+}
+
 /**
- * The drawing toolbar: Cursor and the six drawing tools as toggle buttons, then magnet, show /
- * hide drawings, undo, redo, the objects list and "remove all".
+ * One tool group of the rail: a button for the group's current tool (the one last used from it)
+ * and a chevron that opens every tool of the group, each with a favourite star.
+ */
+function ToolGroupButton({ group, orientation, itemProps, onArm }: ToolGroupButtonProps) {
+  const activeTool = useChartStore((state) => state.activeTool);
+  const drawingsVisible = useChartStore((state) => state.drawingsVisible);
+  const remembered = useToolsStore((state) => state.groupTools[group]);
+  const [open, setOpen] = useState(false);
+  const tool = activeTool !== 'cursor' && DRAWING_TOOL_META[activeTool].group === group ? activeTool : remembered;
+  const label = DRAWING_TOOL_META[tool].label;
+  const tooltipPlacement: Placement = orientation === 'vertical' ? 'right' : 'bottom';
+  const tools = DRAWING_TYPES.filter((type) => DRAWING_TOOL_META[type].group === group);
+  return (
+    <div className="k-rail__split">
+      <RailButton
+        {...itemProps(group)}
+        icon={TOOL_ICONS[tool]}
+        label={drawingsVisible ? label : `${label} (unavailable while drawings are hidden)`}
+        shortcut={TOOL_SHORTCUTS[tool]}
+        pressed={activeTool === tool}
+        unavailable={!drawingsVisible}
+        tooltipPlacement={tooltipPlacement}
+        onClick={(event) => onArm(tool, event)}
+      />
+      <Popover
+        open={open}
+        onOpenChange={setOpen}
+        aria-label={DRAWING_TOOL_GROUP_LABELS[group]}
+        placement={orientation === 'vertical' ? 'right-start' : 'bottom-start'}
+        className="k-tool-popover"
+        trigger={
+          <IconButton
+            {...itemProps(`${group}-menu`)}
+            icon={orientation === 'vertical' ? 'chevron-right' : 'chevron-down'}
+            label={`More ${DRAWING_TOOL_GROUP_LABELS[group].toLowerCase()}`}
+            size="sm"
+            className="k-rail__more"
+            tooltipPlacement={tooltipPlacement}
+          />
+        }
+      >
+        <p className="k-tool-popover__title">{DRAWING_TOOL_GROUP_LABELS[group]}</p>
+        <ToolRows ids={tools} onPick={() => setOpen(false)} />
+      </Popover>
+    </div>
+  );
+}
+
+/**
+ * The drawing toolbar: Cursor (with a flyout of cursor styles) and one button per tool group
+ * (each with a flyout of all its tools), then magnet, show / hide drawings, undo, redo, the objects list, the favourites-bar
+ * toggle and "remove all".
  *
  * It is a single Tab stop with roving focus: the arrow keys move between buttons, Home and End
  * jump to the ends. Arming a tool from the keyboard moves focus to the chart surface, where the
@@ -52,13 +113,21 @@ export function DrawingRail({ orientation }: DrawingRailProps) {
   const canUndo = useChartStore((state) => state.canUndo);
   const canRedo = useChartStore((state) => state.canRedo);
   const drawingCount = useChartStore((state) => selectDrawings(state).length);
+  const cursorMode = useToolsStore((state) => state.cursorMode);
+  const favoritesBarOpen = useToolsStore((state) => state.favoritesBarOpen);
   const [objectsOpen, setObjectsOpen] = useState(false);
+  const [cursorMenuOpen, setCursorMenuOpen] = useState(false);
   const [confirmClear, setConfirmClear] = useState(false);
   const roving = useRovingToolbar('cursor');
   const ref = useRef<HTMLDivElement | null>(null);
   // The rail scrolls when it does not fit (a phone's strip, a short window): fade the edge with more.
   const edges = useScrollEdges(ref, orientation === 'vertical' ? 'y' : 'x');
   const tooltipPlacement = orientation === 'vertical' ? 'right' : 'bottom';
+
+  // Each group keeps showing the tool last used from it, however it was armed.
+  useEffect(() => {
+    if (activeTool !== 'cursor') useToolsStore.getState().rememberGroupTool(activeTool);
+  }, [activeTool]);
 
   /** `event.detail` is 0 for a click produced by Enter or Space. */
   const arm = (tool: DrawingTool, event?: MouseEvent<HTMLButtonElement>): void => {
@@ -90,27 +159,39 @@ export function DrawingRail({ orientation }: DrawingRailProps) {
       data-more-end={edges.end ? '' : undefined}
       {...roving.toolbarProps}
     >
-      <IconButton
-        {...roving.itemProps('cursor')}
-        icon="cursor"
-        label="Cursor"
-        shortcut="escape"
-        pressed={activeTool === 'cursor'}
-        tooltipPlacement={tooltipPlacement}
-        onClick={() => arm('cursor')}
-      />
-      {DRAWING_TYPES.map((type) => (
-        <RailButton
-          key={type}
-          {...roving.itemProps(type)}
-          icon={TOOL_ICONS[type]}
-          label={drawingsVisible ? DRAWING_TOOL_META[type].label : `${DRAWING_TOOL_META[type].label} (unavailable while drawings are hidden)`}
-          shortcut={TOOL_SHORTCUTS[type]}
-          pressed={activeTool === type}
-          unavailable={!drawingsVisible}
+      <div className="k-rail__split">
+        <IconButton
+          {...roving.itemProps('cursor')}
+          icon={CURSOR_MODE_ICONS[cursorMode]}
+          label={`Cursor: ${CURSOR_MODE_LABELS[cursorMode]}`}
+          shortcut="escape"
+          pressed={activeTool === 'cursor'}
           tooltipPlacement={tooltipPlacement}
-          onClick={(event) => arm(type, event)}
+          onClick={() => arm('cursor')}
         />
+        <Popover
+          open={cursorMenuOpen}
+          onOpenChange={setCursorMenuOpen}
+          aria-label="Cursor style"
+          placement={orientation === 'vertical' ? 'right-start' : 'bottom-start'}
+          className="k-tool-popover"
+          trigger={
+            <IconButton
+              {...roving.itemProps('cursor-menu')}
+              icon={orientation === 'vertical' ? 'chevron-right' : 'chevron-down'}
+              label="Cursor styles"
+              size="sm"
+              className="k-rail__more"
+              tooltipPlacement={tooltipPlacement}
+            />
+          }
+        >
+          <p className="k-tool-popover__title">Cursor style</p>
+        <ToolRows ids={CURSOR_MODES.map(cursorFavoriteId)} onPick={() => setCursorMenuOpen(false)} />
+        </Popover>
+      </div>
+      {DRAWING_TOOL_GROUPS.map((group) => (
+        <ToolGroupButton key={group} group={group} orientation={orientation} itemProps={roving.itemProps} onArm={arm} />
       ))}
       <Divider className="k-rail__divider" orientation={orientation === 'vertical' ? 'horizontal' : 'vertical'} />
       <IconButton
@@ -162,6 +243,14 @@ export function DrawingRail({ orientation }: DrawingRailProps) {
           }}
         />
       </Popover>
+      <IconButton
+        {...roving.itemProps('favorites')}
+        icon={favoritesBarOpen ? 'star-filled' : 'star'}
+        label="Favourites toolbar"
+        pressed={favoritesBarOpen}
+        tooltipPlacement={tooltipPlacement}
+        onClick={() => useToolsStore.getState().toggleFavoritesBar()}
+      />
       <RailButton
         {...roving.itemProps('clear')}
         icon="trash"

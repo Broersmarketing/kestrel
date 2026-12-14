@@ -5,7 +5,7 @@ import type { ChartIndicator, ChartSeriesMeta, CrosshairState, PriceLine } from 
 import type { Drawing } from '../../chart/drawings/types';
 import { NOW_OPEN, fakeCandles, installFakeSources, loadFakeQuotes } from '../../data/testing';
 import type { FakeSources } from '../../data/testing';
-import { resetChartStore, resetTradingStore, resetUiStore, selectDrawings, useChartStore, useTradingStore } from '../../store';
+import { resetChartStore, resetToolsStore, resetTradingStore, resetUiStore, selectDrawings, useChartStore, useToolsStore, useTradingStore } from '../../store';
 import type { Candle, Interval } from '../../types';
 import { Toaster, dismissToast } from '../../ui';
 import { ChartArea } from './ChartArea';
@@ -123,6 +123,7 @@ beforeEach(() => {
   data.calls.length = 0;
   dismissToast();
   resetUiStore();
+  resetToolsStore();
   resetChartStore();
   resetTradingStore();
   localStorage.clear();
@@ -571,17 +572,54 @@ describe('ChartArea: indicators', () => {
 describe('ChartArea: drawings', () => {
   const rail = () => screen.getByRole('toolbar', { name: 'Drawing tools' });
 
+  it('picks a cursor style from the flyout and sends it to the engine', async () => {
+    const user = userEvent.setup();
+    const chart = await renderLoaded();
+    expect(chart.lastCall('setCursorMode')).toEqual(['cross']);
+
+    await user.click(within(rail()).getByRole('button', { name: 'Cursor styles' }));
+    const flyout = screen.getByRole('dialog', { name: 'Cursor style' });
+    await user.click(within(flyout).getByRole('button', { name: 'Dot' }));
+    expect(useToolsStore.getState().cursorMode).toBe('dot');
+    expect(chart.lastCall('setCursorMode')).toEqual(['dot']);
+    expect(within(rail()).getByRole('button', { name: 'Cursor: Dot' })).toBeInTheDocument();
+    expect(screen.queryByRole('dialog', { name: 'Cursor style' })).not.toBeInTheDocument();
+
+    // Starring a style puts it on the favourites bar.
+    await user.click(within(rail()).getByRole('button', { name: 'Cursor styles' }));
+    await user.click(screen.getByRole('button', { name: 'Add Eraser to favourites' }));
+    const bar = screen.getByRole('toolbar', { name: 'Favourite tools' });
+    expect(within(bar).getByRole('button', { name: 'Eraser' })).toBeInTheDocument();
+  });
+
+  it('arms tools from the favourites bar and hides it from the rail', async () => {
+    const user = userEvent.setup();
+    const chart = await renderLoaded();
+    const bar = () => screen.getByRole('toolbar', { name: 'Favourite tools' });
+
+    await user.click(within(bar()).getByRole('button', { name: 'Horizontal ray' }));
+    expect(store().activeTool).toBe('hray');
+    expect(chart.lastCall('setDrawingTool')).toEqual(['hray']);
+    await user.click(within(bar()).getByRole('button', { name: 'Cross' }));
+    expect(store().activeTool).toBe('cursor');
+
+    await user.click(within(rail()).getByRole('button', { name: 'Favourites toolbar' }));
+    expect(screen.queryByRole('toolbar', { name: 'Favourite tools' })).not.toBeInTheDocument();
+    await user.click(within(rail()).getByRole('button', { name: 'Favourites toolbar' }));
+    expect(bar()).toBeInTheDocument();
+  });
+
   it('arms a tool from the rail, in the store and in the engine, and returns to the cursor when it is done', async () => {
     const user = userEvent.setup();
     const chart = await renderLoaded();
     expect(chart.lastCall('setDrawingTool')).toEqual(['cursor']);
-    expect(within(rail()).getByRole('button', { name: 'Cursor' })).toHaveAttribute('aria-pressed', 'true');
+    expect(within(rail()).getByRole('button', { name: 'Cursor: Cross' })).toHaveAttribute('aria-pressed', 'true');
 
     await user.click(within(rail()).getByRole('button', { name: 'Trend line' }));
     expect(store().activeTool).toBe('trendline');
     expect(chart.lastCall('setDrawingTool')).toEqual(['trendline']);
     expect(within(rail()).getByRole('button', { name: 'Trend line' })).toHaveAttribute('aria-pressed', 'true');
-    expect(within(rail()).getByRole('button', { name: 'Cursor' })).toHaveAttribute('aria-pressed', 'false');
+    expect(within(rail()).getByRole('button', { name: 'Cursor: Cross' })).toHaveAttribute('aria-pressed', 'false');
     expect(screen.getByText('Pick two points to connect.')).toBeInTheDocument();
 
     emit(() => chart.emit('toolDone'));
@@ -597,11 +635,12 @@ describe('ChartArea: drawings', () => {
     expect(buttons.filter((button) => button.tabIndex === 0)).toHaveLength(1);
 
     act(() => buttons[0].focus());
-    await user.keyboard('{ArrowDown}{ArrowDown}{ArrowDown}');
-    expect(within(rail()).getByRole('button', { name: 'Horizontal level' })).toHaveFocus();
+    // Cursor, its styles chevron, the lines group and its chevron, the Fibonacci group.
+    await user.keyboard('{ArrowDown}{ArrowDown}{ArrowDown}{ArrowDown}');
+    expect(within(rail()).getByRole('button', { name: 'Fibonacci retracement' })).toHaveFocus();
     await user.keyboard('{End}');
     expect(buttons[buttons.length - 1]).toHaveFocus();
-    await user.keyboard('{Home}{ArrowRight}');
+    await user.keyboard('{Home}{ArrowRight}{ArrowRight}');
     expect(within(rail()).getByRole('button', { name: 'Trend line' })).toHaveFocus();
 
     await user.keyboard('{Enter}');
@@ -690,7 +729,7 @@ describe('ChartArea: drawings', () => {
     emit(() => chart.emit('drawingsChange', [], { kind: 'remove', id: 'd1' }));
     expect(selectDrawings(store())).toEqual([drawing]);
 
-    const tool = within(rail()).getByRole('button', { name: /^Rectangle/ });
+    const tool = within(rail()).getByRole('button', { name: /^Trend line/ });
     expect(tool).toHaveAttribute('aria-disabled', 'true');
     await user.click(tool);
     expect(store().activeTool).toBe('cursor');

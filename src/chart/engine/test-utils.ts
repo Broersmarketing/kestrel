@@ -275,6 +275,9 @@ export function createFakeDrawingLayer(host: DrawingLayerHost): FakeDrawingLayer
     setDefaultStyle() {
       layer.log.push('style');
     },
+    setEraser(on) {
+      layer.log.push(on ? 'eraser:on' : 'eraser:off');
+    },
     pointerDown(p) {
       layer.log.push('down');
       layer.lastPointer = p;

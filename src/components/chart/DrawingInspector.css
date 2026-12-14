@@ -92,3 +92,42 @@
     display: none;
   }
 }
+
+/* Text of a text tool, and the emoji picker. */
+.k-inspector__text {
+  inline-size: 140px;
+  block-size: calc(var(--control-h) - 6px);
+  padding: 0 var(--space-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--bg-surface);
+  color: var(--text);
+  font: inherit;
+  font-size: var(--text-xs);
+}
+.k-inspector__text:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 0;
+}
+.k-inspector__emoji {
+  display: grid;
+  place-items: center;
+  inline-size: 30px;
+  block-size: 30px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  font-size: 18px;
+  cursor: pointer;
+}
+.k-inspector__emoji:hover,
+.k-inspector__emoji[aria-pressed='true'] {
+  background: var(--bg-hover);
+}
+.k-inspector__emoji-grid {
+  display: grid;
+  grid-template-columns: repeat(5, 30px);
+  gap: 2px;
+  padding: var(--space-1);
+}

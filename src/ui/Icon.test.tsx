@@ -5,7 +5,7 @@ import { ICON_NAMES, ICON_SHAPES } from './icons';
 const REQUIRED = [
   'search', 'plus', 'minus', 'close', 'check', 'chevron-down', 'chevron-up', 'chevron-left', 'chevron-right', 'more', 'star',
   'star-filled', 'trash', 'edit', 'sliders', 'eye', 'eye-off', 'lock', 'unlock', 'sun', 'moon', 'contrast', 'layout', 'save', 'copy',
-  'undo', 'redo', 'zoom-in', 'zoom-out', 'fit', 'jump-latest', 'cursor', 'trendline', 'ray', 'hline', 'vline', 'rect', 'fib', 'magnet',
+  'undo', 'redo', 'zoom-in', 'zoom-out', 'fit', 'jump-latest', 'cursor', 'cursor-cross', 'cursor-horizontal', 'cursor-vertical', 'cursor-dot', 'eraser', 'trendline', 'ray', 'hline', 'hray', 'vline', 'rect', 'fib', 'tool-infoLine', 'tool-extendedLine', 'tool-trendAngle', 'tool-parallelChannel', 'tool-regressionTrend', 'tool-flatTopBottom', 'tool-disjointChannel', 'tool-pitchfork', 'tool-schiffPitchfork', 'tool-modifiedSchiffPitchfork', 'tool-insidePitchfork', 'tool-fibExtension', 'tool-fibChannel', 'tool-fibTimeZone', 'tool-fibFan', 'tool-fibTimeExtension', 'tool-fibCircles', 'tool-fibSpiral', 'tool-fibArcs', 'tool-fibWedge', 'tool-pitchfan', 'tool-gannBox', 'tool-gannSquare', 'tool-gannFan', 'tool-xabcd', 'tool-cypher', 'tool-headShoulders', 'tool-abcd', 'tool-trianglePattern', 'tool-threeDrives', 'tool-elliottImpulse', 'tool-elliottCorrection', 'tool-elliottTriangle', 'tool-elliottDoubleCombo', 'tool-elliottTripleCombo', 'tool-cyclicLines', 'tool-timeCycles', 'tool-sineLine', 'tool-longPosition', 'tool-shortPosition', 'tool-forecast', 'tool-anchoredVwap', 'tool-priceRange', 'tool-dateRange', 'tool-dateAndPriceRange', 'tool-brush', 'tool-highlighter', 'tool-arrow', 'tool-arrowMarkUp', 'tool-arrowMarkDown', 'tool-rotatedRect', 'tool-path', 'tool-polyline', 'tool-circle', 'tool-ellipse', 'tool-triangle', 'tool-arc', 'tool-curve', 'tool-doubleCurve', 'tool-text', 'tool-note', 'tool-callout', 'tool-comment', 'tool-priceLabel', 'tool-priceNote', 'tool-signpost', 'tool-flag', 'tool-emoji', 'magnet',
   'chart-candles', 'chart-hollow', 'chart-bars', 'chart-line', 'chart-area', 'indicator', 'list', 'info', 'trade', 'chart', 'grip',
   'arrow-up', 'arrow-down', 'keyboard', 'warning', 'flask', 'refresh', 'menu', 'panel-right', 'panel-bottom', 'clock', 'wallet', 'bell',
   'external',
@@ -29,7 +29,7 @@ describe('Icon', () => {
     expect(svg).toHaveAttribute('stroke-linejoin', 'round');
     expect(svg).toHaveAttribute('aria-hidden', 'true');
     expect(svg).toHaveAttribute('width', '16');
-    expect(svg?.querySelectorAll('path, circle, rect').length).toBeGreaterThan(0);
+    expect(svg?.querySelectorAll('path, circle, rect, ellipse').length).toBeGreaterThan(0);
   });
 
   it('gives every icon a distinct drawing', () => {

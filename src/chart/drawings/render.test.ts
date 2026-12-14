@@ -2,12 +2,25 @@ import { createDrawingLayer } from './layer';
 import { RECT_FILL_ALPHA, crisp, dashPattern, fibLabel, renderDrawing, renderHandles } from './render';
 import { TEST_THEME, drawingAt, makeCoords, makeCtx, makeHost, ptr } from './test-utils';
 import type { Drawing, DrawingType } from './types';
-import { DRAWING_TYPES } from './types';
+import { DRAWING_TOOL_META, DRAWING_TYPES, requiredPoints } from './types';
 
 const fmt = (p: number): string => p.toFixed(2);
 
+const SPOTS: [number, number][] = [
+  [100, 100],
+  [300, 220],
+  [200, 60],
+  [380, 180],
+  [260, 280],
+  [450, 90],
+  [500, 240],
+];
+
+/** A drawing of `type` with as many points as it needs (one-point tools at (150, 120)). */
 function fixture(type: DrawingType, extra: Partial<Drawing> = {}): Drawing {
-  const pixels: [number, number][] = type === 'hline' || type === 'vline' ? [[150, 120]] : [[100, 100], [300, 220]];
+  const meta = DRAWING_TOOL_META[type];
+  const count = meta.freehand ? 5 : meta.open ? 3 : requiredPoints(type);
+  const pixels: [number, number][] = count === 1 ? [[150, 120]] : SPOTS.slice(0, count);
   return drawingAt(type, pixels, extra);
 }
 
@@ -58,7 +71,7 @@ describe('renderDrawing', () => {
       it(`paints a ${name} ${type} without throwing and with balanced save/restore`, () => {
         const fake = makeCtx();
         expect(() => renderDrawing(fake.ctx, fixture(type), coords, TEST_THEME, fmt, state)).not.toThrow();
-        expect(fake.count('stroke')).toBeGreaterThan(0);
+        expect(fake.count('stroke') + fake.count('fill') + fake.count('fillText')).toBeGreaterThan(0);
         expect(fake.count('save')).toBeGreaterThan(0);
         expect(fake.count('save')).toBe(fake.count('restore'));
         expect(fake.depth()).toBe(0);
@@ -224,12 +237,15 @@ describe('layer.render', () => {
     expect(plain.depth()).toBe(0);
     expect(plain.underflowed()).toBe(false);
 
-    const expectedHandles: Record<DrawingType, number> = { trendline: 2, ray: 2, hline: 1, vline: 1, rect: 4, fib: 2 };
+    const OWN_HANDLES: Partial<Record<DrawingType, number>> = { trendline: 2, ray: 2, hline: 1, hray: 1, vline: 1, rect: 4, fib: 2 };
+    // Catalogue tools: one handle per stored point, none for freehand strokes.
+    const expectedHandles = (d: Drawing): number =>
+      OWN_HANDLES[d.type] ?? (DRAWING_TOOL_META[d.type].freehand ? 0 : d.points.length);
     for (const d of drawings) {
       layer.setSelected(d.id);
       const fake = makeCtx();
       expect(() => layer.render(fake.ctx)).not.toThrow();
-      expect(fake.count('arc')).toBe(expectedHandles[d.type]);
+      expect(fake.count('arc')).toBe(expectedHandles(d));
       expect(fake.count('save')).toBe(fake.count('restore'));
       expect(fake.depth()).toBe(0);
       expect(fake.underflowed()).toBe(false);
@@ -265,7 +281,7 @@ describe('layer.render', () => {
       if (layer.getTool() !== 'cursor') layer.pointerMove(ptr(260, 180));
       const fake = makeCtx();
       expect(() => layer.render(fake.ctx)).not.toThrow();
-      expect(fake.count('stroke')).toBeGreaterThan(0);
+      expect(fake.count('stroke') + fake.count('fill') + fake.count('fillText')).toBeGreaterThan(0);
       expect(fake.depth()).toBe(0);
     }
   });

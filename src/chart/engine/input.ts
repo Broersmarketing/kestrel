@@ -36,6 +36,8 @@ export interface InputTarget {
   layer(): DrawingLayer;
   /** Container y of the top of the price pane (drawing-layer y = container y minus this). */
   pricePaneTop(): number;
+  /** CSS cursor over the plot when nothing under the pointer asks for another (depends on the cursor mode). */
+  plotCursor(): string;
   /** Height used to convert page-mode wheel deltas to pixels. */
   pageSize(): number;
   /** Pan by pixels; positive moves the content right (towards older bars). */
@@ -259,7 +261,7 @@ export class InputController {
     }
     switch (hit.region) {
       case 'plot':
-        this.setCursor((hit.pane === 0 ? layer.cursorAt(pos.x, layerY) : null) ?? 'crosshair');
+        this.setCursor((hit.pane === 0 ? layer.cursorAt(pos.x, layerY) : null) ?? this.target.plotCursor());
         break;
       case 'priceAxis':
         this.setCursor('ns-resize');

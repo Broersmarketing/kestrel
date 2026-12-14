@@ -7,7 +7,7 @@
 import type { ChartType } from '../chart/types';
 import { CHART_TYPES } from '../chart/types';
 import type { Drawing, DrawingPoint, DrawingStyle, DrawingType, LineStyle } from '../chart/drawings/types';
-import { DRAWING_TOOL_META, DRAWING_TYPES } from '../chart/drawings/types';
+import { DRAWING_TOOL_META, DRAWING_TYPES, MAX_DRAWING_TEXT, maxPoints, requiredPoints } from '../chart/drawings/types';
 import type { IndicatorInstance } from '../indicators/types';
 import { uid } from '../lib/id';
 import { DEFAULT_DRAWING_COLOR } from '../palette';
@@ -109,10 +109,10 @@ export function sanitizeDrawing(raw: unknown): Drawing | null {
   if (typeof raw.id !== 'string' || raw.id === '' || raw.id.length > 64) return null;
   if (typeof raw.type !== 'string' || !(DRAWING_TYPES as readonly string[]).includes(raw.type)) return null;
   const type = raw.type as DrawingType;
-  const needed = DRAWING_TOOL_META[type].points;
+  const needed = requiredPoints(type);
   if (!Array.isArray(raw.points) || raw.points.length < needed) return null;
   const points: DrawingPoint[] = [];
-  for (const candidate of raw.points.slice(0, needed)) {
+  for (const candidate of raw.points.slice(0, maxPoints(type))) {
     const point = sanitizePoint(candidate);
     if (!point) return null;
     points.push(point);
@@ -120,6 +120,7 @@ export function sanitizeDrawing(raw: unknown): Drawing | null {
   const style = sanitizeDrawingStyle(raw);
   const drawing: Drawing = { id: raw.id, type, points, ...style };
   if (raw.locked === true) drawing.locked = true;
+  if (DRAWING_TOOL_META[type].text !== undefined && typeof raw.text === 'string') drawing.text = raw.text.slice(0, MAX_DRAWING_TEXT);
   return drawing;
 }
 
