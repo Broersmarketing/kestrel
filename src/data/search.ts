@@ -1,8 +1,9 @@
 /**
- * Symbol search over the instrument universe.
+ * Symbol search over the instrument universe (see world.ts for the worldwide search, which asks
+ * Yahoo Finance).
  */
 import type { AssetClass, SymbolInfo } from '../types';
-import { findInstrument, listSymbols } from './universe';
+import { findInstrument, getUniverseVersion, isBuiltInSymbol, isGeneratedUsListing, listSymbols } from './universe';
 
 /** Lower-case and drop spaces, '/' and '-' so 'eur/usd', 'EUR USD' and 'btc-usd' all match. */
 function normalise(text: string): string {
@@ -18,6 +19,12 @@ interface SearchEntry {
   readonly name: string;
   /** Offsets in `name` at which a word of the original name starts. */
   readonly wordStarts: ReadonlySet<number>;
+  /**
+   * 0 for the hand-picked instruments and Binance's markets, 1 for the thousands of generated US
+   * listings and for symbols found abroad: among equally good matches the hand-picked ones come
+   * first, so "bitcoin" finds the coin before the dozens of funds named after it.
+   */
+  readonly tier: number;
 }
 
 function buildEntry(info: SymbolInfo): SearchEntry {
@@ -32,10 +39,13 @@ function buildEntry(info: SymbolInfo): SearchEntry {
   const ticker = normalise(info.symbol);
   const instrument = findInstrument(info.symbol);
   const alias = instrument && instrument.source === 'binance' ? normalise(instrument.ticker) : null;
-  return { info, ticker, alias: alias === ticker ? null : alias, name, wordStarts };
+  const tier = isGeneratedUsListing(info.symbol) || !isBuiltInSymbol(info.symbol) ? 1 : 0;
+  return { info, ticker, alias: alias === ticker ? null : alias, name, wordStarts, tier };
 }
 
 let entries: readonly SearchEntry[] | null = null;
+/** The universe version `entries` was built from: symbols added later rebuild it. */
+let builtFor = -1;
 
 /** Rank of a match: lower is better, -1 means no match. */
 function rank(entry: SearchEntry, query: string): number {
@@ -53,7 +63,8 @@ function rank(entry: SearchEntry, query: string): number {
 
 /**
  * Ranked search over ticker and name: exact ticker, then ticker prefix, ticker substring, name
- * word prefix, name substring. Ties keep the universe's display order. Matching ignores case,
+ * word prefix, name substring. Among equal matches the hand-picked instruments come before the
+ * generated US listings and symbols found abroad; ties after that keep the universe's display order. Matching ignores case,
  * spaces and the characters '/' and '-', so 'eur/usd', 'btc-usd' and 'bank of' all work. A
  * perpetual is also found by its exchange ticker ('btcusdt' finds BTC-PERP).
  *
@@ -63,20 +74,24 @@ function rank(entry: SearchEntry, query: string): number {
  * Never throws: a non-string query is treated as empty.
  */
 export function searchSymbols(query: string, opts?: { assetClass?: AssetClass | 'all'; limit?: number }): SymbolInfo[] {
-  entries ??= listSymbols().map(buildEntry);
+  if (entries === null || builtFor !== getUniverseVersion()) {
+    entries = listSymbols().map(buildEntry);
+    builtFor = getUniverseVersion();
+  }
   const text = typeof query === 'string' ? normalise(query) : '';
   const assetClass = opts?.assetClass;
   const rawLimit = opts?.limit;
   const limit =
     typeof rawLimit === 'number' && !Number.isNaN(rawLimit) ? Math.max(0, Math.floor(rawLimit)) : Number.POSITIVE_INFINITY;
 
-  const matches: { info: SymbolInfo; rank: number; order: number }[] = [];
+  const matches: { info: SymbolInfo; rank: number; tier: number; order: number }[] = [];
   for (let order = 0; order < entries.length; order++) {
     const entry = entries[order];
     if (assetClass && assetClass !== 'all' && entry.info.assetClass !== assetClass) continue;
     const score = text ? rank(entry, text) : 0;
-    if (score >= 0) matches.push({ info: entry.info, rank: score, order });
+    // Browsing (no query) keeps the display order as it is.
+    if (score >= 0) matches.push({ info: entry.info, rank: score, tier: text ? entry.tier : 0, order });
   }
-  matches.sort((a, b) => a.rank - b.rank || a.order - b.order);
+  matches.sort((a, b) => a.rank - b.rank || a.tier - b.tier || a.order - b.order);
   return (limit < matches.length ? matches.slice(0, limit) : matches).map((m) => m.info);
 }

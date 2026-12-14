@@ -113,7 +113,7 @@ describe('WatchlistPanel rows', () => {
     expect(within(rowOf('EURUSD')).getByText('1.08500')).toBeInTheDocument();
     expect(within(rowOf('BTCUSD')).getByText('65,000.00')).toBeInTheDocument();
 
-    expect(screen.getByText('Yahoo Finance · delayed')).toBeInTheDocument();
+    expect(screen.getByText('Yahoo Finance · 15 s refresh')).toBeInTheDocument();
     expect(screen.getByText('10 of 100 symbols')).toBeInTheDocument();
   });
 

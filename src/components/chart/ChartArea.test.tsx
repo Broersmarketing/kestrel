@@ -147,7 +147,7 @@ describe('ChartArea: engine lifecycle', () => {
     const chart = currentFakeChart();
     expect(chart.options).toMatchObject({ chartType: 'line', showVolume: true, magnet: false });
     expect(chart.container).toHaveClass('k-chart-stage__canvas');
-    expect(screen.getByRole('application')).toHaveAttribute('aria-label', 'AAPL price chart, 1 day bars, delayed data');
+    expect(screen.getByRole('application')).toHaveAttribute('aria-label', 'AAPL price chart, 1 day bars, data refreshed every 15 seconds');
     expect(screen.getByRole('region', { name: 'Chart' })).toBeInTheDocument();
     expect(screen.getByRole('heading', { level: 2, name: 'AAPL chart, 1 day bars' })).toBeInTheDocument();
     expect(chart.listenerCount('needHistory')).toBe(1);
@@ -203,7 +203,7 @@ describe('ChartArea: data', () => {
     const last = candles[candles.length - 1];
     expect(within(legend).getByText('AAPL')).toBeInTheDocument();
     expect(within(legend).getByText(last.close.toFixed(2))).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Yahoo Finance · delayed' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Yahoo Finance · 15 s refresh' })).toBeInTheDocument();
     expect(screen.queryByRole('status', { name: /loading/i })).not.toBeInTheDocument();
   });
 
@@ -274,7 +274,7 @@ describe('ChartArea: data', () => {
     slow.resolve(bars('AAPL', '1D', 600));
     await flush();
     expect(dataLoads(chart).map(([, meta]) => meta.symbol)).toEqual(['MSFT']);
-    expect(screen.getByRole('application')).toHaveAttribute('aria-label', 'MSFT price chart, 1 day bars, delayed data');
+    expect(screen.getByRole('application')).toHaveAttribute('aria-label', 'MSFT price chart, 1 day bars, data refreshed every 15 seconds');
     expect(within(screen.getByRole('group', { name: 'Chart legend' })).getByText('MSFT')).toBeInTheDocument();
   });
 
@@ -871,7 +871,7 @@ describe('ChartArea: trading overlay and view controls', () => {
     expect(within(footer).getByText('Open')).toBeInTheDocument();
     expect(within(footer).getByText(/closes in/)).toBeInTheDocument();
 
-    await user.click(within(footer).getByRole('button', { name: 'Yahoo Finance · delayed' }));
+    await user.click(within(footer).getByRole('button', { name: 'Yahoo Finance · 15 s refresh' }));
     expect(await screen.findByRole('dialog', { name: 'About the data' })).toBeInTheDocument();
   });
 });

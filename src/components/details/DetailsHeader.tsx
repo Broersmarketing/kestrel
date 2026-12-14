@@ -2,6 +2,7 @@ import { selectActiveList, selectIsInList, useWatchlistStore } from '../../store
 import type { AssetClass, SymbolInfo } from '../../types';
 import { Badge, IconButton, toast } from '../../ui';
 import { SourceLogo } from '../common/SourceLogo';
+import { SymbolAvatar } from '../common/SymbolAvatar';
 
 /** Singular label per asset class for the header badge. */
 export const ASSET_CLASS_NAMES: Record<AssetClass, string> = {
@@ -21,7 +22,7 @@ export interface DetailsHeaderProps {
 }
 
 /**
- * Identity of the charted instrument: ticker, full name, asset-class and venue badges, and a star
+ * Identity of the charted instrument: its round icon (logo or letter), ticker, full name, asset-class and venue badges, and a star
  * that adds it to (or removes it from) the active watchlist.
  */
 export function DetailsHeader({ info, headingId }: DetailsHeaderProps) {
@@ -35,6 +36,7 @@ export function DetailsHeader({ info, headingId }: DetailsHeaderProps) {
 
   return (
     <header className="k-details__header">
+      <SymbolAvatar info={info} size={40} className="k-details__avatar" />
       <div className="k-details__identity">
         <div className="k-details__ticker-row">
           <h2 id={headingId} className="k-details__ticker">

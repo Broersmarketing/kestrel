@@ -1,11 +1,15 @@
 /**
- * Quotes and sparklines: polled, and for Binance markets (perpetuals and spot pairs) also streamed.
+ * Quotes and sparklines: polled, and streamed where a stream is connected.
  *
  * `getQuote` never waits: it returns what is cached (null until the first answer arrives) and
  * marks the symbol as wanted. How wanted symbols are refreshed depends on their source:
  *
- *  - Yahoo Finance: together, a batch per request, every fifteen seconds. Prices can lag the
- *    market: Yahoo delays some exchanges, and polling adds up to one interval on top.
+ *  - Yahoo Finance: together, a batch per request, every fifteen seconds (the latest session's
+ *    prices, the previous close and the session's start and end). While Yahoo's stream is
+ *    connected it also pushes each wanted symbol's last price as it trades, and the quote follows
+ *    it between requests. Only regular-hours prices are used: pre-market and after-hours prices
+ *    are ignored, as they are everywhere in the app. US exchanges, currencies and coins arrive in
+ *    real time; exchanges elsewhere with the delay Yahoo applies to them.
  *  - Binance (futures and spot alike): one small request per market every three seconds (its two newest daily bars, which
  *    carry the last price, the previous day's close and the day's range and volume), plus the last
  *    24 hours of 15-minute closes about once a minute for the sparkline. The prices are current
@@ -19,11 +23,11 @@ import type { DataSourceId, Quote } from '../types';
 import { klineStreamName, klinesPath, parseKlines, roundCandle } from './binance';
 import { notifyDataChanged, notifyDataChangedSoon, registerTask, want } from './scheduler';
 import { DATA_SOURCES } from './sources';
-import { onStreamEvent, wantStream } from './stream';
+import { onStreamEvent, wantStream, yahooStreamId } from './stream';
 import { peekDayFigures } from './stats';
 import type { DayFigures } from './stats';
 import { DataError, request } from './transport';
-import { binanceMarket, findInstrument, findInstrumentByTicker, requireInstrument } from './universe';
+import { binanceMarket, findInstrument, findInstrumentByTicker, findYahooInstrumentByStreamId, requireInstrument } from './universe';
 import type { Instrument } from './universe';
 import { parseSpark, sparkPath } from './yahoo';
 
@@ -109,19 +113,45 @@ async function fetchBatch(symbols: readonly string[]): Promise<void> {
   for (const instrument of instruments) {
     const spark = parsed.get(instrument.ticker);
     if (!spark) continue;
+    // A price the stream pushed after the batch's last point is newer: keep it.
+    const previous = entries.get(instrument.symbol);
+    const streamed = previous !== undefined && previous.streamAt > 0 && previous.time > spark.time && (spark.end === null || previous.time < spark.end);
     entries.set(instrument.symbol, {
-      price: roundTo(spark.price, instrument.pricePrecision),
-      time: spark.time,
+      price: streamed ? previous.price : roundTo(spark.price, instrument.pricePrecision),
+      time: streamed ? previous.time : spark.time,
       previousClose: roundTo(spark.previousClose, instrument.pricePrecision),
       closes: Object.freeze(spark.closes.slice()),
       start: spark.start,
       end: spark.end,
       day: null,
       dayStart: null,
-      streamAt: 0,
+      streamAt: streamed ? previous.streamAt : 0,
     });
   }
 }
+
+/**
+ * A price pushed by Yahoo's stream. Only an existing quote is updated (the previous close and the
+ * session come from the batch request), only with regular-hours prices, and only within the
+ * session the quote describes: the first trade of a new session asks for a new batch instead.
+ */
+onStreamEvent((event, now, source) => {
+  if (source !== 'yahoo' || event.type !== 'price' || event.marketHours !== 'regular') return;
+  const instrument = findYahooInstrumentByStreamId(event.ticker);
+  const entry = instrument ? entries.get(instrument.symbol) : undefined;
+  if (!instrument || !entry || event.time < entry.time) return;
+  if (entry.end !== null && event.time >= entry.end) {
+    lastFetchAt = 0;
+    return;
+  }
+  const price = roundTo(event.price, instrument.pricePrecision);
+  entry.streamAt = now;
+  if (price === entry.price && event.time === entry.time) return;
+  entry.time = event.time;
+  if (price === entry.price) return;
+  entry.price = price;
+  notifyDataChangedSoon();
+});
 
 function pollYahoo(active: readonly string[], now: number): void {
   if (active.length === 0 || inflight || now < yahooBackoff.notBefore) return;
@@ -265,9 +295,9 @@ registerTask(poll);
  * unknown symbol. Calling this is what keeps the symbol polled, so call it for as long as the
  * quote is on screen (the store's quote service does).
  *
- *  - `price` is the last trade the source reports. From Yahoo Finance it may be delayed and `time`
- *    is when the trade happened; from Binance it is current and `time` is when it was received
- *    (fetched, or pushed by the stream).
+ *  - `price` is the last trade the source reports. From Yahoo Finance `time` is when the trade
+ *    happened (exchanges outside the US are delayed); from Binance it is current and `time` is
+ *    when it was received (fetched, or pushed by the stream).
  *  - Neither request carries an order book, so `bid` and `ask` both equal `price`.
  *  - `dayOpen` / `dayHigh` / `dayLow` / `dayVolume`: for Yahoo Finance symbols NaN until the
  *    symbol's detail has been loaded (see `fetchStats`; formatters render NaN as a dash); for
@@ -279,7 +309,8 @@ export function getQuote(symbol: string, now?: number): Quote | null {
   const instrument = requireInstrument(symbol);
   wanted.set(instrument.symbol, Date.now());
   want();
-  if (instrument.source !== 'yahoo') wantStream(klineStreamName(instrument.ticker, '1D'), instrument.source);
+  if (instrument.source === 'yahoo') wantStream(yahooStreamId(instrument.ticker), 'yahoo');
+  else wantStream(klineStreamName(instrument.ticker, '1D'), instrument.source);
   const entry = entries.get(instrument.symbol);
   if (!entry) return null;
   const at = typeof now === 'number' && Number.isFinite(now) ? now : Date.now();
@@ -322,6 +353,8 @@ export function getSparkline(symbol: string, points = 24): number[] {
     closes = entry && spark.length > 0 ? [...spark.slice(0, -1), entry.price] : spark;
   } else {
     closes = entry?.closes ?? [];
+    // The stream has moved the price on since the batch: end the line there.
+    if (entry && entry.streamAt > 0 && closes.length > 0) closes = [...closes.slice(0, -1), entry.price];
   }
   const wantedPoints = Math.max(2, Math.floor(points));
   if (closes.length <= wantedPoints) return closes.slice();

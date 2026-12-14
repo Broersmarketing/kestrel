@@ -5,6 +5,7 @@ import type { AssetClass, SymbolInfo } from '../../types';
 import { FlashValue, IconButton, PriceChange, Skeleton, VisuallyHidden, priceDirection } from '../../ui';
 import { Sparkline } from './Sparkline';
 import { SourceLogo } from '../common/SourceLogo';
+import { SymbolAvatar } from '../common/SymbolAvatar';
 
 /** Short singular tag per asset class, shown next to the ticker. */
 export const ASSET_TAGS: Record<AssetClass, string> = {
@@ -52,15 +53,20 @@ export const WatchlistRow = memo(function WatchlistRow({ info, position, current
       tabIndex={tabbable ? 0 : -1}
     >
       <div role="rowheader" className="k-wl__cell k-wl__cell--symbol">
-        <span className="k-wl__line">
-          {/* First on the line, so every row's source lines up and a long ticker cannot push it out of view. */}
-          <SourceLogo symbol={info.symbol} size={14} className="k-wl__source" />
-          <span className="k-wl__ticker">{info.symbol}</span>
-          <span className="k-wl__tag">{ASSET_TAGS[info.assetClass]}</span>
-          {closed ? <VisuallyHidden>, market closed</VisuallyHidden> : null}
+        {/* The source's logo sits on the icon's corner, so every row's source lines up and a long ticker cannot push it out of view. */}
+        <span className="k-wl__mark">
+          <SymbolAvatar info={info} className="k-wl__avatar" />
+          <SourceLogo symbol={info.symbol} size={12} className="k-wl__badge" />
         </span>
-        <span className="k-wl__name" title={info.name}>
-          {info.name}
+        <span className="k-wl__text">
+          <span className="k-wl__line">
+            <span className="k-wl__ticker">{info.symbol}</span>
+            <span className="k-wl__tag">{ASSET_TAGS[info.assetClass]}</span>
+            {closed ? <VisuallyHidden>, market closed</VisuallyHidden> : null}
+          </span>
+          <span className="k-wl__name" title={info.name}>
+            {info.name}
+          </span>
         </span>
       </div>
       <span className="k-wl__spark" aria-hidden="true">

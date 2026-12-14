@@ -12,7 +12,9 @@ export interface TradeActionsProps {
 }
 
 function viewOnlyReason(info: SymbolInfo): string {
-  return info.assetClass === 'index' ? 'Indices are view-only: they can be charted but not paper-traded.' : 'This instrument is view-only: it cannot be paper-traded.';
+  if (info.assetClass === 'index') return 'Indices are view-only: they can be charted but not paper-traded.';
+  if (info.currency !== 'USD') return `View-only: it is priced in ${info.currency}, and the paper account counts every price as US dollars.`;
+  return 'This instrument is view-only: it cannot be paper-traded.';
 }
 
 /**

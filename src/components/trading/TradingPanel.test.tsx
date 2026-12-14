@@ -48,7 +48,7 @@ describe('header', () => {
     const panel = screen.getByRole('region', { name: 'Paper trading' });
     expect(within(panel).getByRole('heading', { level: 2, name: 'Paper trading' })).toBeInTheDocument();
     expect(within(panel).getByText('Pretend money')).toBeInTheDocument();
-    expect(within(panel).getByText('Yahoo Finance · delayed')).toBeInTheDocument();
+    expect(within(panel).getByText('Yahoo Finance · 15 s refresh')).toBeInTheDocument();
   });
 
   it('explains the rules of paper trading on request', async () => {

@@ -2,6 +2,7 @@
  * Pure maths for loading "enough" bars: how many bars cover a span of wall-clock time for an
  * interval and session, and which time window a range preset should show.
  */
+import { getSessionSpec } from '../../../data';
 import { rangePresetDef, rangePresetWindow } from '../../../store';
 import type { Interval, RangePreset, SessionId } from '../../../types';
 import { INTERVAL_MS } from '../../../types';
@@ -16,16 +17,33 @@ export const HISTORY_PAGE_SIZE = 600;
 const HOUR_MS = 3_600_000;
 const WEEK_MS = 7 * 24 * HOUR_MS;
 
-/** Open time per session day and session days per week of each session. */
-const SESSION_SHAPE: Record<SessionId, { dayMs: number; daysPerWeek: number; continuous: boolean }> = {
-  'us-equity': { dayMs: 6.5 * HOUR_MS, daysPerWeek: 5, continuous: false },
+interface SessionShape {
+  /** Open time per session day (a midday break counts as open: bars can straddle it). */
+  dayMs: number;
+  daysPerWeek: number;
+  continuous: boolean;
+}
+
+const CONTINUOUS: Record<'fx' | 'crypto', SessionShape> = {
   fx: { dayMs: 24 * HOUR_MS, daysPerWeek: 5, continuous: true },
   crypto: { dayMs: 24 * HOUR_MS, daysPerWeek: 7, continuous: true },
 };
 
+/** Open time per session day and session days per week of a session. Unknown sessions count as crypto (the most bars). */
+function sessionShape(session: SessionId): SessionShape {
+  if (session === 'fx' || session === 'crypto') return CONTINUOUS[session];
+  try {
+    const spec = getSessionSpec(session);
+    if (spec) return { dayMs: (spec.close - spec.open) * 60_000, daysPerWeek: spec.days.length, continuous: false };
+  } catch {
+    // Unknown session.
+  }
+  return CONTINUOUS.crypto;
+}
+
 /** Bars one calendar week holds (upper bound: a session day's last bar may be short). */
 export function barsPerWeek(interval: Interval, session: SessionId): number {
-  const shape = SESSION_SHAPE[session] ?? SESSION_SHAPE.crypto;
+  const shape = sessionShape(session);
   if (interval === '1W') return 1;
   if (interval === '1D') return shape.daysPerWeek;
   const step = INTERVAL_MS[interval];

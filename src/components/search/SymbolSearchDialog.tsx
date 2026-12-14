@@ -33,7 +33,7 @@ export function SymbolSearchDialog() {
 
   return (
     <Dialog open={open} onClose={close} title="Search symbols" className="k-search-dialog">
-      <SymbolPicker autoFocus recent={recent} initialQuery={seed} onSelect={onSelect} label="Search symbols" placeholder="Ticker or name, for example AAPL or euro" />
+      <SymbolPicker autoFocus recent={recent} initialQuery={seed} onSelect={onSelect} label="Search symbols" placeholder="Symbol or name" />
     </Dialog>
   );
 }

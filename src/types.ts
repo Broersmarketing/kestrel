@@ -20,12 +20,53 @@ export const ASSET_CLASS_LABELS: Record<AssetClass, string> = {
 };
 
 /**
+ * The regular hours of a stock exchange outside the US, named after the exchange's code on Yahoo
+ * Finance in lower case ('ams' Euronext Amsterdam, 'ger' Xetra, 'lse' London, 'jpx' Tokyo, …).
+ * Hours and time zones are in src/data/sessions.ts.
+ */
+export type ExchangeSessionId =
+  | 'ams'
+  | 'par'
+  | 'bru'
+  | 'lis'
+  | 'ise'
+  | 'mil'
+  | 'mce'
+  | 'ger'
+  | 'lse'
+  | 'ebs'
+  | 'vie'
+  | 'sto'
+  | 'hel'
+  | 'cph'
+  | 'osl'
+  | 'wse'
+  | 'tor'
+  | 'sao'
+  | 'mex'
+  | 'jpx'
+  | 'hkg'
+  | 'shh'
+  | 'shz'
+  | 'ksc'
+  | 'tai'
+  | 'nsi'
+  | 'bse'
+  | 'ses'
+  | 'asx'
+  | 'nze'
+  | 'jnb'
+  | 'tlv'
+  | 'sau';
+
+/**
  * Regular trading hours, in exchange time (see src/data/sessions.ts):
  *  - 'us-equity': Mon–Fri 09:30–16:00 New York time
  *  - 'fx':        Sun 17:00 – Fri 17:00 New York time, continuous
  *  - 'crypto':    always open
+ *  - an exchange outside the US ({@link ExchangeSessionId}): its own hours in its own time zone
  */
-export type SessionId = 'us-equity' | 'fx' | 'crypto';
+export type SessionId = 'us-equity' | 'fx' | 'crypto' | ExchangeSessionId;
 
 export interface SymbolInfo {
   /** Unique id and display ticker, e.g. 'AAPL', 'EURUSD', 'BTCUSD', 'BTC-PERP', 'SPX'. Uppercase, no spaces. */

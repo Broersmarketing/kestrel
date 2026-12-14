@@ -2,6 +2,13 @@
  * The instruments Kestrel can chart, which data source serves each one, and the ticker that
  * source knows it by.
  *
+ *  - Written out here: a hand-picked set of stocks, ETFs, currency pairs, coins, perpetuals and indices.
+ *  - Generated lists: every US-listed stock and ETF (usListings.generated.ts, `npm run update:stocks`)
+ *    and every Binance spot pair and perpetual (`npm run update:binance`).
+ *  - Added while the app runs: shares and funds on exchanges outside the US, found through the
+ *    worldwide search (world.ts). They are kept in this browser once used, so saved watchlists and
+ *    layouts that hold them still check out after a reload.
+ *
  * Only descriptive facts live here (names, venues, tick sizes). Every price, volume and statistic
  * is fetched from the data source at runtime; nothing in this file is a quote.
  */
@@ -9,16 +16,22 @@ import type { AssetClass, DataSourceId, SessionId, SymbolInfo } from '../types';
 import type { BinanceMarket } from './binance';
 import { BINANCE_PERPS } from './binancePerps.generated';
 import { BINANCE_SPOT } from './binanceSpot.generated';
+import { US_LISTINGS, US_SECTORS } from './usListings.generated';
 
 /** A symbol plus where its data comes from. */
 export interface Instrument extends SymbolInfo {
   /** The provider that serves this instrument. */
   readonly source: DataSourceId;
   /**
-   * The ticker the provider knows it by: for Yahoo Finance e.g. 'AAPL', 'EURUSD=X', 'BTC-USD',
-   * '^GSPC'; for Binance futures e.g. 'BTCUSDT'.
+   * The ticker the provider knows it by: for Yahoo Finance e.g. 'AAPL', 'BRK-B', 'EURUSD=X',
+   * 'BTC-USD', '^GSPC', 'ASML.AS'; for Binance futures e.g. 'BTCUSDT'.
    */
   readonly ticker: string;
+  /**
+   * True when the source only has this instrument's prices with a delay: Yahoo Finance for
+   * exchanges outside the US. Such prices are never described as real-time.
+   */
+  readonly delayed: boolean;
 }
 
 function make(
@@ -48,11 +61,22 @@ function make(
     ...extra,
     source,
     ticker,
+    delayed: false,
   });
 }
 
 const stock = (symbol: string, name: string, exchange: string, category: string): Instrument =>
   make(symbol, symbol, name, 'stock', exchange, category, 2);
+
+/** Venue labels of the exchange codes in usListings.generated.ts. */
+const US_EXCHANGES: Readonly<Record<string, string>> = { Q: 'NASDAQ', N: 'NYSE', A: 'NYSE AMERICAN', P: 'NYSE ARCA', Z: 'CBOE BZX', V: 'IEX' };
+
+/** A row of the generated US list. Yahoo writes share classes with a dash: BRK.B is BRK-B there. */
+function usListing([symbol, name, exchange, kind, sector, pricePrecision]: (typeof US_LISTINGS)[number]): Instrument {
+  const etf = kind === 'e';
+  const category = etf ? 'Exchange-traded fund' : (US_SECTORS[sector] ?? 'Stock');
+  return make(symbol, symbol.replace('.', '-'), name, etf ? 'etf' : 'stock', US_EXCHANGES[exchange] ?? 'US', category, pricePrecision);
+}
 
 const etf = (symbol: string, name: string, exchange: string, category: string): Instrument =>
   make(symbol, symbol, name, 'etf', exchange, category, 2);
@@ -89,8 +113,11 @@ function spot(base: string, coin: string, pricePrecision: number, qtyPrecision: 
   return make(`${base}USDT`, `${base}USDT`, `${coin} / TetherUS`, 'crypto', 'BINANCE', 'Spot pair', pricePrecision, { qtyPrecision, currency: 'USDT' }, 'binance-spot');
 }
 
-const index = (symbol: string, ticker: string, name: string, category: string): Instrument =>
-  make(symbol, ticker, name, 'index', 'INDEX', category, 2);
+/** `delayed`: Yahoo Finance only has the index 15 minutes late (the Cboe-calculated ones), on its stream too. */
+const index = (symbol: string, ticker: string, name: string, category: string, delayed = false): Instrument => ({
+  ...make(symbol, ticker, name, 'index', 'INDEX', category, 2),
+  delayed,
+});
 
 /**
  * Adds every Binance market from the generated lists (refreshed with `npm run update:binance`):
@@ -107,7 +134,32 @@ function withBinanceMarkets(list: readonly Instrument[]): Instrument[] {
   return [...list.slice(0, afterCrypto), ...pairs, ...list.slice(afterCrypto, afterPerps), ...perps, ...list.slice(afterPerps)];
 }
 
-const UNIVERSE: readonly Instrument[] = withBinanceMarkets([
+/** Symbols that come from the generated US list (not written out by hand above). */
+const GENERATED_US = new Set<string>();
+
+/** Whether `symbol` comes from the generated list of US listings rather than the hand-picked set. */
+export function isGeneratedUsListing(symbol: string): boolean {
+  return GENERATED_US.has(symbol);
+}
+
+/**
+ * Adds every US-listed stock and ETF from the generated list: stocks after the hand-picked ones
+ * (largest market value first), ETFs after theirs (alphabetically). A symbol already listed keeps
+ * its entry.
+ */
+function withUsListings(list: readonly Instrument[]): Instrument[] {
+  const known = new Set(list.map((instrument) => instrument.symbol));
+  const fresh = US_LISTINGS.filter(([symbol]) => !known.has(symbol)).map(usListing);
+  for (const instrument of fresh) GENERATED_US.add(instrument.symbol);
+  const stocks = fresh.filter((instrument) => instrument.assetClass === 'stock');
+  const etfs = fresh.filter((instrument) => instrument.assetClass === 'etf');
+  const lastOf = (assetClass: AssetClass): number => list.findLastIndex((instrument) => instrument.assetClass === assetClass) + 1;
+  const afterStocks = lastOf('stock');
+  const afterEtfs = lastOf('etf');
+  return [...list.slice(0, afterStocks), ...stocks, ...list.slice(afterStocks, afterEtfs), ...etfs, ...list.slice(afterEtfs)];
+}
+
+const BUILT_IN: readonly Instrument[] = withUsListings(withBinanceMarkets([
   stock('AAPL', 'Apple Inc.', 'NASDAQ', 'Technology'),
   stock('MSFT', 'Microsoft Corporation', 'NASDAQ', 'Technology'),
   stock('NVDA', 'NVIDIA Corporation', 'NASDAQ', 'Semiconductors'),
@@ -181,22 +233,99 @@ const UNIVERSE: readonly Instrument[] = withBinanceMarkets([
   index('NDX', '^NDX', 'Nasdaq-100 Index', 'US equity index'),
   index('DJI', '^DJI', 'Dow Jones Industrial Average', 'US equity index'),
   index('IXIC', '^IXIC', 'Nasdaq Composite Index', 'US equity index'),
-  index('RUT', '^RUT', 'Russell 2000 Index', 'US equity index'),
-  index('VIX', '^VIX', 'Cboe Volatility Index', 'Volatility index'),
-]);
-
-const BY_TICKER: ReadonlyMap<string, Instrument> = new Map(UNIVERSE.map((s) => [s.symbol, s]));
+  index('RUT', '^RUT', 'Russell 2000 Index', 'US equity index', true),
+  index('VIX', '^VIX', 'Cboe Volatility Index', 'Volatility index', true),
+]));
 
 function toPublic(s: Instrument): SymbolInfo {
-  const { source: _source, ticker: _ticker, ...info } = s;
+  const { source: _source, ticker: _ticker, delayed: _delayed, ...info } = s;
   return Object.freeze(info);
 }
 
-const PUBLIC: readonly SymbolInfo[] = UNIVERSE.map(toPublic);
-const PUBLIC_BY_TICKER: ReadonlyMap<string, SymbolInfo> = new Map(PUBLIC.map((s) => [s.symbol, s]));
+/** Every instrument in display order: the built-in ones, then those added while the app runs. */
+const UNIVERSE: Instrument[] = BUILT_IN.slice();
+const BY_TICKER = new Map<string, Instrument>(UNIVERSE.map((s) => [s.symbol, s]));
+const BY_SOURCE_TICKER = new Map<string, Instrument>(UNIVERSE.map((s) => [`${s.source}:${s.ticker}`, s]));
+const PUBLIC: SymbolInfo[] = UNIVERSE.map(toPublic);
+const PUBLIC_BY_TICKER = new Map<string, SymbolInfo>(PUBLIC.map((s) => [s.symbol, s]));
+const BUILT_IN_SYMBOLS: ReadonlySet<string> = new Set(BUILT_IN.map((s) => s.symbol));
+let version = 0;
+const registryListeners = new Set<() => void>();
 
 function normaliseTicker(symbol: unknown): string {
   return typeof symbol === 'string' ? symbol.trim().toUpperCase() : '';
+}
+
+/** Changes whenever an instrument is added or its description is refined. */
+export function getUniverseVersion(): number {
+  return version;
+}
+
+/** Calls `listener` whenever {@link getUniverseVersion} changes. Returns an unsubscribe function. */
+export function subscribeUniverse(listener: () => void): () => void {
+  registryListeners.add(listener);
+  return () => {
+    registryListeners.delete(listener);
+  };
+}
+
+/** Whether `symbol` is one of the instruments the app ships with (not added while it runs). */
+export function isBuiltInSymbol(symbol: string): boolean {
+  return BUILT_IN_SYMBOLS.has(symbol);
+}
+
+/**
+ * Adds an instrument, or replaces one added earlier with the same symbol (a refined description).
+ * A built-in instrument is never replaced. Returns the instrument now registered under the symbol.
+ */
+export function registerInstrument(instrument: Instrument): Instrument {
+  const existing = BY_TICKER.get(instrument.symbol);
+  if (existing && (BUILT_IN_SYMBOLS.has(existing.symbol) || sameInstrument(existing, instrument))) return existing;
+  const sourceKey = `${instrument.source}:${instrument.ticker}`;
+  const sameTicker = BY_SOURCE_TICKER.get(sourceKey);
+  if (sameTicker && sameTicker.symbol !== instrument.symbol) return sameTicker;
+  const frozen = Object.freeze({ ...instrument });
+  const info = toPublic(frozen);
+  if (existing) {
+    const at = UNIVERSE.indexOf(existing);
+    UNIVERSE[at] = frozen;
+    PUBLIC[at] = info;
+    BY_SOURCE_TICKER.delete(`${existing.source}:${existing.ticker}`);
+  } else {
+    UNIVERSE.push(frozen);
+    PUBLIC.push(info);
+  }
+  BY_TICKER.set(frozen.symbol, frozen);
+  BY_SOURCE_TICKER.set(sourceKey, frozen);
+  PUBLIC_BY_TICKER.set(frozen.symbol, info);
+  version += 1;
+  for (const listener of Array.from(registryListeners)) {
+    try {
+      listener();
+    } catch {
+      // Listener errors are the listener's problem.
+    }
+  }
+  return frozen;
+}
+
+function sameInstrument(a: Instrument, b: Instrument): boolean {
+  const keys = new Set([...Object.keys(a), ...Object.keys(b)]) as Set<keyof Instrument>;
+  for (const key of keys) if (a[key] !== b[key]) return false;
+  return true;
+}
+
+/** Test seam: forget every instrument added while the app ran. */
+export function resetAddedInstruments(): void {
+  if (UNIVERSE.length === BUILT_IN.length) return;
+  for (const instrument of UNIVERSE.slice(BUILT_IN.length)) {
+    BY_TICKER.delete(instrument.symbol);
+    BY_SOURCE_TICKER.delete(`${instrument.source}:${instrument.ticker}`);
+    PUBLIC_BY_TICKER.delete(instrument.symbol);
+  }
+  UNIVERSE.length = BUILT_IN.length;
+  PUBLIC.length = BUILT_IN.length;
+  version += 1;
 }
 
 /** Internal lookup including the data source and its ticker. Case-insensitive; `undefined` when unknown. */
@@ -204,11 +333,20 @@ export function findInstrument(symbol: string): Instrument | undefined {
   return BY_TICKER.get(symbol) ?? BY_TICKER.get(normaliseTicker(symbol));
 }
 
-const BY_SOURCE_TICKER: ReadonlyMap<string, Instrument> = new Map(UNIVERSE.map((s) => [`${s.source}:${s.ticker}`, s]));
-
 /** Internal lookup by the ticker a provider uses (exact case), e.g. ('binance', 'BTCUSDT'). */
 export function findInstrumentByTicker(source: DataSourceId, ticker: string): Instrument | undefined {
   return BY_SOURCE_TICKER.get(`${source}:${ticker}`);
+}
+
+/**
+ * The Yahoo Finance instrument behind an id of Yahoo's stream. The ids are Yahoo's tickers, except
+ * that currency pairs against the US dollar go by the other currency alone (JPY=X for USDJPY=X).
+ */
+export function findYahooInstrumentByStreamId(id: string): Instrument | undefined {
+  const found = BY_SOURCE_TICKER.get(`yahoo:${id}`);
+  if (found) return found;
+  const pair = /^([A-Z]{3})=X$/.exec(id);
+  return pair ? BY_SOURCE_TICKER.get(`yahoo:USD${pair[1]}=X`) : undefined;
 }
 
 /** The Binance market that serves an instrument, or null for one Binance does not serve. */

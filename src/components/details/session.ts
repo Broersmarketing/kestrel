@@ -6,7 +6,7 @@
 import { nextSessionChange } from '../../data';
 import { formatDuration, localTimeZoneLabel } from '../../lib/format';
 import type { SessionId } from '../../types';
-import { EXCHANGE_TIME_ZONE, EXCHANGE_ZONE_NAME, formatSessionHours } from '../common/sessionHours';
+import { formatSessionHours, sessionZone } from '../common/sessionHours';
 
 const MINUTE = 60_000;
 
@@ -46,17 +46,19 @@ export interface SessionHours {
 }
 
 /**
- * The regular trading hours of an instrument. Both versions are worked out for the coming week,
- * so they follow daylight-saving time. Exchange holidays are not included.
+ * The regular trading hours of an instrument, in its exchange's time zone and in the viewer's.
+ * Both versions are worked out for the coming week, so they follow daylight-saving time. Exchange
+ * holidays are not included.
  */
 export function sessionHours(session: SessionId, now: number): SessionHours {
   if (session === 'crypto') return { exchange: 'Every day, around the clock', local: null };
   const at = Number.isFinite(now) ? now : Date.now();
-  const exchange = formatSessionHours(session, at, EXCHANGE_TIME_ZONE);
+  const zone = sessionZone(session);
+  const exchange = formatSessionHours(session, at, zone.timeZone);
   const local = formatSessionHours(session, at);
   if (exchange === '') return { exchange: 'Not available', local: null };
   return {
-    exchange: `${exchange} ${EXCHANGE_ZONE_NAME}`,
+    exchange: `${exchange} ${zone.zoneName}`,
     local: local === '' ? null : `${local} your time (${localTimeZoneLabel(at)})`,
   };
 }

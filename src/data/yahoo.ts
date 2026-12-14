@@ -270,3 +270,59 @@ export function parseSpark(json: unknown): Map<string, ParsedSpark> {
   }
   return out;
 }
+
+/** Search request for tickers and names worldwide (Yahoo Finance's own search box). */
+export function searchPath(query: string, count = 20): string {
+  return `/v1/finance/search?q=${encodeURIComponent(query)}&quotesCount=${count}&newsCount=0&listsCount=0&enableFuzzyQuery=false`;
+}
+
+/** One listing a search found. */
+export interface SearchHit {
+  /** Yahoo's ticker, e.g. 'ASML.AS'. */
+  ticker: string;
+  name: string;
+  /** Yahoo's exchange code, e.g. 'AMS'. */
+  exchange: string;
+  kind: 'stock' | 'etf';
+  /** Sector of a company, when Yahoo knows it. */
+  sector: string | null;
+}
+
+/** The shares and funds of a search response, in Yahoo's order. Other kinds (options, futures, funds) are left out. */
+export function parseSearch(json: unknown): SearchHit[] {
+  const quotes = isObject(json) && Array.isArray(json.quotes) ? (json.quotes as unknown[]) : [];
+  const out: SearchHit[] = [];
+  for (const raw of quotes) {
+    if (!isObject(raw)) continue;
+    const kind = raw.quoteType === 'EQUITY' ? 'stock' : raw.quoteType === 'ETF' ? 'etf' : null;
+    const ticker = typeof raw.symbol === 'string' ? raw.symbol.trim() : '';
+    const exchange = typeof raw.exchange === 'string' ? raw.exchange : '';
+    if (!kind || ticker === '' || exchange === '') continue;
+    const text = (value: unknown): string => (typeof value === 'string' ? value.replace(/\s+/g, ' ').trim() : '');
+    const name = text(raw.longname) || text(raw.shortname) || ticker;
+    const sector = text(raw.sectorDisp) || text(raw.sector);
+    out.push({ ticker, name, exchange, kind, sector: sector === '' ? null : sector });
+  }
+  return out;
+}
+
+/** What a chart response says about a listing: its currency and the decimals its prices use. */
+export interface ListingFacts {
+  currency: string | null;
+  /** Decimals Yahoo shows prices with. */
+  priceHint: number | null;
+  exchange: string | null;
+}
+
+/** The listing facts in a chart response's metadata. */
+export function parseListingFacts(json: unknown): ListingFacts {
+  const chart = isObject(json) && isObject(json.chart) ? json.chart : null;
+  const result = chart && Array.isArray(chart.result) && isObject(chart.result[0]) ? chart.result[0] : null;
+  const meta = result && isObject(result.meta) ? result.meta : {};
+  const hint = num(meta.priceHint);
+  return {
+    currency: typeof meta.currency === 'string' && /^[A-Za-z]{3}$/.test(meta.currency) ? meta.currency : null,
+    priceHint: hint !== null && hint >= 0 && hint <= 6 ? Math.round(hint) : null,
+    exchange: typeof meta.exchangeName === 'string' ? meta.exchangeName : null,
+  };
+}

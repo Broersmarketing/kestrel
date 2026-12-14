@@ -4,12 +4,14 @@ import { listSymbols } from '../../data';
 import { installFakeSources, loadFakeQuotes } from '../../data/testing';
 import type { FakeSources } from '../../data/testing';
 import type { SymbolInfo } from '../../types';
-import { SymbolPicker } from './SymbolPicker';
+import { MAX_ROWS, SymbolPicker } from './SymbolPicker';
 import type { SymbolPickerProps } from './SymbolPicker';
 import { resetQuoteService } from '../../store/quotes';
 import { resetApp } from './testing/resetApp';
 
 const TOTAL = listSymbols().length;
+/** The list shows at most MAX_ROWS symbols; the universe holds far more. */
+const SHOWN = Math.min(TOTAL, MAX_ROWS);
 
 function setup(props: Partial<SymbolPickerProps> = {}) {
   const onSelect = vi.fn<(symbol: SymbolInfo) => void>();
@@ -40,29 +42,33 @@ afterEach(() => {
 });
 
 describe('SymbolPicker', () => {
-  it('lists the whole universe as a combobox over a listbox, with the first row active', () => {
+  it('lists the universe, capped, as a combobox over a listbox, with the first row active', () => {
     const { input } = setup();
     expect(input).toHaveFocus();
     const listbox = screen.getByRole('listbox', { name: 'Symbols' });
     expect(input).toHaveAttribute('aria-controls', listbox.id);
     expect(input).toHaveAttribute('aria-expanded', 'true');
-    expect(options()).toHaveLength(TOTAL);
+    // Every US-listed stock and ETF is in the universe: far more than a list should render.
+    expect(TOTAL).toBeGreaterThan(10_000);
+    expect(options()).toHaveLength(SHOWN);
     expect(activeTicker(input)).toBe('AAPL');
     expect(options()[0]).toHaveAttribute('aria-selected', 'true');
     expect(options()[1]).toHaveAttribute('aria-selected', 'false');
   });
 
-  it('shows ticker, name, class, the last price and the day change, and names the data source', () => {
+  it('shows ticker, name, kind, exchange and the source logo, and names the data sources', () => {
     setup();
     const first = options()[0];
     expect(first).toHaveTextContent('AAPL');
     expect(first).toHaveTextContent('Apple Inc.');
     expect(first).toHaveTextContent('Stock');
-    expect(first.querySelector('.k-symbol-picker__price')?.textContent).toMatch(/^\d[\d,]*\.\d{2}$/);
-    expect(first.querySelector('.k-change')).toHaveAttribute('data-direction');
+    expect(first.querySelector('.k-symbol-picker__exchange')).toHaveTextContent('NASDAQ');
+    expect(within(first).getByRole('img', { name: 'Yahoo Finance' })).toBeInTheDocument();
+    // The round icon is decoration: its letter is not part of the option's name.
+    expect(first.querySelector('.k-symbol-picker__avatar')).toHaveAttribute('aria-hidden', 'true');
     // Every asset class is listed, so every data source is named.
-    expect(screen.getByText('Yahoo Finance (delayed), Binance Spot (3 s refresh), Binance (3 s refresh)')).toBeInTheDocument();
-    expect(screen.getByRole('status')).toHaveTextContent(`${TOTAL} symbols`);
+    expect(screen.getByText('Yahoo Finance (15 s refresh), Yahoo Finance (delayed), Binance Spot (3 s refresh), Binance (3 s refresh)')).toBeInTheDocument();
+    expect(screen.getByRole('status')).toHaveTextContent(`Showing ${MAX_ROWS} of ${TOTAL.toLocaleString('en-US')} symbols, type to narrow`);
   });
 
   it('filters by ticker and by name, ranks the exact ticker first and highlights the match', async () => {
@@ -73,9 +79,11 @@ describe('SymbolPicker', () => {
 
     await user.clear(input);
     await user.type(input, 'micro');
-    expect(tickers()).toEqual(['MSFT', 'AMD']);
+    // The hand-picked names first, then every other listing named "Micro…" (Micron, Microchip, …).
+    expect(tickers().slice(0, 2)).toEqual(['MSFT', 'AMD']);
+    expect(tickers()).toContain('MU');
     expect(options()[0].querySelector('.k-symbol-picker__name mark')).toHaveTextContent('Micro');
-    expect(screen.getByRole('status')).toHaveTextContent('2 symbols');
+    expect(screen.getByRole('status')).toHaveTextContent(`${options().length} symbols`);
   });
 
   it('ignores separators in the query', async () => {
@@ -94,21 +102,22 @@ describe('SymbolPicker', () => {
 
     await user.click(within(group).getByRole('radio', { name: 'Crypto' }));
     expect(within(group).getByRole('radio', { name: 'Crypto' })).toBeChecked();
-    // Eight coins from Yahoo Finance, then every spot pair Binance trades against USDT.
-    expect(options().length).toBeGreaterThan(400);
-    options().forEach((option) => expect(option).toHaveTextContent('Crypto'));
+    // Eight coins from Yahoo Finance, then every spot pair Binance trades against USDT (over 400, capped).
+    expect(options()).toHaveLength(MAX_ROWS);
+    options().forEach((option) => expect(option).toHaveTextContent(/crypto/i));
+    expect(options()[8]).toHaveTextContent('Spot crypto');
     expect(tickers().slice(0, 9)).toEqual(['BTCUSD', 'ETHUSD', 'SOLUSD', 'XRPUSD', 'ADAUSD', 'DOGEUSD', 'LINKUSD', 'LTCUSD', expect.stringMatching(/USDT$/)]);
-    expect(screen.getByText('Yahoo Finance (delayed), Binance Spot (3 s refresh)')).toBeInTheDocument();
+    expect(screen.getByText('Yahoo Finance (15 s refresh), Binance Spot (3 s refresh)')).toBeInTheDocument();
 
     // Roving focus: one Tab stop, arrows move and select.
     expect(within(group).getByRole('radio', { name: 'Crypto' })).toHaveFocus();
     await user.keyboard('{ArrowRight}');
     expect(within(group).getByRole('radio', { name: 'Perps' })).toBeChecked();
-    // Every USDT perpetual Binance lists; the most traded come first.
-    expect(options().length).toBeGreaterThan(400);
+    // Every USDT perpetual Binance lists (over 400, capped); the most traded come first.
+    expect(options()).toHaveLength(MAX_ROWS);
     options().forEach((option) => expect(option).toHaveTextContent('Perp'));
     expect(tickers()[0]).toBe('BTC-PERP');
-    expect(options()[0].querySelector('.k-symbol-picker__price')?.textContent).toMatch(/^\d[\d,]*\.\d$/);
+    expect(options()[0].querySelector('.k-symbol-picker__exchange')).toHaveTextContent('BINANCE');
     // Perpetuals come from Binance, and the footer says so.
     expect(screen.getByText('Binance · 3 s refresh')).toBeInTheDocument();
     expect(screen.queryByText(/Yahoo Finance/)).not.toBeInTheDocument();
@@ -131,7 +140,7 @@ describe('SymbolPicker', () => {
     await user.keyboard('{ArrowDown}{ArrowUp}{ArrowUp}');
     expect(activeTicker(input)).toBe(all[0]);
     await user.keyboard('{ArrowUp}');
-    expect(activeTicker(input)).toBe(all[TOTAL - 1]);
+    expect(activeTicker(input)).toBe(all[SHOWN - 1]);
     await user.keyboard('{ArrowDown}');
     expect(activeTicker(input)).toBe(all[0]);
     await user.keyboard('{PageDown}');
@@ -139,9 +148,9 @@ describe('SymbolPicker', () => {
     await user.keyboard('{PageDown}{PageUp}{PageUp}{PageUp}');
     expect(activeTicker(input)).toBe(all[0]);
     await user.keyboard('{End}');
-    expect(activeTicker(input)).toBe(all[TOTAL - 1]);
+    expect(activeTicker(input)).toBe(all[SHOWN - 1]);
     await user.keyboard('{PageDown}');
-    expect(activeTicker(input)).toBe(all[TOTAL - 1]);
+    expect(activeTicker(input)).toBe(all[SHOWN - 1]);
     await user.keyboard('{Home}');
     expect(activeTicker(input)).toBe(all[0]);
     // Focus never leaves the text field.
@@ -150,7 +159,7 @@ describe('SymbolPicker', () => {
 
   it('selects the active row with Enter and any row with a click', async () => {
     const { user, input, onSelect } = setup();
-    await user.type(input, 'tes');
+    await user.type(input, 'tesla');
     await user.keyboard('{Enter}');
     expect(onSelect).toHaveBeenCalledTimes(1);
     expect(onSelect.mock.calls[0][0]).toMatchObject({ symbol: 'TSLA', name: 'Tesla, Inc.' });
@@ -166,7 +175,7 @@ describe('SymbolPicker', () => {
   it('resets the active row to the best match when the query changes', async () => {
     const { user, input } = setup();
     await user.keyboard('{ArrowDown}{ArrowDown}{ArrowDown}');
-    await user.type(input, 'btc');
+    await user.type(input, 'bitcoin');
     expect(activeTicker(input)).toBe('BTCUSD');
   });
 
@@ -182,7 +191,7 @@ describe('SymbolPicker', () => {
     expect(onSelect).not.toHaveBeenCalled();
 
     await user.click(screen.getByRole('button', { name: 'Clear search' }));
-    expect(options()).toHaveLength(TOTAL);
+    expect(options()).toHaveLength(SHOWN);
 
     await user.click(screen.getByRole('radio', { name: 'Forex' }));
     await user.type(input, 'apple');
@@ -190,7 +199,7 @@ describe('SymbolPicker', () => {
     expect(screen.getByText(/Only forex are being searched/)).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Clear filter' }));
     expect(screen.getByRole('radio', { name: 'All' })).toBeChecked();
-    expect(tickers()).toEqual(['AAPL']);
+    expect(tickers()[0]).toBe('AAPL');
   });
 
   it('lists recent tickers first while the query is empty', async () => {
@@ -198,8 +207,9 @@ describe('SymbolPicker', () => {
     const recent = screen.getByRole('group', { name: 'Recent' });
     expect(within(recent).getAllByRole('option').map((option) => option.querySelector('.k-symbol-picker__ticker')?.textContent)).toEqual(['MSFT', 'BTCUSD']);
     expect(screen.getByRole('group', { name: 'All symbols' })).toBeInTheDocument();
-    // No duplicates: recent symbols are not repeated in the full list.
-    expect(options()).toHaveLength(TOTAL);
+    // No duplicates: recent symbols are not repeated in the full list (which is capped as usual).
+    expect(options()).toHaveLength(2 + SHOWN);
+    expect(new Set(tickers()).size).toBe(tickers().length);
     expect(activeTicker(input)).toBe('MSFT');
 
     await user.type(input, 'a');
@@ -215,7 +225,7 @@ describe('SymbolPicker', () => {
         </button>
       ),
     });
-    expect(screen.getAllByRole('button', { name: /^Add / })).toHaveLength(TOTAL);
+    expect(screen.getAllByRole('button', { name: /^Add / })).toHaveLength(SHOWN);
 
     // Enter in the search field selects the row, not the action.
     await user.keyboard('{Enter}');
@@ -236,6 +246,35 @@ describe('SymbolPicker', () => {
     await user.keyboard('{Enter}');
     expect(onAction).toHaveBeenLastCalledWith('AAPL');
     expect(onSelect).toHaveBeenCalledTimes(1);
+  });
+
+  it('finds shares on exchanges outside the US under their own heading, and keeps the one chosen', async () => {
+    const { user, input, onSelect } = setup();
+    await user.type(input, 'asml');
+    const abroad = await screen.findByRole('group', { name: 'Other exchanges · delayed' });
+    const rows = within(abroad).getAllByRole('option');
+    // Amsterdam is listed, with its venue; the US listing (already in the list), Frankfurt (not an
+    // exchange the app lists) and the US over-the-counter line are not.
+    expect(rows.map((row) => row.querySelector('.k-symbol-picker__ticker')?.textContent)).toEqual(['ASML.AS']);
+    expect(rows[0]).toHaveTextContent('ASML Holding N.V.');
+    expect(rows[0].querySelector('.k-symbol-picker__exchange')).toHaveTextContent('AMSTERDAM');
+    expect(tickers()[0]).toBe('ASML');
+    expect(screen.getByRole('status')).toHaveTextContent(`${options().length} symbols`);
+    expect(screen.getByText(/Yahoo Finance \(delayed\)/)).toBeInTheDocument();
+
+    await user.click(rows[0]);
+    expect(onSelect).toHaveBeenLastCalledWith(expect.objectContaining({ symbol: 'ASML.AS', exchange: 'AMSTERDAM', session: 'ams', tradable: false }));
+    // Kept in this browser, so saved lists still know it after a reload.
+    await vi.waitFor(() => expect(localStorage.getItem('kestrel:instruments')).toContain('ASML.AS'));
+  });
+
+  it('does not search abroad for asset classes that only exist here', async () => {
+    const { user, input } = setup();
+    await user.click(screen.getByRole('radio', { name: 'Forex' }));
+    await user.type(input, 'sap');
+    await new Promise((resolve) => setTimeout(resolve, 400));
+    expect(screen.queryByRole('group', { name: 'Other exchanges · delayed' })).not.toBeInTheDocument();
+    expect(source.requests.some((path) => path.startsWith('/v1/finance/search'))).toBe(false);
   });
 
   it('starts with the given query and caps the list height when asked', () => {

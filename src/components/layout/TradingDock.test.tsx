@@ -85,7 +85,7 @@ describe('TradingDock', () => {
     const expand = screen.getByRole('button', { name: 'Expand paper trading panel' });
     expect(expand).toHaveFocus();
     expect(screen.getByText('Paper trading')).toBeInTheDocument();
-    expect(screen.getByText(/Yahoo Finance · delayed prices, pretend money/)).toBeInTheDocument();
+    expect(screen.getByText(/Yahoo Finance · 15 s refresh prices, pretend money/)).toBeInTheDocument();
     // The panel stays mounted but hidden, so a drafted order survives.
     expect(screen.getByRole('region', { name: 'Paper trading', hidden: true })).not.toBeVisible();
 

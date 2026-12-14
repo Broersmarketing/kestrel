@@ -1,6 +1,6 @@
 import { searchSymbols } from './search';
 import { BINANCE_PERPS } from './binancePerps.generated';
-import { findInstrument, findInstrumentByTicker, getSymbol, listSymbols, requireInstrument } from './universe';
+import { findInstrument, findInstrumentByTicker, getSymbol, isGeneratedUsListing, listSymbols, requireInstrument } from './universe';
 
 describe('universe', () => {
   it('lists every asset class with unique tickers and consistent tick sizes', () => {
@@ -39,7 +39,9 @@ describe('universe', () => {
   });
 
   it('is searchable by ticker and by name', () => {
-    expect(searchSymbols('aap')[0]?.symbol).toBe('AAPL');
+    // An exact ticker comes first (AAP is Advance Auto Parts); then ticker prefixes, hand-picked first.
+    expect(searchSymbols('aap').slice(0, 2).map((info) => info.symbol)).toEqual(['AAP', 'AAPL']);
+    expect(searchSymbols('apple')[0]?.symbol).toBe('AAPL');
     expect(searchSymbols('bitcoin').some((info) => info.symbol === 'BTCUSD')).toBe(true);
     expect(searchSymbols('zzzzzz')).toEqual([]);
   });
@@ -63,14 +65,36 @@ describe('universe', () => {
     expect(searchSymbols('btcperp')[0]?.symbol).toBe('BTC-PERP');
     // The exchange ticker is also the spot pair's own ticker: spot first, then the perpetual.
     expect(searchSymbols('ethusdt').slice(0, 2).map((info) => info.symbol)).toEqual(['ETHUSDT', 'ETH-PERP']);
-    expect(searchSymbols('perp').every((info) => info.assetClass === 'perp')).toBe(true);
-    expect(searchSymbols('', { assetClass: 'perp' }).length).toBe(searchSymbols('perp').length);
+    // Every perpetual matches "perp" by its ticker, ahead of companies named "Perp…" (Perpetua Resources).
+    const perpMatches = searchSymbols('perp');
+    const perpCount = searchSymbols('', { assetClass: 'perp' }).length;
+    expect(perpMatches.slice(0, perpCount).every((info) => info.assetClass === 'perp')).toBe(true);
     // Spot stays first for the spot ticker (Yahoo's, then Binance's); the perpetual follows.
     expect(searchSymbols('btcusd').slice(0, 3).map((info) => info.symbol)).toEqual(['BTCUSD', 'BTCUSDT', 'BTC-PERP']);
     // Every market of Bitcoin is found by name (as is Bitcoin Cash, named after it).
     const bitcoin = searchSymbols('bitcoin').map((info) => info.symbol);
     expect(bitcoin[0]).toBe('BTCUSD');
     expect(bitcoin).toEqual(expect.arrayContaining(['BTCUSDT', 'BTC-PERP', 'BCHUSDT', 'BCH-PERP']));
+  });
+
+  it('holds every US-listed stock and ETF, hand-picked ones first, then by market value', () => {
+    const stocks = listSymbols().filter((info) => info.assetClass === 'stock');
+    const etfs = listSymbols().filter((info) => info.assetClass === 'etf');
+    expect(stocks.length).toBeGreaterThan(4000);
+    expect(etfs.length).toBeGreaterThan(3000);
+    expect(stocks[0].symbol).toBe('AAPL');
+    expect(isGeneratedUsListing('AAPL')).toBe(false);
+    for (const symbol of ['BRK.B', 'TSM', 'ASML', 'SHEL', 'ARKK', 'IWF']) {
+      expect(getSymbol(symbol)).toBeDefined();
+      expect(isGeneratedUsListing(symbol)).toBe(true);
+    }
+    // Share classes are written with a dot here and a dash at Yahoo Finance.
+    expect(requireInstrument('BRK.B')).toMatchObject({ ticker: 'BRK-B', source: 'yahoo', exchange: 'NYSE', session: 'us-equity', currency: 'USD', delayed: false });
+    expect(getSymbol('ARKK')).toMatchObject({ assetClass: 'etf', category: 'Exchange-traded fund' });
+    for (const info of [...stocks, ...etfs]) {
+      expect(info.symbol).toMatch(/^[A-Z0-9][A-Z0-9._/-]{0,19}$/);
+      expect([2, 4]).toContain(info.pricePrecision);
+    }
   });
 
   it('holds every USDT perpetual Binance lists, the hand-checked ones first, all in the ticker format the app stores', () => {

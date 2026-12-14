@@ -81,6 +81,6 @@ describe('labels', () => {
     expect(barsLabel('1D')).toBe('1 day bars');
     expect(barsLabel('5m')).toBe('5 minute bars');
     expect(barsLabel('4h')).toBe('4 hour bars');
-    expect(chartAriaLabel('EURUSD', '1h')).toBe('EURUSD price chart, 1 hour bars, delayed data');
+    expect(chartAriaLabel('EURUSD', '1h')).toBe('EURUSD price chart, 1 hour bars, data refreshed every 15 seconds');
   });
 });

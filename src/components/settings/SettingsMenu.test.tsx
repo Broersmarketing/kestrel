@@ -77,10 +77,10 @@ describe('SettingsMenu', () => {
 
   it('explains the market data from the menu and from the badge', async () => {
     const { user } = setup();
-    await user.click(screen.getByRole('button', { name: /Yahoo Finance · delayed/ }));
+    await user.click(screen.getByRole('button', { name: /Yahoo Finance · 15 s refresh/ }));
     const dialog = screen.getByRole('dialog', { name: 'About the market data' });
     expect(dialog).toHaveTextContent('requested from Yahoo Finance');
-    expect(dialog).toHaveTextContent('can be several minutes behind the exchange');
+    expect(dialog).toHaveTextContent('delay set by each exchange');
     expect(dialog).toHaveTextContent('never invented values');
     expect(dialog).toHaveTextContent('No bid and ask prices');
     expect(dialog).toHaveTextContent('pretend money');

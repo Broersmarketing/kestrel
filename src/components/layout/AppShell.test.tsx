@@ -96,7 +96,7 @@ describe('AppShell on desktop', () => {
     expect(within(dock).getByRole('region', { name: 'Paper trading' })).toHaveAttribute('data-variant', 'dock');
     expect(within(dock).getByRole('separator', { name: 'Resize paper trading panel' })).toBeInTheDocument();
 
-    expect(screen.getByRole('contentinfo')).toHaveTextContent('Yahoo Finance delayed, polled every 15 s · Binance Spot polled every 3 s · Binance polled every 3 s – not real-time');
+    expect(screen.getByRole('contentinfo')).toHaveTextContent('Yahoo Finance polled every 15 s · Binance Spot polled every 3 s · Binance polled every 3 s – not real-time');
     expect(screen.queryByRole('navigation')).not.toBeInTheDocument();
   });
 
@@ -113,7 +113,7 @@ describe('AppShell on desktop', () => {
     const { user } = setup('desktop');
     const banner = screen.getByRole('banner');
     expect(within(banner).getByRole('button', { name: /Symbol:\s*AAPL/ })).toHaveTextContent('Apple Inc.');
-    expect(within(banner).getByRole('button', { name: /Yahoo Finance · delayed/ })).toBeInTheDocument();
+    expect(within(banner).getByRole('button', { name: /Yahoo Finance · 15 s refresh/ })).toBeInTheDocument();
 
     const sidebarToggle = within(banner).getByRole('button', { name: 'Watchlist and details' });
     const tradingToggle = within(banner).getByRole('button', { name: 'Trade' });
@@ -168,7 +168,7 @@ describe('AppShell on a tablet', () => {
     const { user } = setup('tablet');
     const banner = screen.getByRole('banner');
     expect(within(banner).getByRole('toolbar', { name: 'Chart controls' })).toHaveAttribute('data-compact', 'true');
-    expect(within(banner).getByRole('button', { name: /Delayed/ })).toBeInTheDocument();
+    expect(within(banner).getByRole('button', { name: /15 s refresh/ })).toBeInTheDocument();
     expect(screen.queryByRole('complementary', { name: 'Watchlist and symbol details' })).not.toBeInTheDocument();
     expect(screen.queryByRole('region', { name: 'Watchlist' })).not.toBeInTheDocument();
     expect(screen.getByRole('contentinfo')).toBeInTheDocument();
@@ -216,7 +216,7 @@ describe('AppShell on a phone', () => {
     setup('phone');
     const banner = screen.getByRole('banner');
     expect(within(banner).getByRole('button', { name: /Symbol:\s*AAPL/ })).toBeInTheDocument();
-    expect(within(banner).getByRole('button', { name: /Delayed/ })).toHaveTextContent('Delayed');
+    expect(within(banner).getByRole('button', { name: /15 s refresh/ })).toHaveTextContent('15 s refresh');
     expect(within(banner).getByRole('button', { name: 'More' })).toBeInTheDocument();
     expect(within(banner).queryByRole('toolbar')).not.toBeInTheDocument();
     expect(screen.getByRole('toolbar', { name: 'Chart controls' })).toHaveAttribute('data-compact', 'true');

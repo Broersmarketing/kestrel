@@ -50,6 +50,40 @@ describe('nextSessionChange', () => {
   });
 
   it('describes every session', () => {
-    expect(Object.keys(SESSION_HOURS).sort()).toEqual(['crypto', 'fx', 'us-equity']);
+    expect(Object.keys(SESSION_HOURS)).toEqual(expect.arrayContaining(['crypto', 'fx', 'us-equity', 'ams', 'lse', 'jpx']));
+    expect(SESSION_HOURS['us-equity']).toBe('Monday to Friday, 09:30–16:00 New York time');
+    expect(SESSION_HOURS.ams).toBe('Monday to Friday, 09:00–17:30 Amsterdam time');
+    expect(SESSION_HOURS.jpx).toBe('Monday to Friday, 09:00–15:30, closed 11:30–12:30 Tokyo time');
+    expect(SESSION_HOURS.sau).toBe('Sunday to Thursday, 10:00–15:00 Riyadh time');
+  });
+});
+
+describe('exchanges outside the US', () => {
+  it('follows each exchange in its own time zone, daylight saving included', () => {
+    // Amsterdam in winter (CET, UTC+1): 09:00–17:30 is 08:00–16:30 UTC.
+    expect(isMarketOpen('ams', Date.UTC(2026, 11, 14, 7, 59))).toBe(false);
+    expect(isMarketOpen('ams', Date.UTC(2026, 11, 14, 8, 0))).toBe(true);
+    expect(isMarketOpen('ams', Date.UTC(2026, 11, 14, 16, 29))).toBe(true);
+    expect(isMarketOpen('ams', Date.UTC(2026, 11, 14, 16, 30))).toBe(false);
+    // In summer (CEST, UTC+2) an hour earlier in UTC.
+    expect(isMarketOpen('ams', Date.UTC(2026, 6, 8, 7, 0))).toBe(true);
+    // London in winter is on UTC.
+    expect(nextSessionChange('lse', Date.UTC(2026, 11, 14, 6, 0))).toEqual({ at: Date.UTC(2026, 11, 14, 8, 0), opens: true });
+  });
+
+  it('closes for the midday break where the exchange has one', () => {
+    // Tokyo (UTC+9, no daylight saving): the morning session ends at 11:30, 02:30 UTC.
+    expect(isMarketOpen('jpx', Date.UTC(2026, 11, 14, 2, 29))).toBe(true);
+    expect(isMarketOpen('jpx', Date.UTC(2026, 11, 14, 2, 45))).toBe(false);
+    expect(nextSessionChange('jpx', Date.UTC(2026, 11, 14, 1, 0))).toEqual({ at: Date.UTC(2026, 11, 14, 2, 30), opens: false });
+    expect(nextSessionChange('jpx', Date.UTC(2026, 11, 14, 2, 40))).toEqual({ at: Date.UTC(2026, 11, 14, 3, 30), opens: true });
+  });
+
+  it('finds closes that are not on a quarter hour, and weeks that start on Sunday', () => {
+    // Sydney (AEDT, UTC+11 in December) closes at 16:12, 05:12 UTC.
+    expect(nextSessionChange('asx', Date.UTC(2026, 11, 14, 1, 0))).toEqual({ at: Date.UTC(2026, 11, 14, 5, 12), opens: false });
+    // Riyadh (UTC+3) trades Sunday to Thursday: after Thursday's close the next open is Sunday 10:00.
+    expect(nextSessionChange('sau', Date.UTC(2026, 11, 17, 13, 0))).toEqual({ at: Date.UTC(2026, 11, 20, 7, 0), opens: true });
+    expect(isMarketOpen('sau', Date.UTC(2026, 11, 18, 9, 0))).toBe(false); // Friday
   });
 });

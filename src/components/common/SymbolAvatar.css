@@ -1,0 +1,41 @@
+/* A monogram on a tint of the symbol's colour; a coin's logo covers it once loaded. */
+.k-symbol-avatar {
+  position: relative;
+  display: grid;
+  flex: none;
+  place-items: center;
+  inline-size: var(--k-symbol-avatar-size, 32px);
+  block-size: var(--k-symbol-avatar-size, 32px);
+  overflow: hidden;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--k-symbol-avatar-hue, var(--text-faint)) 22%, var(--bg-raised));
+  color: color-mix(in srgb, var(--k-symbol-avatar-hue, var(--text-faint)) 72%, var(--text));
+  font-size: calc(var(--k-symbol-avatar-size, 32px) * 0.44);
+  font-weight: var(--weight-bold);
+  line-height: 1;
+  user-select: none;
+}
+
+.k-symbol-avatar__logo {
+  position: absolute;
+  inset: 0;
+  inline-size: 100%;
+  block-size: 100%;
+  object-fit: cover;
+  opacity: 0;
+  transition: opacity var(--dur-fast) var(--ease-out);
+}
+
+.k-symbol-avatar[data-logo] {
+  background: transparent;
+  color: transparent;
+}
+
+/* Some company logos have a transparent background: they sit on white, as on their own sites. */
+.k-symbol-avatar[data-logo][data-kind='company'] {
+  background: #ffffff;
+}
+
+.k-symbol-avatar[data-logo] .k-symbol-avatar__logo {
+  opacity: 1;
+}

@@ -3,19 +3,24 @@
  *
  * The wording here is what the UI shows next to prices, so it must stay accurate:
  *
- *  - Yahoo Finance prices can lag the exchange. They are never described as live or real-time.
- *  - Binance prices (futures and spot, each with its own stream) are described as real-time only
- *    while that market's stream is connected and delivering (`isStreamLive(source)`). Whenever it
- *    is not, they are fetched every few seconds and described so.
+ *  - Yahoo Finance, for US stocks, ETFs and indices, currency pairs and coins in US dollars:
+ *    described as real-time only while Yahoo's price stream is connected and delivering
+ *    (`isStreamLive('yahoo')`). Whenever it is not, they are fetched every 15 seconds and
+ *    described so.
+ *  - Yahoo Finance, for exchanges outside the US: Yahoo only has those prices with a delay set by
+ *    each exchange, so they are always described as delayed, streamed or not.
+ *  - Binance (futures and spot, each with its own stream): described as real-time only while that
+ *    market's stream is connected and delivering (`isStreamLive(source)`). Whenever it is not,
+ *    prices are fetched every few seconds and described so.
  *
- * Because Binance's descriptions change with the state of the streams, read them when needed
- * (`getDataSource`, `listDataSources`, `dataSourcesOf`) and read it again after
+ * Because the descriptions change with the state of the streams, read them when needed
+ * (`getDataSource`, `listDataSources`, `dataSourcesOf`) and read them again after
  * `subscribeDataSources` reports a change. `DATA_SOURCES` holds each provider's polled description.
  */
 import type { DataSourceId, DataSourceInfo } from '../types';
 import { isStreamLive, subscribeStreamState } from './stream';
-import type { StreamSource } from './stream';
 import { findInstrument } from './universe';
+import type { Instrument } from './universe';
 
 /** How often Binance quotes are fetched again. */
 const BINANCE_REFRESH_MS = 3_000;
@@ -26,12 +31,11 @@ const YAHOO_REFRESH_MS = 15_000;
 export const DATA_SOURCES: Readonly<Record<DataSourceId, DataSourceInfo>> = Object.freeze({
   yahoo: Object.freeze({
     id: 'yahoo',
-    kind: 'delayed',
+    kind: 'polled',
     name: 'Yahoo Finance',
-    note: 'delayed',
-    label: 'Yahoo Finance · delayed',
-    description:
-      'Market data from Yahoo Finance. Prices are polled every few seconds and can be delayed by 15 minutes or more depending on the exchange. Not for trading decisions.',
+    note: `${YAHOO_REFRESH_MS / 1000} s refresh`,
+    label: `Yahoo Finance · ${YAHOO_REFRESH_MS / 1000} s refresh`,
+    description: `Market data from Yahoo Finance. US stocks, ETFs and indices, currency pairs and coins are current when fetched, but they are fetched every ${YAHOO_REFRESH_MS / 1000} seconds rather than streamed right now, so the number on screen can be up to ${YAHOO_REFRESH_MS / 1000} seconds old. Not for trading decisions.`,
     refreshMs: YAHOO_REFRESH_MS,
   }),
   binance: Object.freeze({
@@ -53,6 +57,32 @@ export const DATA_SOURCES: Readonly<Record<DataSourceId, DataSourceInfo>> = Obje
     refreshMs: BINANCE_REFRESH_MS,
   }),
 } satisfies Record<DataSourceId, DataSourceInfo>);
+
+/**
+ * Yahoo Finance for exchanges outside the US: delayed by the exchange, whatever the stream does.
+ * Shown with those symbols; {@link listDataSources} describes Yahoo by its US prices.
+ */
+export const YAHOO_DELAYED: DataSourceInfo = Object.freeze({
+  id: 'yahoo',
+  kind: 'delayed',
+  name: 'Yahoo Finance',
+  note: 'delayed',
+  label: 'Yahoo Finance · delayed',
+  description:
+    'Shares and funds on exchanges outside the US, and the Russell 2000 and VIX indices, from Yahoo Finance. Yahoo only has their prices with a delay set by each exchange, usually 15 minutes or more, so a price here is behind the exchange. Not for trading decisions.',
+  refreshMs: YAHOO_REFRESH_MS,
+});
+
+/** Yahoo Finance's US prices while its stream is connected and delivering. */
+const YAHOO_STREAMED: DataSourceInfo = Object.freeze({
+  id: 'yahoo',
+  kind: 'live',
+  name: 'Yahoo Finance',
+  note: 'real-time',
+  label: 'Yahoo Finance · real-time',
+  description: `Market data from Yahoo Finance, streamed: US stocks, ETFs and indices, currency pairs and coins update as they trade, during regular hours. If the stream drops, prices are fetched every ${YAHOO_REFRESH_MS / 1000} seconds instead and this label changes to say so. Not for trading decisions.`,
+  refreshMs: YAHOO_REFRESH_MS,
+});
 
 /** Binance while its stream is connected and delivering. */
 const BINANCE_STREAMED: DataSourceInfo = Object.freeze({
@@ -76,22 +106,27 @@ const BINANCE_SPOT_STREAMED: DataSourceInfo = Object.freeze({
   refreshMs: BINANCE_REFRESH_MS,
 });
 
-const STREAMED: Readonly<Record<StreamSource, DataSourceInfo>> = { binance: BINANCE_STREAMED, 'binance-spot': BINANCE_SPOT_STREAMED };
+const STREAMED: Readonly<Record<DataSourceId, DataSourceInfo>> = { yahoo: YAHOO_STREAMED, binance: BINANCE_STREAMED, 'binance-spot': BINANCE_SPOT_STREAMED };
 
 function current(id: DataSourceId): DataSourceInfo {
-  return id !== 'yahoo' && isStreamLive(id) ? STREAMED[id] : DATA_SOURCES[id];
+  return isStreamLive(id) ? STREAMED[id] : DATA_SOURCES[id];
+}
+
+function currentFor(instrument: Instrument): DataSourceInfo {
+  return instrument.delayed ? YAHOO_DELAYED : current(instrument.source);
 }
 
 /**
- * Every provider as it is right now, in display order. Returns a new array; the objects are
- * shared and frozen.
+ * Every provider as it is right now, in display order, one entry each. Yahoo Finance is described
+ * by its US prices (exchanges elsewhere, and the Russell 2000 and VIX, are always {@link YAHOO_DELAYED}). Returns a new array;
+ * the objects are shared and frozen.
  */
 export function listDataSources(): DataSourceInfo[] {
   return [current('yahoo'), current('binance-spot'), current('binance')];
 }
 
 /**
- * Calls `listener` when a provider's description changes (a Binance stream connected or stopped
+ * Calls `listener` when a provider's description changes (a stream connected or stopped
  * delivering). Returns an unsubscribe function.
  */
 export function subscribeDataSources(listener: () => void): () => void {
@@ -105,18 +140,21 @@ export function subscribeDataSources(listener: () => void): () => void {
  * `useSyncExternalStore` snapshot with {@link subscribeDataSources}.
  */
 export function getDataSource(symbol: string): DataSourceInfo {
-  return current(findInstrument(symbol)?.source ?? 'yahoo');
+  const instrument = findInstrument(symbol);
+  return instrument ? currentFor(instrument) : current('yahoo');
 }
 
 /**
- * The providers behind a set of symbols, in display order and without repeats. Unknown tickers
- * are ignored; an empty result means none of the symbols is known.
+ * The descriptions behind a set of symbols, in display order and without repeats: Yahoo Finance
+ * can appear twice, as real-time (US) and as delayed (elsewhere). Unknown tickers are ignored; an
+ * empty result means none of the symbols is known.
  */
 export function dataSourcesOf(symbols: Iterable<string>): DataSourceInfo[] {
-  const used = new Set<DataSourceId>();
+  const used = new Set<DataSourceInfo>();
   for (const symbol of symbols) {
-    const source = findInstrument(symbol)?.source;
-    if (source) used.add(source);
+    const instrument = findInstrument(symbol);
+    if (instrument) used.add(currentFor(instrument));
   }
-  return listDataSources().filter((source) => used.has(source.id));
+  const order = [current('yahoo'), YAHOO_DELAYED, current('binance-spot'), current('binance')];
+  return order.filter((source) => used.has(source));
 }

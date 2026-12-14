@@ -87,6 +87,7 @@ const limiters: Record<DataSourceId, Limiter> = {
 /** The provider a request path belongs to. */
 export function sourceOfPath(path: string): DataSourceId {
   if (path.startsWith('/fapi/') || path.startsWith('/futures/data/')) return 'binance';
+  // Everything else is Yahoo Finance: /v8/finance/chart, /v8/finance/spark, /v1/finance/search.
   return path.startsWith('/api/v3/') ? 'binance-spot' : 'yahoo';
 }
 
@@ -199,6 +200,7 @@ function release(limiter: Limiter): void {
  * that mean the provider itself is unavailable (network, rate limit, server error, blocked
  * location) switch that provider's status to 'error'; any success switches it back to 'ok'.
  * Each Binance market's status also follows its stream: while that delivers, the status is 'ok'.
+ * Yahoo Finance's status follows its requests only.
  */
 export async function request(path: string, signal?: AbortSignal): Promise<unknown> {
   const source = sourceOfPath(path);
@@ -227,6 +229,9 @@ export async function request(path: string, signal?: AbortSignal): Promise<unkno
 /** A delivering stream is as good a sign of life as an answered request: record it now and then. */
 const STREAM_SUCCESS_MS = 2_000;
 onStreamEvent((_event, now, source) => {
+  // Yahoo's requests and its stream reach different hosts (the requests go through a proxy): its
+  // status follows the requests alone.
+  if (source === 'yahoo') return;
   const last = statuses[source].lastSuccessAt;
   if (statuses[source].state === 'ok' && last !== null && now - last < STREAM_SUCCESS_MS) return;
   setStatus(source, { state: 'ok', lastSuccessAt: now, message: null });

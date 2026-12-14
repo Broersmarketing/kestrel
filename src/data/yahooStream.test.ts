@@ -1,0 +1,189 @@
+import {
+  fetchCandles,
+  getDataSource,
+  getLiveCandle,
+  getQuote,
+  getSymbol,
+  isStreamLive,
+  listDataSources,
+  runTasksNow,
+  searchWorldwide,
+} from './index';
+import { NOW_OPEN, encodePricingMessage, installFakeSources, installFakeYahooStream } from './testing';
+import type { FakeSources, FakeYahooSocket, FakeYahooStream } from './testing';
+import { yahooStreamId } from './stream';
+import { decodePricingMessage } from './yahooStream';
+
+let fake: FakeSources;
+let stream: FakeYahooStream;
+let now = NOW_OPEN;
+
+async function settle(): Promise<void> {
+  for (let i = 0; i < 30; i += 1) await Promise.resolve();
+}
+
+async function poll(): Promise<void> {
+  runTasksNow();
+  await settle();
+}
+
+function advance(ms: number): void {
+  now += ms;
+  vi.setSystemTime(now);
+}
+
+/** Wants the AAPL quote, waits for its first batch, lets the app connect, accepts and delivers a heartbeat. */
+async function connect(): Promise<FakeYahooSocket> {
+  getQuote('AAPL');
+  await poll();
+  await poll();
+  const socket = stream.socket();
+  socket.accept();
+  socket.pushPrice('BTCUSD');
+  await settle();
+  return socket;
+}
+
+beforeEach(() => {
+  now = NOW_OPEN;
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(now);
+  fake = installFakeSources();
+  stream = installFakeYahooStream();
+});
+
+afterEach(() => {
+  stream.uninstall();
+  fake.uninstall();
+  vi.useRealTimers();
+});
+
+describe('decodePricingMessage', () => {
+  it('reads a message as Yahoo Finance sends it', () => {
+    // Captured from wss://streamer.finance.yahoo.com: NVDA before the US open.
+    const message = decodePricingMessage('{"type":"pricing","message":"CgROVkRBFT0K/0IYkOiqzc5oKgNOTVMwCDgARcp/ALxlAOAjvNgBBPUCAOAjvP0Cyn8AvA=="}');
+    expect(message).toMatchObject({ ticker: 'NVDA', marketHours: 'pre', dayVolume: null });
+    expect(message?.price).toBeCloseTo(127.52, 2);
+    expect(message?.time).toBe(Date.UTC(2026, 11, 14, 13, 54, 29));
+  });
+
+  it('round-trips every field the app reads', () => {
+    const time = Date.UTC(2026, 11, 14, 15, 0, 1, 250);
+    const decoded = decodePricingMessage(encodePricingMessage({ ticker: 'ASML.AS', price: 1221.2, time, marketHours: 1, dayVolume: 455_526 }));
+    expect(decoded).toEqual({ ticker: 'ASML.AS', price: expect.closeTo(1221.2, 3), time, marketHours: 'regular', dayVolume: 455_526 });
+  });
+
+  it('rejects anything that is not a usable price', () => {
+    expect(decodePricingMessage('not json')).toBeNull();
+    expect(decodePricingMessage('{"type":"other","message":"CgRBQVBM"}')).toBeNull();
+    expect(decodePricingMessage('{"type":"pricing","message":"%%%"}')).toBeNull();
+    // Only an id, no price or time.
+    expect(decodePricingMessage('{"type":"pricing","message":"CgRBQVBM"}')).toBeNull();
+    // Truncated in the middle of the price.
+    expect(decodePricingMessage('{"type":"pricing","message":"CgRBQVBMFQAA"}')).toBeNull();
+    expect(decodePricingMessage(42)).toBeNull();
+  });
+});
+
+describe('Yahoo Finance stream', () => {
+  it('subscribes to the symbols on screen plus round-the-clock heartbeats, under the ids the stream uses', async () => {
+    getQuote('AAPL');
+    getQuote('USDJPY');
+    getQuote('SPX');
+    await poll();
+    const socket = stream.socket();
+    expect(socket.url).toBe('wss://streamer.finance.yahoo.com/?version=2');
+    socket.accept();
+    expect(socket.ids()).toEqual(['AAPL', 'BTC-USD', 'ETH-USD', 'EURUSD=X', 'JPY=X', 'SOL-USD', '^GSPC']);
+    expect(yahooStreamId('USDCAD=X')).toBe('CAD=X');
+    expect(yahooStreamId('EURUSD=X')).toBe('EURUSD=X');
+    expect(yahooStreamId('BRK-B')).toBe('BRK-B');
+  });
+
+  it('calls US prices real-time only while messages arrive, and never the exchanges abroad', async () => {
+    const [asml] = await searchWorldwide('asml.as');
+    expect(asml?.symbol).toBe('ASML.AS');
+    expect(getDataSource('AAPL')).toMatchObject({ kind: 'polled', label: 'Yahoo Finance · 15 s refresh' });
+
+    getQuote('AAPL');
+    await poll();
+    const socket = stream.socket();
+    socket.accept();
+    expect(isStreamLive('yahoo')).toBe(false);
+    socket.pushPrice('BTCUSD');
+    expect(isStreamLive('yahoo')).toBe(true);
+    expect(getDataSource('AAPL')).toMatchObject({ kind: 'live', label: 'Yahoo Finance · real-time' });
+    expect(getDataSource('EURUSD').kind).toBe('live');
+    expect(listDataSources()[0].label).toBe('Yahoo Finance · real-time');
+    // Delayed by the exchange, streamed or not.
+    expect(getDataSource('ASML.AS')).toMatchObject({ kind: 'delayed', label: 'Yahoo Finance · delayed' });
+    // Yahoo Finance has these two indices only 15 minutes late, on the stream too; the others are current.
+    expect(getDataSource('VIX').kind).toBe('delayed');
+    expect(getDataSource('RUT').kind).toBe('delayed');
+    expect(getDataSource('SPX').kind).toBe('live');
+
+    // Quiet for longer than the live window: no longer real-time.
+    advance(13_000);
+    await poll();
+    expect(isStreamLive('yahoo')).toBe(false);
+    expect(getDataSource('AAPL').label).toBe('Yahoo Finance · 15 s refresh');
+  });
+
+  it('moves the quote with each regular-hours price and ignores pre-market and after-hours prices', async () => {
+    const socket = await connect();
+    const before = getQuote('AAPL');
+    expect(before).not.toBeNull();
+    const price = Math.round((before!.price + 1.23) * 100) / 100;
+
+    advance(1_000);
+    socket.pushPrice('AAPL', { price, time: now });
+    expect(getQuote('AAPL')).toMatchObject({ price, time: now, change: Math.round((price - before!.prevClose) * 100) / 100 });
+
+    socket.pushPrice('AAPL', { price: price + 5, time: now + 1, marketHours: 2 });
+    socket.pushPrice('AAPL', { price: price + 5, time: now + 2, marketHours: 0 });
+    expect(getQuote('AAPL')?.price).toBe(price);
+
+    // An older price than the one shown is ignored too.
+    socket.pushPrice('AAPL', { price: price - 3, time: now - 5_000 });
+    expect(getQuote('AAPL')?.price).toBe(price);
+
+    // The next batch keeps the streamed price: it is newer than the batch's last point.
+    advance(16_000);
+    await poll();
+    expect(getQuote('AAPL')?.price).toBe(price);
+  });
+
+  it('finds the instrument behind a currency pair against the dollar by the stream id', async () => {
+    getQuote('USDJPY');
+    const socket = await connect();
+    const price = 151.234;
+    socket.pushPrice('USDJPY', { price, time: now });
+    expect(getQuote('USDJPY')?.price).toBe(price);
+  });
+
+  it('asks for a new batch when a price belongs to a session after the one the quote describes', async () => {
+    const socket = await connect();
+    const sparks = (): number => fake.requests.filter((path) => path.startsWith('/v8/finance/spark')).length;
+    const asked = sparks();
+    const quote = getQuote('AAPL')!;
+    // Far past this session's end: the next trading day.
+    socket.pushPrice('AAPL', { price: quote.price + 10, time: now + 24 * 3_600_000 });
+    expect(getQuote('AAPL')?.price).toBe(quote.price);
+    await poll();
+    expect(sparks()).toBe(asked + 1);
+  });
+
+  it('folds the streamed price into the forming chart bar', async () => {
+    const socket = await connect();
+    await fetchCandles('AAPL', '5m');
+    const bar = getLiveCandle('AAPL', '5m');
+    const price = Math.round((bar.high + 2) * 100) / 100;
+    socket.pushPrice('AAPL', { price, time: Math.max(now, bar.time) });
+    expect(getLiveCandle('AAPL', '5m')).toMatchObject({ close: price, high: price, open: bar.open });
+  });
+
+  it('describes a symbol found abroad as an instrument of its own exchange', async () => {
+    await searchWorldwide('toyota');
+    expect(getSymbol('7203.T')).toMatchObject({ exchange: 'TOKYO', session: 'jpx', currency: 'JPY', tradable: false, assetClass: 'stock' });
+  });
+});

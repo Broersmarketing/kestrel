@@ -4,6 +4,7 @@ import { Icon, Tooltip, VisuallyHidden, ariaKeyShortcut, cx } from '../../ui';
 import { openSymbolSearch } from '../search/openSymbolSearch';
 import { HOTKEYS } from '../settings/shortcuts';
 import { SourceLogo } from '../common/SourceLogo';
+import { SymbolAvatar } from '../common/SymbolAvatar';
 
 /** Props for {@link SymbolButton}. */
 export interface SymbolButtonProps {
@@ -18,7 +19,8 @@ export interface SymbolButtonProps {
 export function SymbolButton({ fill = false, className }: SymbolButtonProps) {
   const symbol = useChartStore((state) => state.symbol);
   const searchOpen = useUiStore((state) => state.symbolSearchOpen);
-  const name = getSymbol(symbol)?.name;
+  const info = getSymbol(symbol);
+  const name = info?.name;
   return (
     <Tooltip content="Search symbols" shortcut={HOTKEYS.search[0]} placement="bottom">
       <button
@@ -31,6 +33,7 @@ export function SymbolButton({ fill = false, className }: SymbolButtonProps) {
       >
         <Icon name="search" size={14} className="k-symbol-btn__icon" />
         <VisuallyHidden>Symbol: </VisuallyHidden>
+        {info ? <SymbolAvatar info={info} size={20} className="k-symbol-btn__avatar" /> : null}
         <span className="k-symbol-btn__ticker">
           {symbol}
           <SourceLogo symbol={symbol} />

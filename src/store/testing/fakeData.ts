@@ -7,6 +7,7 @@
  * Not part of the public store API and never imported by application code.
  */
 // The real descriptions of the data sources: plain constants, so the labels in tests match the app's.
+import { getSessionSpec } from '../../data/sessions';
 import { DATA_SOURCES } from '../../data/sources';
 import type { AssetClass, DataSourceId, DataSourceInfo, Quote, SessionId, SymbolInfo } from '../../types';
 
@@ -169,6 +170,16 @@ export const fakeDataModule = {
   getDataStatus: (_source?: DataSourceId): { state: 'idle' | 'ok' | 'error'; lastSuccessAt: number | null; message: string | null } => IDLE_STATUS,
   subscribeDataStatus: (): (() => void) => () => {},
   retryQuotesNow: (): void => {},
+  // The real exchange calendar: plain data, no network.
+  getSessionSpec,
+  // No logos: rows show their letter.
+  logoUrl: (): string | null => null,
+  // The fake universe never grows: the worldwide search finds nothing.
+  getUniverseVersion: (): number => 0,
+  subscribeUniverse: (): (() => void) => () => {},
+  canSearchWorldwide: (): boolean => false,
+  searchWorldwide: async (): Promise<SymbolInfo[]> => [],
+  adoptSymbol: async (): Promise<void> => {},
   listSymbols(): SymbolInfo[] {
     guard();
     return [...FAKE_SYMBOLS];

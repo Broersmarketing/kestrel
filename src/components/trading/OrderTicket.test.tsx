@@ -297,7 +297,7 @@ describe('session state', () => {
     session.next = { at: Date.now() + 60 * 60 * 1000, opens: false };
     render(<OrderTicket />);
 
-    expect(screen.getByText('Yahoo Finance · delayed')).toBeInTheDocument();
+    expect(screen.getByText('Yahoo Finance · 15 s refresh')).toBeInTheDocument();
     expect(screen.getByText('Last price')).toBeInTheDocument();
     expect(screen.getByText('200.00')).toBeInTheDocument();
     expect(screen.queryByText('Bid')).not.toBeInTheDocument();
@@ -347,7 +347,7 @@ describe('view-only instruments', () => {
     expect(screen.queryByRole('spinbutton')).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /at market/i })).not.toBeInTheDocument();
     // The price stays visible and labelled with its source.
-    expect(screen.getByText('Yahoo Finance · delayed')).toBeInTheDocument();
+    expect(screen.getByText('Yahoo Finance · 15 s refresh')).toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: 'Chart SPY' }));
 

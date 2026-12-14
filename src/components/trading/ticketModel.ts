@@ -4,7 +4,7 @@
  * paper-trading engine's own helpers (accountSummary, matchPrice, alignToTick, ...), so the
  * ticket can never disagree with what the engine does when the order is placed.
  */
-import { getSymbol } from '../../data';
+import { getSymbol, searchSymbols } from '../../data';
 import { formatPrice, formatQty } from '../../lib/format';
 import { accountSummary, alignToTick, matchPrice, roundMoney, roundQty } from '../../store';
 import type { Order, OrderDraft, OrderSide, OrderType, Position, QuoteMap, TradingState } from '../../store';
@@ -191,8 +191,35 @@ export interface TradableAlternative {
   related: boolean;
 }
 
-/** Suggests a tradable instrument for a view-only one (SPY for SPX), or null when there is none. */
+/** A company name without legal-form and ADR noise, for matching listings of one company: 'shell plc'. */
+function companyKey(name: string): string {
+  return name
+    .toLowerCase()
+    .replace(/\b(adr|ads|american depositary (shares?|receipts?))\b/g, '')
+    .replace(/[.,()]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+/** The same company's tradable listing in US dollars (ASML for ASML.AS), or undefined. */
+function dollarListing(symbol: Pick<SymbolInfo, 'symbol'>): SymbolInfo | undefined {
+  const info = getSymbol(symbol.symbol);
+  if (!info || info.assetClass === 'index' || info.currency === 'USD') return undefined;
+  const key = companyKey(info.name);
+  if (key === '') return undefined;
+  return searchSymbols(info.name.split(/\s+/)[0] ?? '', { assetClass: info.assetClass, limit: 50 }).find(
+    (candidate) => candidate.symbol !== info.symbol && candidate.tradable && candidate.currency === 'USD' && companyKey(candidate.name) === key,
+  );
+}
+
+/**
+ * Suggests a tradable instrument for a view-only one, or null when there is none: the fund that
+ * follows an index (SPY for SPX), the same company's US dollar listing for a share listed abroad
+ * (ASML for ASML.AS), or SPY to practise with.
+ */
 export function tradableAlternative(symbol: Pick<SymbolInfo, 'symbol'>): TradableAlternative | null {
+  const sameCompany = dollarListing(symbol);
+  if (sameCompany) return { symbol: sameCompany, related: true };
   const mapped = Object.hasOwn(INDEX_PROXIES, symbol.symbol) ? INDEX_PROXIES[symbol.symbol] : undefined;
   for (const candidate of [mapped, FALLBACK_PROXY]) {
     if (!candidate) continue;

@@ -346,7 +346,9 @@ export function validateOrder(
       'symbol',
       symbol.assetClass === 'index'
         ? 'Indices are view-only and cannot be paper-traded.'
-        : `${symbol.symbol} cannot be paper-traded.`,
+        : symbol.currency !== 'USD'
+          ? `${symbol.symbol} is priced in ${symbol.currency}; the paper account counts prices as US dollars, so it cannot be paper-traded.`
+          : `${symbol.symbol} cannot be paper-traded.`,
     );
   }
   if (!ORDER_SIDES.includes(draft.side)) return orderError('side', 'Choose buy or sell.');

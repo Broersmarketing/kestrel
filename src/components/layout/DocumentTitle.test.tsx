@@ -41,10 +41,10 @@ afterEach(() => {
 });
 
 describe('formatDocumentTitle', () => {
-  it('shows ticker, price and signed change, and says the data is delayed', () => {
-    expect(formatDocumentTitle('AAPL', quote({}))).toBe('AAPL 231.40 +0.52% – Kestrel (delayed)');
-    expect(formatDocumentTitle('EURUSD', quote({ symbol: 'EURUSD', price: 1.15154, changePct: -0.031 }))).toBe('EURUSD 1.15154 −0.03% – Kestrel (delayed)');
-    expect(formatDocumentTitle('AAPL', null)).toBe('AAPL – Kestrel (delayed)');
+  it('shows ticker, price and signed change, and says how fresh the data is', () => {
+    expect(formatDocumentTitle('AAPL', quote({}))).toBe('AAPL 231.40 +0.52% – Kestrel (15 s refresh)');
+    expect(formatDocumentTitle('EURUSD', quote({ symbol: 'EURUSD', price: 1.15154, changePct: -0.031 }))).toBe('EURUSD 1.15154 −0.03% – Kestrel (15 s refresh)');
+    expect(formatDocumentTitle('AAPL', null)).toBe('AAPL – Kestrel (15 s refresh)');
   });
 });
 
@@ -65,7 +65,7 @@ describe('DocumentTitle', () => {
     act(() => {
       vi.advanceTimersByTime(1000);
     });
-    expect(document.title).toMatch(/^MSFT [\d,.]+ [+−]?\d+\.\d{2}% – Kestrel \(delayed\)$/);
+    expect(document.title).toMatch(/^MSFT [\d,.]+ [+−]?\d+\.\d{2}% – Kestrel \(15 s refresh\)$/);
 
     unmount();
     expect(document.title).toBe('Original');
@@ -79,7 +79,7 @@ describe('DocumentTitle before any price has arrived', () => {
     source = installFakeSources();
     document.title = 'Original';
     const { unmount } = render(<DocumentTitle />);
-    expect(document.title).toBe('AAPL – Kestrel (delayed)');
+    expect(document.title).toBe('AAPL – Kestrel (15 s refresh)');
     unmount();
   });
 });

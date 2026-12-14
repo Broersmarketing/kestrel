@@ -48,7 +48,7 @@ afterEach(() => {
 
 describe('data sources', () => {
   it('names the provider of each symbol without calling either one live', () => {
-    expect(getDataSource('AAPL')).toMatchObject({ id: 'yahoo', kind: 'delayed', label: 'Yahoo Finance · delayed' });
+    expect(getDataSource('AAPL')).toMatchObject({ id: 'yahoo', kind: 'polled', label: 'Yahoo Finance · 15 s refresh' });
     expect(getDataSource('BTCUSD').id).toBe('yahoo');
     expect(getDataSource('btc-perp')).toMatchObject({ id: 'binance', kind: 'polled', name: 'Binance', refreshMs: PERP_QUOTE_POLL_MS });
     expect(getDataSource('NOPE').id).toBe('yahoo');

@@ -14,16 +14,20 @@
  * While Binance's stream is connected (see stream.ts) it pushes the forming bar of a series that
  * is being read several times a second; the periodic re-read then only runs as an occasional
  * cross-check, and returns to its normal pace by itself when the stream stops delivering.
+ *
+ * Yahoo's stream pushes prices, not bars: the newest price is folded into the forming bar (see
+ * `getLiveCandle`), and a price that belongs to a later bar than the newest one loaded makes the
+ * series re-read its newest bars at once instead of at the next periodic refresh.
  */
 import type { Candle, Interval } from '../types';
 import { INTERVAL_MS, isIntraday } from '../types';
 import { peekLastTrade } from './quotes';
 import { notifyDataChanged, notifyDataChangedSoon, registerTask, want } from './scheduler';
-import { isStreamLive, onStreamEvent, subscribeStreamState, wantStream } from './stream';
+import { isStreamLive, onStreamEvent, subscribeStreamState, wantStream, yahooStreamId } from './stream';
 import type { StreamSource } from './stream';
 import { request, withAbort } from './transport';
 import { KLINE_LIMITS, klineStreamName, klinesPath, parseKlines, roundCandle } from './binance';
-import { binanceMarket, findInstrument, findInstrumentByTicker, requireInstrument, unknownSymbolMessage } from './universe';
+import { binanceMarket, findInstrument, findInstrumentByTicker, findYahooInstrumentByStreamId, requireInstrument, unknownSymbolMessage } from './universe';
 import type { Instrument } from './universe';
 import { chartPath, parseChart, repairDailyForexCloses } from './yahoo';
 
@@ -44,6 +48,8 @@ const BINANCE_TAIL_RETRY_MS = 10_000;
 const STREAM_FRESH_MS = 5_000;
 /** Binance: how often a streamed series is still re-read, as a cross-check. */
 const BINANCE_STREAMED_TAIL_MS = 60_000;
+/** Yahoo: a streamed price past the newest bar triggers a re-read, at most this often per series. */
+const YAHOO_NEW_BAR_GAP_MS = 3_000;
 
 /** Yahoo: calendar days fetched per request. */
 const CHUNK_DAYS: Record<Interval, number> = { '1m': 7, '5m': 20, '15m': 59, '1h': 120, '4h': 365, '1D': 3650, '1W': Infinity };
@@ -263,7 +269,8 @@ export function getLiveCandle(symbol: string, interval: Interval, _now?: number)
   const key = keyOf(instrument.symbol, interval);
   wanted.set(key, { instrument, interval, at: Date.now() });
   want();
-  if (instrument.source !== 'yahoo') wantStream(klineStreamName(instrument.ticker, interval), instrument.source);
+  if (instrument.source === 'yahoo') wantStream(yahooStreamId(instrument.ticker), 'yahoo');
+  else wantStream(klineStreamName(instrument.ticker, interval), instrument.source);
   const series = cache.get(key);
   const bars = series?.bars;
   const last = bars && bars.length > 0 ? bars[bars.length - 1] : undefined;
@@ -363,6 +370,20 @@ registerTask((now) => {
   }
 });
 
+/** A Yahoo price past the newest loaded bar: a new bar has begun, so re-read the newest bars now. */
+onStreamEvent((event, now, source) => {
+  if (source !== 'yahoo' || event.type !== 'price' || event.marketHours !== 'regular') return;
+  const instrument = findYahooInstrumentByStreamId(event.ticker);
+  if (!instrument) return;
+  for (const entry of wanted.values()) {
+    if (entry.instrument !== instrument || !isIntraday(entry.interval)) continue;
+    const series = cache.get(keyOf(instrument.symbol, entry.interval));
+    const last = series?.bars[series.bars.length - 1];
+    if (!series || !last || event.time < last.time + INTERVAL_MS[entry.interval]) continue;
+    if (now - series.tailAt >= YAHOO_NEW_BAR_GAP_MS) series.tailAt = 0;
+  }
+});
+
 /** A bar pushed by the stream: the newest bar of its series as of this instant. */
 onStreamEvent((event, now, source) => {
   if (event.type !== 'kline') return;
@@ -395,7 +416,7 @@ onStreamEvent((event, now, source) => {
 
 // After a stream (re)connects, bars may have been missed while it was away: re-read every tail of
 // that market once.
-const wasLive: Record<StreamSource, boolean> = { binance: false, 'binance-spot': false };
+const wasLive: Record<Exclude<StreamSource, 'yahoo'>, boolean> = { binance: false, 'binance-spot': false };
 subscribeStreamState(() => {
   for (const source of ['binance', 'binance-spot'] as const) {
     const live = isStreamLive(source);

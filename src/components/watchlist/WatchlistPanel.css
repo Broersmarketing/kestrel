@@ -139,6 +139,8 @@
 
 /* Rows */
 .k-wl__row {
+  /* The row's background, also used for the ring around the source badge. */
+  --k-wl-row-bg: var(--bg-surface);
   position: relative;
   display: grid;
   grid-column: 1 / -1;
@@ -156,20 +158,24 @@
   -webkit-tap-highlight-color: transparent;
 }
 .k-wl__row:hover {
-  background: var(--bg-hover);
+  --k-wl-row-bg: var(--bg-hover);
+  background: var(--k-wl-row-bg);
 }
 .k-wl__row:active {
-  background: var(--bg-active);
+  --k-wl-row-bg: var(--bg-active);
+  background: var(--k-wl-row-bg);
 }
 .k-wl__row:focus-visible {
   outline: 2px solid var(--focus-ring);
   outline-offset: -2px;
 }
 .k-wl__row[aria-current='true'] {
-  background: var(--bg-raised);
+  --k-wl-row-bg: var(--bg-raised);
+  background: var(--k-wl-row-bg);
 }
 .k-wl__row[aria-current='true']:hover {
-  background: var(--bg-hover);
+  --k-wl-row-bg: var(--bg-hover);
+  background: var(--k-wl-row-bg);
 }
 /* The charted symbol: an accent bar on the leading edge (aria-current says the same to assistive tech). */
 .k-wl__row[aria-current='true']::before {
@@ -190,8 +196,35 @@
   display: flex;
   grid-row: 1 / span 2;
   grid-column: 1;
+  align-items: center;
+  gap: var(--space-2);
+}
+/* The coin's logo, or the symbol's letter, with the data source's logo on its corner. */
+.k-wl__mark {
+  position: relative;
+  display: flex;
+  flex: none;
+}
+.k-wl__avatar {
+  --k-symbol-avatar-size: 28px;
+}
+.k-wl__badge {
+  position: absolute;
+  inset-block-end: -2px;
+  inset-inline-end: -3px;
+  margin: 0;
+  border-radius: 50%;
+  box-shadow: 0 0 0 2px var(--k-wl-row-bg);
+}
+.k-wl__badge > svg {
+  border-radius: 50%;
+}
+.k-wl__text {
+  display: flex;
+  flex: 1;
   flex-direction: column;
   gap: 1px;
+  min-inline-size: 0;
 }
 .k-wl__spark {
   display: flex;
@@ -224,20 +257,21 @@
 
 .k-wl__line {
   display: flex;
+  /* A tag that does not fit wraps onto a second line, which is cut off: it goes whole instead of half. */
+  flex-wrap: wrap;
   align-items: center;
-  gap: 6px;
+  gap: 0 6px;
+  block-size: 16px;
   min-inline-size: 0;
   overflow: hidden;
   white-space: nowrap;
-}
-.k-wl__source {
-  margin-inline-start: 0;
 }
 .k-wl__ticker {
   flex: none;
   color: var(--text);
   font-weight: var(--weight-bold);
-  line-height: var(--leading-tight);
+  /* The line's full height, so nothing of a wrapped tag shows under it. */
+  line-height: 16px;
   letter-spacing: 0.01em;
 }
 .k-wl__tag {
@@ -384,6 +418,14 @@
   /* The "closed" caption stays; only the line goes. */
   .k-wl .k-spark {
     display: none;
+  }
+  /* The round icon goes too; the source's logo stays, in front of the ticker. */
+  .k-wl__avatar {
+    display: none;
+  }
+  .k-wl__badge {
+    position: static;
+    box-shadow: none;
   }
   .k-wl__count {
     display: none;

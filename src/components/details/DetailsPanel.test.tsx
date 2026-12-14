@@ -112,7 +112,7 @@ describe('DetailsPanel for a stock', () => {
     expect(screen.getByText('vs previous close')).toBeInTheDocument();
     expect(screen.getByText('Market open')).toBeInTheDocument();
     expect(screen.getByText('closes in 3h 10m')).toBeInTheDocument();
-    expect(screen.getByText('Yahoo Finance · delayed')).toBeInTheDocument();
+    expect(screen.getByText('Yahoo Finance · 15 s refresh')).toBeInTheDocument();
   });
 
   it('shows no bid, ask or spread: the data source has no order book', async () => {

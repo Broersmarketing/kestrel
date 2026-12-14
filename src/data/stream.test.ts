@@ -140,10 +140,10 @@ describe('connection', () => {
     expect(getDataSource('BTC-PERP')).toBe(getDataSource('ETH-PERP'));
     expect(getDataSource('BTC-PERP').description).toMatch(/streamed from the exchange/);
     // Only the futures stream delivers: Binance spot is still polled.
-    expect(listDataSources().map((source) => source.kind)).toEqual(['delayed', 'polled', 'live']);
+    expect(listDataSources().map((source) => source.kind)).toEqual(['polled', 'polled', 'live']);
     // Yahoo Finance is never described that way.
-    expect(getDataSource('AAPL')).toMatchObject({ kind: 'delayed', label: 'Yahoo Finance · delayed' });
-    expect(getDataSource('BTCUSD').kind).toBe('delayed');
+    expect(getDataSource('AAPL')).toMatchObject({ kind: 'polled', label: 'Yahoo Finance · 15 s refresh' });
+    expect(getDataSource('BTCUSD').kind).toBe('polled');
     stop();
   });
 

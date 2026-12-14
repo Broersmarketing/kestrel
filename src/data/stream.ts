@@ -1,31 +1,42 @@
 /**
- * Binance's market-data streams: one WebSocket per market (futures for the perpetuals, spot for
- * the spot pairs), each opened only while something on screen needs it.
+ * The market-data streams: one WebSocket per market, each opened only while something on screen
+ * needs it.
+ *
+ *  - 'binance':      Binance futures, for the perpetuals
+ *  - 'binance-spot': Binance spot, for the spot pairs
+ *  - 'yahoo':        Yahoo Finance's price stream, for every Yahoo Finance symbol (stocks, ETFs,
+ *                    currency pairs, coins in US dollars, indices). It carries the last price of
+ *                    each subscribed ticker. US exchanges, currencies and coins arrive in real time;
+ *                    other exchanges arrive with the same delay Yahoo applies everywhere else.
  *
  * Callers say which streams they want (`wantStream`, again and again for as long as they do) and
  * listen for the events (`onStreamEvent`, which also says which market an event came from: the
- * same ticker, e.g. BTCUSDT, exists on both). A scheduler task opens a market's socket when one
- * of its streams is wanted, subscribes and unsubscribes as wants come and go, reconnects with a
- * growing pause after a failure, and closes the socket when nothing is wanted or the tab has been
- * in the background for a while.
+ * same ticker, e.g. BTCUSDT, exists on both Binance markets). A scheduler task opens a market's
+ * socket when one of its streams is wanted, subscribes and unsubscribes as wants come and go,
+ * reconnects with a growing pause after a failure, and closes the socket when nothing is wanted or
+ * the tab has been in the background for a while.
  *
  * The stream is an addition to polling, never a replacement for it: the caches keep their polling
  * code and only skip a request while the stream is delivering that figure. When the stream cannot
  * be opened or goes quiet, polling resumes by itself within seconds.
  *
  * `isStreamLive(source)` is what allows the UI to call that market's prices real-time, so it is
- * strict: the socket must be open and a market-data message must have arrived in the last few
- * seconds. To tell a delivering connection from a silent one even when the wanted markets are not
- * trading, one busy stream is always part of the subscription: Bitcoin's mark price on futures
- * (every second), Bitcoin's daily candlestick on spot (every two seconds).
+ * strict: the socket must be open and a market-data message must have arrived within the market's
+ * live window. To tell a delivering connection from a silent one even when the wanted markets are
+ * not trading, busy streams are always part of the subscription: Bitcoin's mark price on futures
+ * (every second), Bitcoin's daily candlestick on spot (every two seconds), and on Yahoo three coins
+ * (about every five seconds, around the clock) and the euro (about every second on weekdays).
  *
- * Endpoints: wss://fstream.binance.com/market/stream (futures; host: VITE_BINANCE_WS) and
+ * Endpoints: wss://fstream.binance.com/market/stream (futures; host: VITE_BINANCE_WS),
  * wss://data-stream.binance.vision/stream (spot, Binance's market-data-only host;
- * host: VITE_BINANCE_SPOT_WS).
+ * host: VITE_BINANCE_SPOT_WS) and wss://streamer.finance.yahoo.com/?version=2 (Yahoo Finance;
+ * URL: VITE_YAHOO_WS). All three accept connections from any web page, so no proxy is involved.
  */
 import { klineStreamName, markPriceStreamName, parseStreamMessage } from './binance';
 import type { StreamEvent } from './binance';
 import { registerTask, want } from './scheduler';
+import { decodePricingMessage } from './yahooStream';
+import type { PricingMessage } from './yahooStream';
 import type { DataSourceId } from '../types';
 
 /** The part of a WebSocket this module uses. `onmessage` receives the text of one message. */
@@ -47,17 +58,28 @@ const WANTED_MS = 8_000;
 const IDLE_CLOSE_MS = 20_000;
 /** The socket is closed after the tab has been in the background this long. */
 const HIDDEN_CLOSE_MS = 15_000;
-/** Live means: a market-data message arrived within this window. */
+/** Binance: live means a market-data message arrived within this window. */
 const LIVE_WINDOW_MS = 5_000;
-/** An open socket that has delivered nothing for this long is replaced. */
+/** Binance: an open socket that has delivered nothing for this long is replaced. */
 const STALE_MS = 15_000;
+/** Yahoo: its busiest round-the-clock tickers update about every five seconds, so its windows are wider. */
+const YAHOO_LIVE_WINDOW_MS = 12_000;
+const YAHOO_STALE_MS = 30_000;
 const CONNECT_TIMEOUT_MS = 10_000;
 const FIRST_RETRY_MS = 1_000;
 const MAX_RETRY_MS = 30_000;
 /** Binance accepts at most this many streams in one subscribe request. */
 const MAX_PARAMS = 200;
-/** The Binance markets that have a stream. */
-export type StreamSource = Extract<DataSourceId, 'binance' | 'binance-spot'>;
+/** The markets that have a stream. */
+export type StreamSource = Extract<DataSourceId, 'binance' | 'binance-spot' | 'yahoo'>;
+
+/** A price pushed by Yahoo Finance's stream. `ticker` is the stream's id (see {@link yahooStreamId}). */
+export interface PriceEvent extends PricingMessage {
+  type: 'price';
+}
+
+/** Anything a stream delivers: Binance's candlesticks and mark prices, Yahoo's prices. */
+export type MarketEvent = StreamEvent | PriceEvent;
 
 const env = import.meta.env as Record<string, string | boolean | undefined>;
 
@@ -68,14 +90,70 @@ function hostFrom(name: string, fallback: string): string {
 
 interface MarketConfig {
   url: () => string;
-  /** A stream that produces messages whether or not the wanted markets trade: proof the connection delivers. */
-  heartbeat: string;
+  /** Streams that produce messages whether or not the wanted markets trade: proof the connection delivers. */
+  heartbeat: readonly string[];
+  /** The text messages that subscribe to (or unsubscribe from) these streams. */
+  subscribe: (names: readonly string[], id: () => number) => string[];
+  unsubscribe: (names: readonly string[], id: () => number) => string[];
+  /** The market-data event in one received message, or null for anything else. */
+  parse: (data: string) => MarketEvent | null;
+  liveWindowMs: number;
+  staleMs: number;
 }
 
+/** Binance accepts at most MAX_PARAMS streams per request, each request with its own id. */
+function binanceRequests(method: 'SUBSCRIBE' | 'UNSUBSCRIBE', names: readonly string[], id: () => number): string[] {
+  const out: string[] = [];
+  for (let i = 0; i < names.length; i += MAX_PARAMS) out.push(JSON.stringify({ method, params: names.slice(i, i + MAX_PARAMS), id: id() }));
+  return out;
+}
+
+function parseBinance(data: string): MarketEvent | null {
+  try {
+    return parseStreamMessage(JSON.parse(data));
+  } catch {
+    return null;
+  }
+}
+
+function parseYahoo(data: string): MarketEvent | null {
+  const message = decodePricingMessage(data);
+  return message ? { type: 'price', ...message } : null;
+}
+
+const binanceConfig = (url: () => string, heartbeat: string): MarketConfig => ({
+  url,
+  heartbeat: [heartbeat],
+  subscribe: (names, id) => binanceRequests('SUBSCRIBE', names, id),
+  unsubscribe: (names, id) => binanceRequests('UNSUBSCRIBE', names, id),
+  parse: parseBinance,
+  liveWindowMs: LIVE_WINDOW_MS,
+  staleMs: STALE_MS,
+});
+
 const MARKETS: Readonly<Record<StreamSource, MarketConfig>> = {
-  binance: { url: () => `${hostFrom('VITE_BINANCE_WS', 'wss://fstream.binance.com')}/market/stream`, heartbeat: markPriceStreamName('BTCUSDT') },
-  'binance-spot': { url: () => `${hostFrom('VITE_BINANCE_SPOT_WS', 'wss://data-stream.binance.vision')}/stream`, heartbeat: klineStreamName('BTCUSDT', '1D') },
+  binance: binanceConfig(() => `${hostFrom('VITE_BINANCE_WS', 'wss://fstream.binance.com')}/market/stream`, markPriceStreamName('BTCUSDT')),
+  'binance-spot': binanceConfig(() => `${hostFrom('VITE_BINANCE_SPOT_WS', 'wss://data-stream.binance.vision')}/stream`, klineStreamName('BTCUSDT', '1D')),
+  yahoo: {
+    url: () => hostFrom('VITE_YAHOO_WS', 'wss://streamer.finance.yahoo.com/?version=2'),
+    heartbeat: ['BTC-USD', 'ETH-USD', 'SOL-USD', 'EURUSD=X'],
+    subscribe: (names) => [JSON.stringify({ subscribe: names })],
+    unsubscribe: (names) => [JSON.stringify({ unsubscribe: names })],
+    parse: parseYahoo,
+    liveWindowMs: YAHOO_LIVE_WINDOW_MS,
+    staleMs: YAHOO_STALE_MS,
+  },
 };
+
+/**
+ * The id Yahoo's stream uses for a Yahoo Finance ticker. They are the same except for currency
+ * pairs against the US dollar, which the stream knows by the other currency alone: USDJPY=X is
+ * JPY=X there.
+ */
+export function yahooStreamId(ticker: string): string {
+  const pair = /^USD([A-Z]{3})=X$/.exec(ticker);
+  return pair ? `${pair[1]}=X` : ticker;
+}
 
 function browserSocket(url: string): StreamSocket {
   const ws = new WebSocket(url);
@@ -100,7 +178,7 @@ function defaultFactory(): StreamSocketFactory | null {
   return browserSocket;
 }
 
-type EventListener = (event: StreamEvent, at: number, source: StreamSource) => void;
+type EventListener = (event: MarketEvent, at: number, source: StreamSource) => void;
 
 const eventListeners = new Set<EventListener>();
 const stateListeners = new Set<() => void>();
@@ -156,7 +234,7 @@ class MarketStream {
   }
 
   private refreshLive(now: number): void {
-    this.setLive(this.open && this.lastEventAt > 0 && now - this.lastEventAt <= LIVE_WINDOW_MS);
+    this.setLive(this.open && this.lastEventAt > 0 && now - this.lastEventAt <= this.config.liveWindowMs);
   }
 
   /** Lets go of the current socket. With `failed`, the next attempt waits (longer after each failure). */
@@ -206,30 +284,34 @@ class MarketStream {
     this.wanted.clear();
   }
 
-  private send(method: 'SUBSCRIBE' | 'UNSUBSCRIBE', params: readonly string[]): void {
+  private send(messages: readonly string[]): void {
     if (!this.socket || !this.open) return;
-    for (let i = 0; i < params.length; i += MAX_PARAMS) {
-      this.socket.send(JSON.stringify({ method, params: params.slice(i, i + MAX_PARAMS), id: this.nextId }));
-      this.nextId += 1;
-    }
+    for (const message of messages) this.socket.send(message);
   }
 
   /** Brings the socket's subscriptions in line with what is wanted right now. */
   private syncSubscriptions(): void {
     if (!this.socket || !this.open) return;
-    const heartbeat = this.config.heartbeat;
+    const heartbeat = new Set(this.config.heartbeat);
     const add: string[] = [];
     const remove: string[] = [];
-    if (!this.subscribed.has(heartbeat)) add.push(heartbeat);
+    for (const name of heartbeat) {
+      if (!this.subscribed.has(name)) add.push(name);
+    }
     for (const name of this.wanted.keys()) {
-      if (name !== heartbeat && !this.subscribed.has(name)) add.push(name);
+      if (!heartbeat.has(name) && !this.subscribed.has(name)) add.push(name);
     }
     for (const name of this.subscribed) {
-      if (name !== heartbeat && !this.wanted.has(name)) remove.push(name);
+      if (!heartbeat.has(name) && !this.wanted.has(name)) remove.push(name);
     }
+    const nextId = (): number => {
+      const id = this.nextId;
+      this.nextId += 1;
+      return id;
+    };
     try {
-      if (add.length > 0) this.send('SUBSCRIBE', add);
-      if (remove.length > 0) this.send('UNSUBSCRIBE', remove);
+      if (add.length > 0) this.send(this.config.subscribe(add, nextId));
+      if (remove.length > 0) this.send(this.config.unsubscribe(remove, nextId));
     } catch {
       this.drop(true);
       return;
@@ -240,13 +322,7 @@ class MarketStream {
 
   private handleMessage(data: unknown): void {
     if (typeof data !== 'string') return;
-    let json: unknown;
-    try {
-      json = JSON.parse(data);
-    } catch {
-      return;
-    }
-    const event = parseStreamMessage(json);
+    const event = this.config.parse(data);
     if (!event) return;
     const now = Date.now();
     this.lastEventAt = now;
@@ -306,7 +382,7 @@ class MarketStream {
       return;
     }
     // Open but silent: the connection is not delivering. Replace it.
-    if (now - Math.max(this.lastEventAt, this.startedAt) > STALE_MS) {
+    if (now - Math.max(this.lastEventAt, this.startedAt) > this.config.staleMs) {
       this.drop(true);
       return;
     }
@@ -318,8 +394,12 @@ class MarketStream {
 const markets: Readonly<Record<StreamSource, MarketStream>> = {
   binance: new MarketStream('binance', MARKETS.binance, defaultFactory()),
   'binance-spot': new MarketStream('binance-spot', MARKETS['binance-spot'], defaultFactory()),
+  yahoo: new MarketStream('yahoo', MARKETS.yahoo, defaultFactory()),
 };
-const allMarkets = (): MarketStream[] => [markets.binance, markets['binance-spot']];
+const allMarkets = (): MarketStream[] => [markets.binance, markets['binance-spot'], markets.yahoo];
+
+/** Every market that has a stream. */
+export const STREAM_SOURCES: readonly StreamSource[] = ['binance', 'binance-spot', 'yahoo'];
 
 registerTask((now) => {
   for (const market of allMarkets()) market.tick(now);
@@ -341,10 +421,10 @@ if (typeof document !== 'undefined') {
 }
 
 /**
- * Asks for the stream `name` (see `klineStreamName`, `markPriceStreamName`) on the market of
- * `source` (default: futures). Call it for as long as the stream's events are needed; a stream
- * nobody asked for in the last few seconds is unsubscribed. Does nothing where no stream is
- * available.
+ * Asks for the stream `name` on the market of `source` (default: Binance futures): for Binance a
+ * stream name (see `klineStreamName`, `markPriceStreamName`), for Yahoo a stream id (see
+ * {@link yahooStreamId}). Call it for as long as the stream's events are needed; a stream nobody
+ * asked for in the last few seconds is unsubscribed. Does nothing where no stream is available.
  */
 export function wantStream(name: string, source: StreamSource = 'binance'): void {
   const market = markets[source];
@@ -354,7 +434,7 @@ export function wantStream(name: string, source: StreamSource = 'binance'): void
 }
 
 /**
- * Calls `listener` for every market-data event either stream delivers, with the market it came
+ * Calls `listener` for every market-data event any stream delivers, with the market it came
  * from. Returns an unsubscribe function.
  */
 export function onStreamEvent(listener: EventListener): () => void {
@@ -373,7 +453,7 @@ export function isStreamLive(source: StreamSource = 'binance'): boolean {
   return markets[source].live;
 }
 
-/** Calls `listener` whenever {@link isStreamLive} changes for either market. Returns an unsubscribe function. */
+/** Calls `listener` whenever {@link isStreamLive} changes for any market. Returns an unsubscribe function. */
 export function subscribeStreamState(listener: () => void): () => void {
   stateListeners.add(listener);
   return () => {

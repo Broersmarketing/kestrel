@@ -2,8 +2,8 @@
  * Test support for the market-data layer: a stand-in for the Yahoo Finance and Binance APIs, and
  * (`installFakeStream`) for Binance's WebSocket stream.
  *
- * `installFakeSources()` replaces the network transport with a generator that answers Yahoo chart
- * and spark requests and Binance klines and premium-index requests, each in its provider's
+ * `installFakeSources()` replaces the network transport with a generator that answers Yahoo chart,
+ * spark and search requests and Binance klines and premium-index requests, each in its provider's
  * response format, with deterministic prices (a smooth function of symbol and time). The real
  * parsing, caching, paging and polling code therefore runs in tests without a network. Nothing in
  * here is used by the application.
@@ -20,7 +20,7 @@ import { setStreamSocketFactory } from '../stream';
 import type { StreamSocket, StreamSource } from '../stream';
 import { DataError, setDataTransport, sourceOfPath } from '../transport';
 import type { DataErrorKind } from '../transport';
-import { listSymbols, requireInstrument } from '../universe';
+import { findInstrumentByTicker, isGeneratedUsListing, listSymbols, requireInstrument } from '../universe';
 import type { Instrument } from '../universe';
 import { parseChart, repairDailyForexCloses } from '../yahoo';
 
@@ -214,6 +214,8 @@ function chartJson(instrument: Instrument, interval: Interval, from: number, to:
             regularMarketTime: Math.floor(lastTrade / 1000),
             firstTradeDate: FAKE_HISTORY_START / 1000,
             currentTradingPeriod: { regular: { start: session.start / 1000, end: session.end / 1000 } },
+            currency: FAKE_LISTING_FACTS[instrument.ticker]?.currency ?? instrument.currency,
+            priceHint: FAKE_LISTING_FACTS[instrument.ticker]?.priceHint ?? instrument.pricePrecision,
           },
           timestamp: bars.map((bar) => bar.ts / 1000),
           indicators: {
@@ -265,9 +267,7 @@ function sparkJson(instruments: readonly Instrument[], now: number): unknown {
 const RANGE_DAYS: Record<string, number> = { '1d': 1, '5d': 5, '1mo': 30, '3mo': 91, '6mo': 182, '1y': 365, '2y': 730, '5y': 1826, '10y': 3652 };
 
 function bySourceTicker(source: DataSourceId, ticker: string): Instrument | undefined {
-  return listSymbols()
-    .map((info) => requireInstrument(info.symbol))
-    .find((instrument) => instrument.source === source && instrument.ticker === ticker);
+  return findInstrumentByTicker(source, ticker);
 }
 
 const byYahooTicker = (ticker: string): Instrument | undefined => bySourceTicker('yahoo', ticker);
@@ -388,10 +388,40 @@ function answerBinance(url: URL, now: number): unknown {
   return klineRows(instrument, interval, binanceBars(instrument, interval, url.searchParams, now));
 }
 
+/**
+ * The listings the fake Yahoo search knows, in Yahoo's search format: a few on exchanges outside
+ * the US, and one US listing (which the worldwide search must leave out).
+ */
+export const FAKE_SEARCH_LISTINGS: readonly Record<string, string>[] = [
+  { symbol: 'ASML', longname: 'ASML Holding N.V.', exchange: 'NMS', quoteType: 'EQUITY', sector: 'Technology' },
+  { symbol: 'ASML.AS', longname: 'ASML Holding N.V.', exchange: 'AMS', quoteType: 'EQUITY', sector: 'Technology' },
+  { symbol: 'CSPX.L', longname: 'iShares Core S&P 500 UCITS ETF USD (Acc)', exchange: 'LSE', quoteType: 'ETF' },
+  { symbol: 'SAP.DE', longname: 'SAP SE', exchange: 'GER', quoteType: 'EQUITY', sector: 'Technology' },
+  { symbol: 'SIE.F', longname: 'Siemens Aktiengesellschaft', exchange: 'FRA', quoteType: 'EQUITY', sector: 'Industrials' },
+  { symbol: 'SHEL.L', longname: 'Shell plc', exchange: 'LSE', quoteType: 'EQUITY', sector: 'Energy' },
+  { symbol: '7203.T', longname: 'Toyota Motor Corporation', exchange: 'JPX', quoteType: 'EQUITY', sector: 'Consumer Cyclical' },
+  { symbol: 'ASMLF', longname: 'ASML Holding N.V.', exchange: 'PNK', quoteType: 'EQUITY', sector: 'Technology' },
+];
+
+/**
+ * What the fake chart metadata reports for listings whose currency or decimals differ from what the
+ * search implies: CSPX trades in US dollars on the London Stock Exchange, not in pence (as Yahoo Finance reports it).
+ */
+export const FAKE_LISTING_FACTS: Readonly<Record<string, { currency: string; priceHint: number }>> = {
+  'CSPX.L': { currency: 'USD', priceHint: 2 },
+};
+
+function searchJson(query: string): unknown {
+  const text = query.toLowerCase();
+  const quotes = FAKE_SEARCH_LISTINGS.filter((listing) => listing.symbol.toLowerCase().includes(text) || listing.longname.toLowerCase().includes(text));
+  return { explains: [], count: quotes.length, quotes, news: [] };
+}
+
 function answer(path: string, now: number): unknown {
   const url = new URL(path, 'http://fake.invalid');
   if (sourceOfPath(path) === 'binance') return answerBinance(url, now);
   if (sourceOfPath(path) === 'binance-spot') return answerBinanceSpot(url, now);
+  if (url.pathname === '/v1/finance/search') return searchJson(url.searchParams.get('q') ?? '');
   if (url.pathname === '/v8/finance/spark') {
     const tickers = (url.searchParams.get('symbols') ?? '').split(',').filter(Boolean);
     return sparkJson(tickers.map(byYahooTicker).filter((instrument): instrument is Instrument => instrument !== undefined), now);
@@ -417,7 +447,7 @@ export interface FakeSources {
    * normal answers.
    */
   failWith(kind: DataErrorKind | null, source?: DataSourceId): void;
-  /** Removes the fake transport and clears every cache. */
+  /** Removes the fake transport and clears every cache, and forgets symbols the worldwide search added. */
   uninstall(): void;
 }
 
@@ -429,7 +459,7 @@ export interface FakeSources {
 export function installFakeSources(options: { polling?: boolean } = {}): FakeSources {
   const failures: Record<DataSourceId, DataErrorKind | null> = { yahoo: null, binance: null, 'binance-spot': null };
   const requests: string[] = [];
-  resetDataCaches();
+  resetDataCaches({ instruments: true });
   setDataTransport(async (path) => {
     requests.push(path);
     const failure = failures[sourceOfPath(path)];
@@ -447,7 +477,7 @@ export function installFakeSources(options: { polling?: boolean } = {}): FakeSou
     uninstall() {
       setPollingEnabled(false);
       setDataTransport(null);
-      resetDataCaches();
+      resetDataCaches({ instruments: true });
     },
   };
 }
@@ -476,10 +506,15 @@ export function fakeCandles(symbol: string, interval: Interval, count: number, b
 }
 
 /**
- * Loads quotes for `symbols` (default: every instrument) from the installed fake source, so that
- * `getQuote` answers at once, as it does in the app once the first poll has come back.
+ * Loads quotes for `symbols` (default: every instrument except the thousands of generated US
+ * listings) from the installed fake source, so that `getQuote` answers at once, as it does in the
+ * app once the first poll has come back.
  */
-export async function loadFakeQuotes(symbols: readonly string[] = listSymbols().map((info) => info.symbol)): Promise<void> {
+export async function loadFakeQuotes(
+  symbols: readonly string[] = listSymbols()
+    .filter((info) => !isGeneratedUsListing(info.symbol))
+    .map((info) => info.symbol),
+): Promise<void> {
   for (const symbol of symbols) getQuote(symbol);
   runTasksNow();
   for (let turn = 0; turn < 20_000 && symbols.some((symbol) => getQuote(symbol) === null); turn += 1) await Promise.resolve();
@@ -644,6 +679,152 @@ export function installFakeStream(source: StreamSource = 'binance'): FakeStream 
     },
     uninstall() {
       setStreamSocketFactory(null, source);
+    },
+  };
+}
+
+/** A price Yahoo's stream pushes; see {@link encodePricingMessage}. */
+export interface FakePricing {
+  /** The stream's id: Yahoo's ticker (JPY=X for USDJPY=X). */
+  ticker: string;
+  price: number;
+  /** Trade time, unix ms. */
+  time: number;
+  /** 0 pre-market, 1 regular, 2 after hours (Yahoo's codes). Default 1. */
+  marketHours?: number;
+  dayVolume?: number;
+}
+
+/** Encodes a price the way Yahoo's stream sends it: a base64 protocol-buffer record in a JSON envelope. */
+export function encodePricingMessage(pricing: FakePricing): string {
+  const bytes: number[] = [];
+  const varint = (value: number): void => {
+    let rest = value;
+    while (rest >= 128) {
+      bytes.push((rest % 128) | 0x80);
+      rest = Math.floor(rest / 128);
+    }
+    bytes.push(rest);
+  };
+  const zigzag = (value: number): number => (value >= 0 ? value * 2 : -value * 2 - 1);
+  const id = new TextEncoder().encode(pricing.ticker);
+  bytes.push(0x0a);
+  varint(id.length);
+  bytes.push(...id);
+  const float = new DataView(new ArrayBuffer(4));
+  float.setFloat32(0, pricing.price, true);
+  bytes.push(0x15, float.getUint8(0), float.getUint8(1), float.getUint8(2), float.getUint8(3));
+  bytes.push(0x18);
+  varint(zigzag(pricing.time));
+  bytes.push(0x38);
+  varint(pricing.marketHours ?? 1);
+  if (pricing.dayVolume !== undefined) {
+    bytes.push(0x48);
+    varint(zigzag(pricing.dayVolume));
+  }
+  return JSON.stringify({ type: 'pricing', message: btoa(String.fromCharCode(...bytes)) });
+}
+
+/** One connection to the fake Yahoo stream. */
+export interface FakeYahooSocket {
+  readonly url: string;
+  /** Every message the app sent, parsed. */
+  readonly sent: readonly { subscribe?: string[]; unsubscribe?: string[] }[];
+  readonly closed: boolean;
+  /** Completes the connection (the app subscribes then). */
+  accept(): void;
+  /** Pushes a price for one of our symbols, by default at its fake price now, in regular hours. */
+  pushPrice(symbol: string, pricing?: Partial<Omit<FakePricing, 'ticker'>>): void;
+  /** Pushes a raw text message. */
+  pushRaw(data: string): void;
+  /** Closes the connection from the server's side. */
+  drop(): void;
+  /** The ids subscribed right now, sorted. */
+  ids(): string[];
+}
+
+/** Handle returned by {@link installFakeYahooStream}. */
+export interface FakeYahooStream {
+  readonly sockets: readonly FakeYahooSocket[];
+  /** The newest socket; throws if the app has not opened one. */
+  socket(): FakeYahooSocket;
+  uninstall(): void;
+}
+
+/** Replaces Yahoo's price stream with a fake the test drives: accept the connection, then push prices. */
+export function installFakeYahooStream(): FakeYahooStream {
+  const sockets: FakeYahooSocket[] = [];
+  setStreamSocketFactory((url) => {
+    const sent: { subscribe?: string[]; unsubscribe?: string[] }[] = [];
+    let accepted = false;
+    let closed = false;
+    const wire: StreamSocket = {
+      send(data) {
+        if (!accepted || closed) throw new Error('The fake socket is not open.');
+        sent.push(JSON.parse(data) as { subscribe?: string[]; unsubscribe?: string[] });
+      },
+      close() {
+        closed = true;
+      },
+      onopen: null,
+      onmessage: null,
+      onclose: null,
+      onerror: null,
+    };
+    const socket: FakeYahooSocket = {
+      url,
+      sent,
+      get closed() {
+        return closed;
+      },
+      accept() {
+        if (accepted || closed) return;
+        accepted = true;
+        wire.onopen?.();
+      },
+      pushRaw(data) {
+        if (accepted && !closed) wire.onmessage?.(data);
+      },
+      pushPrice(symbol, pricing = {}) {
+        const instrument = requireInstrument(symbol);
+        const time = pricing.time ?? Date.now();
+        const id = /^USD([A-Z]{3})=X$/.exec(instrument.ticker)?.[1];
+        socket.pushRaw(
+          encodePricingMessage({
+            ticker: id ? `${id}=X` : instrument.ticker,
+            price: pricing.price ?? fakePrice(instrument, time),
+            time,
+            marketHours: pricing.marketHours,
+            dayVolume: pricing.dayVolume,
+          }),
+        );
+      },
+      drop() {
+        if (closed) return;
+        closed = true;
+        wire.onclose?.();
+      },
+      ids() {
+        const active = new Set<string>();
+        for (const message of sent) {
+          for (const id of message.subscribe ?? []) active.add(id);
+          for (const id of message.unsubscribe ?? []) active.delete(id);
+        }
+        return Array.from(active).sort();
+      },
+    };
+    sockets.push(socket);
+    return wire;
+  }, 'yahoo');
+  return {
+    sockets,
+    socket() {
+      const newest = sockets[sockets.length - 1];
+      if (!newest) throw new Error('The app has not opened a Yahoo stream socket.');
+      return newest;
+    },
+    uninstall() {
+      setStreamSocketFactory(null, 'yahoo');
     },
   };
 }

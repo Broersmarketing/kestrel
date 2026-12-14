@@ -44,6 +44,9 @@
   min-inline-size: 0;
   overflow: hidden;
 }
+.k-legend__avatar {
+  align-self: center;
+}
 .k-legend__symbol {
   flex: none;
   color: var(--text);

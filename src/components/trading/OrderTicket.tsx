@@ -64,8 +64,8 @@ const EM_DASH = '—';
  * The paper-trading order ticket for the charted symbol: side, order type, quantity with quick
  * sizes, limit / stop price, a live estimate and inline validation. Every check and every figure
  * comes from the paper-trading engine, evaluated against the same quotes the ticket
- * shows. View-only instruments (indices) get an explanation and a tradable alternative instead
- * of the form.
+ * shows. View-only instruments (indices, and listings abroad in other currencies) get an
+ * explanation and a tradable alternative instead of the form.
  *
  * It also consumes `orderTicketPrefill` from the interface store: the values are applied, the
  * request is cleared and focus moves to the quantity field.
@@ -172,11 +172,15 @@ function ViewOnlyNotice({ info }: { info: SymbolInfo }) {
   const reason =
     info.assetClass === 'index'
       ? 'Indices can be charted but not paper-traded.'
-      : `${info.symbol} can be charted but not paper-traded.`;
+      : info.currency !== 'USD'
+        ? `${info.symbol} is priced in ${info.currency}, and the paper account counts every price as US dollars, so it can be charted but not paper-traded.`
+        : `${info.symbol} can be charted but not paper-traded.`;
   const suggestion = !alternative
     ? ''
     : alternative.related
-      ? ` ${alternative.symbol.symbol} (${alternative.symbol.name}) is a tradable fund that follows the same market.`
+      ? info.assetClass === 'index'
+        ? ` ${alternative.symbol.symbol} (${alternative.symbol.name}) is a tradable fund that follows the same market.`
+        : ` ${alternative.symbol.symbol} is the same company listed in US dollars on ${alternative.symbol.exchange}, and can be paper-traded.`
       : ` To practise, try ${alternative.symbol.symbol} (${alternative.symbol.name}), a tradable fund.`;
   return (
     <EmptyState

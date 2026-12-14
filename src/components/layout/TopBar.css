@@ -92,6 +92,11 @@
   color: var(--text-muted);
 }
 
+.k-symbol-btn__avatar {
+  /* Closer to the ticker than the search icon is. */
+  margin-inline-end: calc(var(--space-1) - var(--space-2));
+}
+
 .k-symbol-btn__ticker {
   flex: none;
   font-weight: var(--weight-bold);

@@ -105,8 +105,8 @@ describe('SymbolSearchDialog', () => {
 
   it('can be opened programmatically with a seed', () => {
     setup();
-    act(() => openSymbolSearch('BTC'));
-    expect(screen.getByRole('combobox')).toHaveValue('BTC');
-    expect(screen.getAllByRole('option')[0]).toHaveTextContent('BTCUSD');
+    act(() => openSymbolSearch('NVDA'));
+    expect(screen.getByRole('combobox')).toHaveValue('NVDA');
+    expect(screen.getAllByRole('option')[0]).toHaveTextContent('NVIDIA');
   });
 });
