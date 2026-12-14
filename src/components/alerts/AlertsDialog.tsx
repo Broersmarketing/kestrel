@@ -17,6 +17,7 @@ import { Badge, Button, Dialog, EmptyState, IconButton, NumberField, Select, Swi
 import { dataFreshnessPhrase } from '../chart/lib/labels';
 import { canNotify, requestNotifyPermission } from './notify';
 import './alerts.css';
+import { SourceLogo } from '../common/SourceLogo';
 
 const CONDITION_OPTIONS = ALERT_CONDITIONS.map((condition) => ({ value: condition, label: ALERT_CONDITION_LABELS[condition] }));
 
@@ -37,6 +38,7 @@ function AlertRow({ alert }: AlertRowProps) {
       <div className="k-alert-row__main">
         <button type="button" className="k-alert-row__symbol" onClick={chartIt} title={`Chart ${alert.symbol}`}>
           {alert.symbol}
+          <SourceLogo symbol={alert.symbol} />
         </button>
         <span className="k-alert-row__rule">
           {ALERT_CONDITION_LABELS[alert.condition]} <span className="num">{formatPrice(alert.price, precision)}</span>

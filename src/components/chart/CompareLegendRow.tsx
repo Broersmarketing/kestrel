@@ -5,6 +5,7 @@ import { useChartPrefsStore } from '../../store';
 import { IconButton, PriceChange } from '../../ui';
 import { useChartView } from './viewStore';
 import type { CompareView } from './viewStore';
+import { SourceLogo } from '../common/SourceLogo';
 
 /** Props for {@link CompareLegendRow}. */
 export interface CompareLegendRowProps {
@@ -26,7 +27,10 @@ export function CompareLegendRow({ compare }: CompareLegendRowProps) {
   return (
     <li className="k-legend-row k-legend-row--compare">
       <span className="k-legend-row__key" style={{ '--k-key': compare.color } as CSSProperties} aria-hidden="true" />
-      <span className="k-legend-row__label">{compare.symbol}</span>
+      <span className="k-legend-row__label">
+        {compare.symbol}
+        <SourceLogo symbol={compare.symbol} />
+      </span>
       {compare.status === 'loading' ? <span className="k-legend-row__state">loading</span> : null}
       {compare.status === 'error' ? (
         <span className="k-legend-row__state" title={compare.error ?? undefined}>

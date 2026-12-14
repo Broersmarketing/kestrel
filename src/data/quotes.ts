@@ -1,12 +1,12 @@
 /**
- * Quotes and sparklines: polled, and for Binance contracts also streamed.
+ * Quotes and sparklines: polled, and for Binance markets (perpetuals and spot pairs) also streamed.
  *
  * `getQuote` never waits: it returns what is cached (null until the first answer arrives) and
  * marks the symbol as wanted. How wanted symbols are refreshed depends on their source:
  *
  *  - Yahoo Finance: together, a batch per request, every fifteen seconds. Prices can lag the
  *    market: Yahoo delays some exchanges, and polling adds up to one interval on top.
- *  - Binance: one small request per contract every three seconds (its two newest daily bars, which
+ *  - Binance (futures and spot alike): one small request per market every three seconds (its two newest daily bars, which
  *    carry the last price, the previous day's close and the day's range and volume), plus the last
  *    24 hours of 15-minute closes about once a minute for the sparkline. The prices are current
  *    when fetched.
@@ -15,7 +15,7 @@
  * several times a second, and that is what the quote then follows. The three-second request is
  * skipped for as long as the stream keeps a contract fresh, and resumes by itself when it does not.
  */
-import type { Quote } from '../types';
+import type { DataSourceId, Quote } from '../types';
 import { klineStreamName, klinesPath, parseKlines, roundCandle } from './binance';
 import { notifyDataChanged, notifyDataChangedSoon, registerTask, want } from './scheduler';
 import { DATA_SOURCES } from './sources';
@@ -23,7 +23,7 @@ import { onStreamEvent, wantStream } from './stream';
 import { peekDayFigures } from './stats';
 import type { DayFigures } from './stats';
 import { DataError, request } from './transport';
-import { findInstrument, findInstrumentByTicker, requireInstrument } from './universe';
+import { binanceMarket, findInstrument, findInstrumentByTicker, requireInstrument } from './universe';
 import type { Instrument } from './universe';
 import { parseSpark, sparkPath } from './yahoo';
 
@@ -78,7 +78,11 @@ const perpSparks = new Map<string, readonly number[]>();
 let inflight = false;
 let lastFetchAt = 0;
 const yahooBackoff: Backoff = { failures: 0, notBefore: 0 };
-const binanceBackoff: Backoff = { failures: 0, notBefore: 0 };
+/** One per Binance market: futures and spot are separate hosts that fail separately. */
+const binanceBackoffs: Record<Exclude<DataSourceId, 'yahoo'>, Backoff> = {
+  binance: { failures: 0, notBefore: 0 },
+  'binance-spot': { failures: 0, notBefore: 0 },
+};
 
 function roundTo(value: number, precision: number): number {
   const factor = 10 ** precision;
@@ -143,7 +147,7 @@ function pollYahoo(active: readonly string[], now: number): void {
 
 /** The newest two daily bars of a contract: today's is the quote, yesterday's close the reference. */
 async function fetchPerpQuote(instrument: Instrument): Promise<void> {
-  const bars = parseKlines(await request(klinesPath(instrument.ticker, '1D', { limit: 2 })), instrument.pricePrecision);
+  const bars = parseKlines(await request(klinesPath(instrument.ticker, '1D', { limit: 2 }, binanceMarket(instrument) ?? 'futures')), instrument.pricePrecision);
   const today = bars[bars.length - 1];
   if (!today) return;
   const previous = bars.length > 1 ? bars[bars.length - 2] : null;
@@ -166,9 +170,9 @@ async function fetchPerpQuote(instrument: Instrument): Promise<void> {
  * A daily bar pushed by the stream: the contract's quote as of this instant. Only an existing
  * quote is updated, because the previous day's close comes from the request.
  */
-onStreamEvent((event, now) => {
+onStreamEvent((event, now, source) => {
   if (event.type !== 'kline' || event.interval !== '1D') return;
-  const instrument = findInstrumentByTicker('binance', event.ticker);
+  const instrument = findInstrumentByTicker(source, event.ticker);
   const entry = instrument ? entries.get(instrument.symbol) : undefined;
   if (!instrument || !entry || entry.dayStart === null || event.candle.time < entry.dayStart) return;
   if (event.candle.time > entry.dayStart) {
@@ -190,13 +194,14 @@ onStreamEvent((event, now) => {
 });
 
 async function fetchPerpSpark(instrument: Instrument): Promise<void> {
-  const bars = parseKlines(await request(klinesPath(instrument.ticker, '15m', { limit: PERP_SPARK_BARS })), instrument.pricePrecision);
+  const bars = parseKlines(await request(klinesPath(instrument.ticker, '15m', { limit: PERP_SPARK_BARS }, binanceMarket(instrument) ?? 'futures')), instrument.pricePrecision);
   if (bars.length > 0) perpSparks.set(instrument.symbol, Object.freeze(bars.map((bar) => bar.close)));
 }
 
 function pollBinance(active: readonly Instrument[], now: number): void {
-  if (now < binanceBackoff.notBefore) return;
   for (const instrument of active) {
+    const binanceBackoff = binanceBackoffs[instrument.source === 'binance-spot' ? 'binance-spot' : 'binance'];
+    if (now < binanceBackoff.notBefore) continue;
     let poll = perpPolls.get(instrument.symbol);
     if (!poll) {
       poll = { quoteInflight: false, quoteStartedAt: 0, sparkInflight: false, sparkStartedAt: 0 };
@@ -246,7 +251,7 @@ function poll(now: number): void {
     }
     const instrument = findInstrument(symbol);
     if (!instrument) continue;
-    if (instrument.source === 'binance') binance.push(instrument);
+    if (binanceMarket(instrument)) binance.push(instrument);
     else yahoo.push(symbol);
   }
   pollYahoo(yahoo, now);
@@ -274,7 +279,7 @@ export function getQuote(symbol: string, now?: number): Quote | null {
   const instrument = requireInstrument(symbol);
   wanted.set(instrument.symbol, Date.now());
   want();
-  if (instrument.source === 'binance') wantStream(klineStreamName(instrument.ticker, '1D'));
+  if (instrument.source !== 'yahoo') wantStream(klineStreamName(instrument.ticker, '1D'), instrument.source);
   const entry = entries.get(instrument.symbol);
   if (!entry) return null;
   const at = typeof now === 'number' && Number.isFinite(now) ? now : Date.now();
@@ -312,7 +317,7 @@ export function getSparkline(symbol: string, points = 24): number[] {
   const instrument = requireInstrument(symbol);
   const entry = entries.get(instrument.symbol);
   let closes: readonly number[];
-  if (instrument.source === 'binance') {
+  if (binanceMarket(instrument)) {
     const spark = perpSparks.get(instrument.symbol) ?? [];
     closes = entry && spark.length > 0 ? [...spark.slice(0, -1), entry.price] : spark;
   } else {
@@ -329,7 +334,7 @@ export function getSparkline(symbol: string, points = 24): number[] {
 /** Skip any back-off and refresh wanted quotes on the next run (for a manual "retry"). */
 export function retryQuotesNow(): void {
   yahooBackoff.notBefore = 0;
-  binanceBackoff.notBefore = 0;
+  for (const backoff of Object.values(binanceBackoffs)) backoff.notBefore = 0;
   lastFetchAt = 0;
   for (const state of perpPolls.values()) {
     if (!state.quoteInflight) state.quoteStartedAt = 0;
@@ -345,5 +350,5 @@ export function clearQuoteCache(): void {
   inflight = false;
   lastFetchAt = 0;
   succeeded(yahooBackoff);
-  succeeded(binanceBackoff);
+  for (const backoff of Object.values(binanceBackoffs)) succeeded(backoff);
 }

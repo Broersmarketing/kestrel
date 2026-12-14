@@ -23,16 +23,31 @@ export const MAX_WATCHLISTS = 20;
 export const MAX_WATCHLIST_SYMBOLS = 100;
 
 const STORAGE_NAME = storageKey('watchlists');
-const VERSION = 2;
+const VERSION = 3;
 /** Name of the seed list of crypto perpetuals. */
 const PERPS_LIST_NAME = 'Perps';
 
-/** The perpetuals of the instrument universe, in display order. Empty if the universe cannot be read. */
-function perpSymbols(): string[] {
+/** Every perpetual of the instrument universe, in display order. Empty if the universe cannot be read. */
+function allPerpSymbols(): string[] {
   return symbolUniverse()
     .filter((info) => info.assetClass === 'perp')
-    .map((info) => info.symbol)
-    .slice(0, MAX_WATCHLIST_SYMBOLS);
+    .map((info) => info.symbol);
+}
+
+/**
+ * The contracts of the "Perps" seed list: the most traded ones. The universe holds every perpetual
+ * Binance lists (hundreds), far more than a watchlist should start with.
+ */
+const PERPS_PICKS: readonly string[] = [
+  'BTC-PERP', 'ETH-PERP', 'SOL-PERP', 'BNB-PERP', 'XRP-PERP', 'DOGE-PERP', 'ADA-PERP', 'AVAX-PERP', 'LINK-PERP', 'LTC-PERP',
+  'SUI-PERP', 'DOT-PERP', 'ZEC-PERP', 'HYPE-PERP', 'NEAR-PERP', '1000PEPE-PERP', 'ENA-PERP', 'UNI-PERP', 'ETC-PERP', 'AAVE-PERP',
+  'WLD-PERP', 'TRUMP-PERP', 'XMR-PERP', 'FIL-PERP', 'TRX-PERP', 'APT-PERP', 'ARB-PERP', 'BCH-PERP', 'TAO-PERP', 'ONDO-PERP',
+];
+
+/** The seed "Perps" list: the picks that exist in the universe. Empty if the universe cannot be read. */
+function perpSymbols(): string[] {
+  const all = new Set(allPerpSymbols());
+  return PERPS_PICKS.filter((symbol) => all.has(symbol)).slice(0, MAX_WATCHLIST_SYMBOLS);
 }
 
 /**
@@ -45,7 +60,7 @@ function addPerpsList(state: unknown): unknown {
   if (!isRecord(state) || !Array.isArray(state.lists)) return state;
   const perps = perpSymbols();
   if (perps.length === 0 || state.lists.length >= MAX_WATCHLISTS) return state;
-  const perpSet = new Set(perps);
+  const perpSet = new Set(allPerpSymbols());
   for (const entry of state.lists) {
     if (!isRecord(entry)) continue;
     if (typeof entry.name === 'string' && entry.name.trim().toLowerCase() === PERPS_LIST_NAME.toLowerCase()) return state;
@@ -54,8 +69,37 @@ function addPerpsList(state: unknown): unknown {
   return { ...state, lists: [...state.lists, { id: uid('wl'), name: PERPS_LIST_NAME, symbols: perps }] };
 }
 
+/** Perpetuals that joined the universe after the Perps seed list was first written (version 3). */
+const PERPS_ADDED_IN_V3: readonly string[] = [
+  'ZEC-PERP', 'HYPE-PERP', 'NEAR-PERP', '1000PEPE-PERP', 'ENA-PERP', 'UNI-PERP', 'ETC-PERP', 'AAVE-PERP', 'WLD-PERP',
+  'TRUMP-PERP', 'XMR-PERP', 'FIL-PERP', 'TRX-PERP', 'APT-PERP', 'ARB-PERP', 'BCH-PERP', 'TAO-PERP', 'ONDO-PERP',
+];
+
+/**
+ * Version 2 -> 3: more perpetuals joined the universe. A list called "Perps" that already holds a
+ * perpetual gets the new ones appended (those it does not hold yet, up to the size limit), so they
+ * show up where the others are. Every other list, and the order of what is already in the Perps
+ * list, is left alone.
+ */
+function addNewPerps(state: unknown): unknown {
+  if (!isRecord(state) || !Array.isArray(state.lists)) return state;
+  const known = new Set(allPerpSymbols());
+  const added = PERPS_ADDED_IN_V3.filter((symbol) => known.has(symbol));
+  if (added.length === 0) return state;
+  const lists = state.lists.map((entry) => {
+    if (!isRecord(entry) || typeof entry.name !== 'string' || entry.name.trim().toLowerCase() !== PERPS_LIST_NAME.toLowerCase()) return entry;
+    if (!Array.isArray(entry.symbols)) return entry;
+    const present = new Set(entry.symbols.map((symbol) => (typeof symbol === 'string' ? symbol.trim().toUpperCase() : symbol)));
+    if (![...present].some((symbol) => typeof symbol === 'string' && known.has(symbol))) return entry;
+    const room = Math.max(0, MAX_WATCHLIST_SYMBOLS - entry.symbols.length);
+    const extra = added.filter((symbol) => !present.has(symbol)).slice(0, room);
+    return extra.length === 0 ? entry : { ...entry, symbols: [...entry.symbols, ...extra] };
+  });
+  return { ...state, lists };
+}
+
 /** Shape changes between persisted versions, keyed by the version they upgrade from. */
-const MIGRATIONS: MigrationSteps = { 1: addPerpsList };
+const MIGRATIONS: MigrationSteps = { 1: addPerpsList, 2: addNewPerps };
 
 /** A named, ordered list of canonical tickers without repeats. */
 export interface Watchlist {
@@ -105,6 +149,8 @@ export interface WatchlistState extends WatchlistData {
 const FAVOURITE_PICKS = ['AAPL', 'MSFT', 'NVDA', 'SPY', 'QQQ', 'EURUSD', 'USDJPY', 'BTCUSD', 'ETHUSD', 'SPX'];
 const TECH_PICKS = ['AAPL', 'MSFT', 'NVDA', 'GOOGL', 'AMZN', 'META', 'TSLA', 'AMD', 'NFLX', 'QQQ'];
 const CRYPTO_PICKS = ['BTCUSD', 'ETHUSD', 'SOLUSD'];
+/** The seed "Crypto" list. */
+const CRYPTO_SEED = ['BTCUSD', 'ETHUSD', 'SOLUSD', 'XRPUSD', 'ADAUSD', 'DOGEUSD', 'LINKUSD', 'LTCUSD'];
 const MACRO_PICKS = ['EURUSD', 'GBPUSD', 'USDJPY', 'SPX', 'NDX', 'GLD', 'TLT'];
 const MACRO_ETFS = ['GLD', 'TLT'];
 
@@ -155,7 +201,9 @@ export function createDefaultWatchlists(): Watchlist[] {
     pushUnique(tech, stocks.map((info) => info.symbol), 10);
   }
 
-  const crypto = ofClass('crypto').slice(0, MAX_WATCHLIST_SYMBOLS);
+  // The universe also holds hundreds of Binance spot pairs: start with the major coins only.
+  const crypto = known(CRYPTO_SEED, universe);
+  if (crypto.length < 3) pushUnique(crypto, ofClass('crypto'), CRYPTO_SEED.length);
 
   const macro: string[] = [];
   pushUnique(macro, ofClass('forex'), MAX_WATCHLIST_SYMBOLS);

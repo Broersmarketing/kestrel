@@ -8,7 +8,7 @@ import type { Candle, SymbolStats } from '../types';
 import { klinesPath, parseKlines } from './binance';
 import { notifyDataChanged, registerTask, want } from './scheduler';
 import { isAbortError, request, withAbort } from './transport';
-import { requireInstrument } from './universe';
+import { binanceMarket, requireInstrument } from './universe';
 import type { Instrument } from './universe';
 import { chartRangePath, parseChart, repairDailyForexCloses } from './yahoo';
 import type { ChartMeta } from './yahoo';
@@ -58,8 +58,9 @@ const failedAt = new Map<string, number>();
 function load(instrument: Instrument): Promise<Detail> {
   const running = inflight.get(instrument.symbol);
   if (running) return running;
-  const binance = instrument.source === 'binance';
-  const path = binance ? klinesPath(instrument.ticker, '1D', { limit: PERP_DAILY_BARS }) : chartRangePath(instrument.ticker, '1D', '1y');
+  const market = binanceMarket(instrument);
+  const binance = market !== null;
+  const path = market ? klinesPath(instrument.ticker, '1D', { limit: PERP_DAILY_BARS }, market) : chartRangePath(instrument.ticker, '1D', '1y');
   const promise = request(path)
     .then((json) => {
       const { candles, meta } = binance

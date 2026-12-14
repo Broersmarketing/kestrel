@@ -10,14 +10,14 @@
  */
 import type { Candle, DataSourceId, Interval } from '../../types';
 import { INTERVAL_MS, isIntraday } from '../../types';
-import { KLINE_LIMIT, klineStreamName, markPriceStreamName, parseKlines } from '../binance';
+import { KLINE_LIMITS, klineStreamName, markPriceStreamName, parseKlines } from '../binance';
 import { resetDataCaches } from '../index';
 import { getQuote } from '../quotes';
 import { runTasksNow, setPollingEnabled } from '../scheduler';
 import { getHistoryStart } from '../series';
 import { isMarketOpen } from '../sessions';
 import { setStreamSocketFactory } from '../stream';
-import type { StreamSocket } from '../stream';
+import type { StreamSocket, StreamSource } from '../stream';
 import { DataError, setDataTransport, sourceOfPath } from '../transport';
 import type { DataErrorKind } from '../transport';
 import { listSymbols, requireInstrument } from '../universe';
@@ -84,7 +84,7 @@ function utcMidnight(time: number): number {
 
 /** The first instant the fake source has data for `instrument`. */
 function historyStart(instrument: Instrument): number {
-  return instrument.source === 'binance' ? FAKE_PERP_START : FAKE_HISTORY_START;
+  return instrument.source === 'yahoo' ? FAKE_HISTORY_START : FAKE_PERP_START;
 }
 
 /** Open of the US regular session on the UTC day starting at `day`, or null on a weekend. */
@@ -275,7 +275,7 @@ const byYahooTicker = (ticker: string): Instrument | undefined => bySourceTicker
 /** Bars the fake Binance serves for a klines request, with the real API's paging rules. */
 function binanceBars(instrument: Instrument, interval: Interval, params: URLSearchParams, now: number): RawBar[] {
   const step = INTERVAL_MS[interval];
-  const limit = Math.min(KLINE_LIMIT, Math.max(1, Number(params.get('limit') ?? 500)));
+  const limit = Math.min(KLINE_LIMITS[instrument.source === 'binance-spot' ? 'spot' : 'futures'], Math.max(1, Number(params.get('limit') ?? 500)));
   const end = params.has('endTime') ? Number(params.get('endTime')) : now;
   if (params.has('startTime')) {
     // Ascending from startTime, at most `limit` bars.
@@ -308,9 +308,68 @@ function klineRows(instrument: Instrument, interval: Interval, bars: readonly Ra
 /** The fake funding rate of every contract: 0.01 % per period. */
 export const FAKE_FUNDING_RATE = 0.0001;
 
+/** Fake market activity of every contract: open interest, splits and taker volume. */
+export const FAKE_OPEN_INTEREST = 1_000;
+/** Open interest a day ago in the fake, so the 24-hour change is +25 %. */
+export const FAKE_OPEN_INTEREST_DAY_AGO = 800;
+export const FAKE_TRADES_24H = 123_456;
+/** Funding payments of the fake: every 8 hours, alternating 0.01 % and -0.005 %. */
+export const FAKE_FUNDING_RATES = [0.0001, -0.00005] as const;
+
+function answerBinanceStats(instrument: Instrument, url: URL, now: number): unknown {
+  const last = fakePrice(instrument, now);
+  const hourStart = Math.floor(now / HOUR) * HOUR;
+  switch (url.pathname) {
+    case '/fapi/v1/ticker/24hr':
+      return { symbol: instrument.ticker, lastPrice: last.toFixed(instrument.pricePrecision), quoteVolume: (last * 50_000).toFixed(2), count: FAKE_TRADES_24H };
+    case '/fapi/v1/openInterest':
+      return { symbol: instrument.ticker, openInterest: FAKE_OPEN_INTEREST.toFixed(3), time: now };
+    case '/futures/data/openInterestHist': {
+      const limit = Number(url.searchParams.get('limit') ?? 30);
+      return Array.from({ length: limit }, (_, i) => {
+        const time = hourStart - (limit - 1 - i) * HOUR;
+        const value = time <= now - 24 * HOUR + HOUR / 2 ? FAKE_OPEN_INTEREST_DAY_AGO : FAKE_OPEN_INTEREST;
+        return { symbol: instrument.ticker, sumOpenInterest: value.toFixed(8), sumOpenInterestValue: (value * last).toFixed(8), timestamp: time };
+      });
+    }
+    case '/futures/data/globalLongShortAccountRatio':
+      return [{ symbol: instrument.ticker, longAccount: '0.6000', shortAccount: '0.4000', longShortRatio: '1.5000', timestamp: hourStart }];
+    case '/futures/data/topLongShortPositionRatio':
+      return [{ symbol: instrument.ticker, longAccount: '0.4000', shortAccount: '0.6000', longShortRatio: '0.6667', timestamp: hourStart }];
+    case '/futures/data/takerlongshortRatio':
+      return Array.from({ length: Number(url.searchParams.get('limit') ?? 30) }, (_, i) => ({
+        buySellRatio: '1.2500',
+        buyVol: '125.0000',
+        sellVol: '100.0000',
+        timestamp: hourStart - (i + 1) * HOUR,
+      }));
+    case '/fapi/v1/fundingRate': {
+      const start = Number(url.searchParams.get('startTime') ?? now - 7 * DAY);
+      const rows: unknown[] = [];
+      for (let time = Math.ceil(start / (8 * HOUR)) * 8 * HOUR, i = 0; time <= now; time += 8 * HOUR, i += 1) {
+        rows.push({ symbol: instrument.ticker, fundingTime: time, fundingRate: FAKE_FUNDING_RATES[i % 2].toFixed(8), markPrice: last.toFixed(8) });
+      }
+      return rows;
+    }
+    default:
+      return undefined;
+  }
+}
+
+/** Binance spot: candlesticks only, in the same shape as the futures ones. */
+function answerBinanceSpot(url: URL, now: number): unknown {
+  const instrument = bySourceTicker('binance-spot', url.searchParams.get('symbol') ?? '');
+  if (!instrument) throw new DataError('request', 'Invalid symbol.');
+  const interval = BINANCE_TO_INTERVAL[url.searchParams.get('interval') ?? ''];
+  if (url.pathname !== '/api/v3/klines' || !interval) throw new DataError('request', 'Invalid interval.');
+  return klineRows(instrument, interval, binanceBars(instrument, interval, url.searchParams, now));
+}
+
 function answerBinance(url: URL, now: number): unknown {
   const instrument = bySourceTicker('binance', url.searchParams.get('symbol') ?? '');
   if (!instrument) throw new DataError('request', 'Invalid symbol.');
+  const stats = answerBinanceStats(instrument, url, now);
+  if (stats !== undefined) return stats;
   if (url.pathname === '/fapi/v1/premiumIndex') {
     const last = fakePrice(instrument, now);
     return {
@@ -332,6 +391,7 @@ function answerBinance(url: URL, now: number): unknown {
 function answer(path: string, now: number): unknown {
   const url = new URL(path, 'http://fake.invalid');
   if (sourceOfPath(path) === 'binance') return answerBinance(url, now);
+  if (sourceOfPath(path) === 'binance-spot') return answerBinanceSpot(url, now);
   if (url.pathname === '/v8/finance/spark') {
     const tickers = (url.searchParams.get('symbols') ?? '').split(',').filter(Boolean);
     return sparkJson(tickers.map(byYahooTicker).filter((instrument): instrument is Instrument => instrument !== undefined), now);
@@ -367,7 +427,7 @@ export interface FakeSources {
  * stays off unless `polling` is true; use `runTasksNow()` to poll by hand.
  */
 export function installFakeSources(options: { polling?: boolean } = {}): FakeSources {
-  const failures: Record<DataSourceId, DataErrorKind | null> = { yahoo: null, binance: null };
+  const failures: Record<DataSourceId, DataErrorKind | null> = { yahoo: null, binance: null, 'binance-spot': null };
   const requests: string[] = [];
   resetDataCaches();
   setDataTransport(async (path) => {
@@ -382,6 +442,7 @@ export function installFakeSources(options: { polling?: boolean } = {}): FakeSou
     failWith(kind, source) {
       if (source === undefined || source === 'yahoo') failures.yahoo = kind;
       if (source === undefined || source === 'binance') failures.binance = kind;
+      if (source === undefined || source === 'binance-spot') failures['binance-spot'] = kind;
     },
     uninstall() {
       setPollingEnabled(false);
@@ -397,7 +458,7 @@ export function installFakeSources(options: { polling?: boolean } = {}): FakeSou
  */
 export function fakeCandles(symbol: string, interval: Interval, count: number, before?: number, now: number = Date.now()): Candle[] {
   const instrument = requireInstrument(symbol);
-  if (instrument.source === 'binance') {
+  if (instrument.source !== 'yahoo') {
     const end = Math.min(before ?? Infinity, now + 1);
     const from = Math.max(FAKE_PERP_START, end - (count + 2) * INTERVAL_MS[interval]);
     const bars = generate(instrument, interval, from, end, now);
@@ -421,7 +482,10 @@ export function fakeCandles(symbol: string, interval: Interval, count: number, b
 export async function loadFakeQuotes(symbols: readonly string[] = listSymbols().map((info) => info.symbol)): Promise<void> {
   for (const symbol of symbols) getQuote(symbol);
   runTasksNow();
-  for (let turn = 0; turn < 200 && symbols.some((symbol) => getQuote(symbol) === null); turn += 1) await Promise.resolve();
+  for (let turn = 0; turn < 20_000 && symbols.some((symbol) => getQuote(symbol) === null); turn += 1) await Promise.resolve();
+  // With hundreds of perpetuals the requests queue behind the per-provider concurrency limit, and
+  // each quote also asks for its sparkline: let that queue drain so it does not spill into the test.
+  for (let turn = 0; turn < 2_000; turn += 1) await Promise.resolve();
 }
 
 /** One control message the app sent over a fake socket. */
@@ -466,9 +530,10 @@ export interface FakeStream {
  * Lets the data layer open its market-data stream against a fake exchange. Without this, tests
  * have no stream at all and everything is polled. The app connects when a Binance figure is
  * wanted and the scheduler runs (`runTasksNow()`); the test then accepts the connection and
- * pushes events. Install it after `installFakeSources()`.
+ * pushes events. Install it after `installFakeSources()`. `source` picks the market (default:
+ * futures); install it twice to fake both.
  */
-export function installFakeStream(): FakeStream {
+export function installFakeStream(source: StreamSource = 'binance'): FakeStream {
   const sockets: FakeSocket[] = [];
   setStreamSocketFactory((url) => {
     const sent: FakeStreamRequest[] = [];
@@ -569,7 +634,7 @@ export function installFakeStream(): FakeStream {
     };
     sockets.push(socket);
     return wire;
-  });
+  }, source);
   return {
     sockets,
     socket() {
@@ -578,7 +643,7 @@ export function installFakeStream(): FakeStream {
       return newest;
     },
     uninstall() {
-      setStreamSocketFactory(null);
+      setStreamSocketFactory(null, source);
     },
   };
 }

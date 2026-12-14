@@ -20,9 +20,10 @@ import { INTERVAL_MS, isIntraday } from '../types';
 import { peekLastTrade } from './quotes';
 import { notifyDataChanged, notifyDataChangedSoon, registerTask, want } from './scheduler';
 import { isStreamLive, onStreamEvent, subscribeStreamState, wantStream } from './stream';
+import type { StreamSource } from './stream';
 import { request, withAbort } from './transport';
-import { KLINE_LIMIT, klineStreamName, klinesPath, parseKlines, roundCandle } from './binance';
-import { findInstrument, findInstrumentByTicker, requireInstrument, unknownSymbolMessage } from './universe';
+import { KLINE_LIMITS, klineStreamName, klinesPath, parseKlines, roundCandle } from './binance';
+import { binanceMarket, findInstrument, findInstrumentByTicker, requireInstrument, unknownSymbolMessage } from './universe';
 import type { Instrument } from './universe';
 import { chartPath, parseChart, repairDailyForexCloses } from './yahoo';
 
@@ -83,7 +84,7 @@ function keyOf(symbol: string, interval: Interval): string {
 
 /** Oldest instant the instrument's source serves for this interval; 0 when it has no fixed limit. */
 function limitStart(instrument: Instrument, interval: Interval, now: number): number {
-  if (instrument.source === 'binance') return 0;
+  if (binanceMarket(instrument)) return 0;
   const days = LIMIT_DAYS[interval];
   return Number.isFinite(days) ? now - days * DAY_MS + MARGIN_MS : 0;
 }
@@ -116,7 +117,7 @@ async function fetchWindow(instrument: Instrument, interval: Interval, from: num
 
 /** Binance bars: ascending from `startTime`, or the `limit` bars up to `endTime` (default: now). */
 async function fetchKlines(instrument: Instrument, interval: Interval, window: { startTime?: number; endTime?: number; limit: number }): Promise<Candle[]> {
-  return parseKlines(await request(klinesPath(instrument.ticker, interval, window)), instrument.pricePrecision);
+  return parseKlines(await request(klinesPath(instrument.ticker, interval, window, binanceMarket(instrument) ?? 'futures')), instrument.pricePrecision);
 }
 
 /** Applies source-specific corrections to a whole cached series (see `repairDailyForexCloses`). */
@@ -139,7 +140,7 @@ function enqueue(key: string, job: () => Promise<void>): Promise<void> {
 async function loadInitial(instrument: Instrument, interval: Interval): Promise<void> {
   const key = keyOf(instrument.symbol, interval);
   if (cache.has(key)) return;
-  if (instrument.source === 'binance') {
+  if (binanceMarket(instrument)) {
     const bars = await fetchKlines(instrument, interval, { limit: BINANCE_INITIAL_BARS });
     // A short page means the contract is younger than the page: there is nothing older.
     cache.set(key, { bars, coveredFrom: bars[0]?.time ?? 0, exhausted: bars.length < BINANCE_INITIAL_BARS, tailAt: Date.now(), tailFailedAt: 0, streamAt: 0 });
@@ -159,8 +160,10 @@ async function loadOlder(instrument: Instrument, interval: Interval): Promise<vo
   const key = keyOf(instrument.symbol, interval);
   const series = cache.get(key);
   if (!series || series.exhausted) return;
-  if (instrument.source === 'binance') {
-    const page = await fetchKlines(instrument, interval, { endTime: series.coveredFrom - 1, limit: KLINE_LIMIT });
+  const market = binanceMarket(instrument);
+  if (market) {
+    const limit = KLINE_LIMITS[market];
+    const page = await fetchKlines(instrument, interval, { endTime: series.coveredFrom - 1, limit });
     if (cache.get(key) !== series) return; // cache was reset meanwhile
     const firstTime = series.bars[0]?.time ?? Infinity;
     series.bars = merge(
@@ -168,7 +171,7 @@ async function loadOlder(instrument: Instrument, interval: Interval): Promise<vo
       series.bars,
     );
     series.coveredFrom = page[0]?.time ?? series.coveredFrom;
-    series.exhausted = page.length < KLINE_LIMIT;
+    series.exhausted = page.length < limit;
     return;
   }
   const floor = limitStart(instrument, interval, Date.now());
@@ -260,7 +263,7 @@ export function getLiveCandle(symbol: string, interval: Interval, _now?: number)
   const key = keyOf(instrument.symbol, interval);
   wanted.set(key, { instrument, interval, at: Date.now() });
   want();
-  if (instrument.source === 'binance') wantStream(klineStreamName(instrument.ticker, interval));
+  if (instrument.source !== 'yahoo') wantStream(klineStreamName(instrument.ticker, interval), instrument.source);
   const series = cache.get(key);
   const bars = series?.bars;
   const last = bars && bars.length > 0 ? bars[bars.length - 1] : undefined;
@@ -268,7 +271,7 @@ export function getLiveCandle(symbol: string, interval: Interval, _now?: number)
   const trade = peekLastTrade(instrument.symbol);
   // A Binance quote is stamped with the moment it was received, so it only improves on the bar
   // when it is newer than the bars themselves (their last re-read, or the last pushed bar).
-  const newer = instrument.source !== 'binance' || trade === null || trade.time > Math.max(series?.tailAt ?? 0, series?.streamAt ?? 0);
+  const newer = instrument.source === 'yahoo' || trade === null || trade.time > Math.max(series?.tailAt ?? 0, series?.streamAt ?? 0);
   if (trade && newer && trade.time >= last.time && trade.time < last.time + INTERVAL_MS[interval] && trade.price !== last.close) {
     return { ...last, close: trade.price, high: Math.max(last.high, trade.price), low: Math.min(last.low, trade.price) };
   }
@@ -317,7 +320,7 @@ async function refreshTail(instrument: Instrument, interval: Interval): Promise<
   const key = keyOf(instrument.symbol, interval);
   const series = cache.get(key);
   if (!series) return;
-  if (instrument.source === 'binance') return refreshBinanceTail(instrument, interval, key, series);
+  if (binanceMarket(instrument)) return refreshBinanceTail(instrument, interval, key, series);
   const now = Date.now();
   const last = series.bars[series.bars.length - 1];
   const step = INTERVAL_MS[interval];
@@ -352,7 +355,7 @@ registerTask((now) => {
     }
     const series = cache.get(key);
     if (!series || queues.has(key)) continue;
-    const binance = entry.instrument.source === 'binance';
+    const binance = binanceMarket(entry.instrument) !== null;
     const streamed = binance && now - series.streamAt < STREAM_FRESH_MS;
     const period = streamed ? BINANCE_STREAMED_TAIL_MS : binance ? BINANCE_TAIL_MS : isIntraday(entry.interval) ? INTRADAY_TAIL_MS : DAILY_TAIL_MS;
     if (now - series.tailAt < period || now - series.tailFailedAt < (binance ? BINANCE_TAIL_RETRY_MS : TAIL_RETRY_MS)) continue;
@@ -361,9 +364,9 @@ registerTask((now) => {
 });
 
 /** A bar pushed by the stream: the newest bar of its series as of this instant. */
-onStreamEvent((event, now) => {
+onStreamEvent((event, now, source) => {
   if (event.type !== 'kline') return;
-  const instrument = findInstrumentByTicker('binance', event.ticker);
+  const instrument = findInstrumentByTicker(source, event.ticker);
   const series = instrument ? cache.get(keyOf(instrument.symbol, event.interval)) : undefined;
   if (!instrument || !series || series.bars.length === 0) return;
   const bars = series.bars;
@@ -390,11 +393,18 @@ onStreamEvent((event, now) => {
   notifyDataChangedSoon();
 });
 
-// After the stream (re)connects, bars may have been missed while it was away: re-read every tail once.
+// After a stream (re)connects, bars may have been missed while it was away: re-read every tail of
+// that market once.
+const wasLive: Record<StreamSource, boolean> = { binance: false, 'binance-spot': false };
 subscribeStreamState(() => {
-  if (!isStreamLive()) return;
-  for (const [key, series] of cache) {
-    if (findInstrument(key.slice(0, key.indexOf('|')))?.source === 'binance') series.tailAt = 0;
+  for (const source of ['binance', 'binance-spot'] as const) {
+    const live = isStreamLive(source);
+    const connected = live && !wasLive[source];
+    wasLive[source] = live;
+    if (!connected) continue;
+    for (const [key, series] of cache) {
+      if (findInstrument(key.slice(0, key.indexOf('|')))?.source === source) series.tailAt = 0;
+    }
   }
 });
 

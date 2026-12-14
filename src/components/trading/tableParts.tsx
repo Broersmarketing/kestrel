@@ -4,6 +4,7 @@ import { useChartStore } from '../../store';
 import type { OrderSide } from '../../store';
 import { cx } from '../../ui';
 import './tables.css';
+import { SourceLogo } from '../common/SourceLogo';
 
 /**
  * How a trading table is rendered: a full table, a table without its lower-priority columns, or
@@ -32,6 +33,7 @@ export function SymbolButton({ symbol }: { symbol: string }) {
   return (
     <button type="button" className="k-ttable__symbol" aria-label={`Chart ${symbol}`} onClick={() => chartSymbol(symbol)}>
       {symbol}
+      <SourceLogo symbol={symbol} />
     </button>
   );
 }

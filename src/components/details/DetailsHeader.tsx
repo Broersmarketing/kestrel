@@ -1,6 +1,7 @@
 import { selectActiveList, selectIsInList, useWatchlistStore } from '../../store';
 import type { AssetClass, SymbolInfo } from '../../types';
 import { Badge, IconButton, toast } from '../../ui';
+import { SourceLogo } from '../common/SourceLogo';
 
 /** Singular label per asset class for the header badge. */
 export const ASSET_CLASS_NAMES: Record<AssetClass, string> = {
@@ -35,9 +36,12 @@ export function DetailsHeader({ info, headingId }: DetailsHeaderProps) {
   return (
     <header className="k-details__header">
       <div className="k-details__identity">
-        <h2 id={headingId} className="k-details__ticker">
-          {info.symbol}
-        </h2>
+        <div className="k-details__ticker-row">
+          <h2 id={headingId} className="k-details__ticker">
+            {info.symbol}
+          </h2>
+          <SourceLogo symbol={info.symbol} size={16} />
+        </div>
         <p className="k-details__name">{info.name}</p>
         <div className="k-details__badges">
           <Badge>{ASSET_CLASS_NAMES[info.assetClass]}</Badge>

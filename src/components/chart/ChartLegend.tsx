@@ -10,6 +10,7 @@ import { barsLabel } from './lib/labels';
 import { isCurrentSeries, useChartView } from './viewStore';
 import type { ChartViewState } from './viewStore';
 import './Legend.css';
+import { SourceLogo } from '../common/SourceLogo';
 
 /** Plots narrower than this start with the legend collapsed to one compact line and use compact row actions. */
 const COMPACT_PLOT_WIDTH = 520;
@@ -120,7 +121,10 @@ export function ChartLegend() {
             onClick={() => setUserCollapsed(!collapsed)}
           />
           <span className="k-legend__title">
-            <span className="k-legend__symbol">{symbol}</span>
+            <span className="k-legend__symbol">
+              {symbol}
+              <SourceLogo symbol={symbol} />
+            </span>
             {info ? <span className="k-legend__name">{info.name}</span> : null}
             <span className="k-legend__meta" title={barsLabel(interval)}>
               {interval}

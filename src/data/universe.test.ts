@@ -1,5 +1,6 @@
 import { searchSymbols } from './search';
-import { findInstrument, getSymbol, listSymbols, requireInstrument } from './universe';
+import { BINANCE_PERPS } from './binancePerps.generated';
+import { findInstrument, findInstrumentByTicker, getSymbol, listSymbols, requireInstrument } from './universe';
 
 describe('universe', () => {
   it('lists every asset class with unique tickers and consistent tick sizes', () => {
@@ -21,7 +22,8 @@ describe('universe', () => {
     });
     expect(new Set(tickers).size).toBe(tickers.length);
     for (const info of listSymbols()) {
-      expect(requireInstrument(info.symbol).source).toBe(info.assetClass === 'perp' ? 'binance' : 'yahoo');
+      // Perpetuals and USDT spot pairs come from Binance, everything else from Yahoo Finance.
+      expect(requireInstrument(info.symbol).source).toBe(info.assetClass === 'perp' ? 'binance' : info.currency === 'USDT' ? 'binance-spot' : 'yahoo');
     }
     expect(requireInstrument('eurusd').ticker).toBe('EURUSD=X');
     expect(requireInstrument('BTCUSD').ticker).toBe('BTC-USD');
@@ -59,11 +61,38 @@ describe('universe', () => {
   it('finds a perpetual by our ticker, by the exchange ticker and by the word "perp"', () => {
     expect(searchSymbols('btc-perp')[0]?.symbol).toBe('BTC-PERP');
     expect(searchSymbols('btcperp')[0]?.symbol).toBe('BTC-PERP');
-    expect(searchSymbols('ethusdt')[0]?.symbol).toBe('ETH-PERP');
+    // The exchange ticker is also the spot pair's own ticker: spot first, then the perpetual.
+    expect(searchSymbols('ethusdt').slice(0, 2).map((info) => info.symbol)).toEqual(['ETHUSDT', 'ETH-PERP']);
     expect(searchSymbols('perp').every((info) => info.assetClass === 'perp')).toBe(true);
     expect(searchSymbols('', { assetClass: 'perp' }).length).toBe(searchSymbols('perp').length);
-    // Spot stays first for the spot ticker; the perpetual follows.
-    expect(searchSymbols('btcusd').map((info) => info.symbol)).toEqual(['BTCUSD', 'BTC-PERP']);
-    expect(searchSymbols('bitcoin').map((info) => info.symbol)).toEqual(['BTCUSD', 'BTC-PERP']);
+    // Spot stays first for the spot ticker (Yahoo's, then Binance's); the perpetual follows.
+    expect(searchSymbols('btcusd').slice(0, 3).map((info) => info.symbol)).toEqual(['BTCUSD', 'BTCUSDT', 'BTC-PERP']);
+    // Every market of Bitcoin is found by name (as is Bitcoin Cash, named after it).
+    const bitcoin = searchSymbols('bitcoin').map((info) => info.symbol);
+    expect(bitcoin[0]).toBe('BTCUSD');
+    expect(bitcoin).toEqual(expect.arrayContaining(['BTCUSDT', 'BTC-PERP', 'BCHUSDT', 'BCH-PERP']));
+  });
+
+  it('holds every USDT perpetual Binance lists, the hand-checked ones first, all in the ticker format the app stores', () => {
+    const perps = listSymbols().filter((info) => info.assetClass === 'perp');
+    expect(perps.length).toBeGreaterThanOrEqual(BINANCE_PERPS.length);
+    expect(perps.slice(0, 3).map((info) => info.symbol)).toEqual(['BTC-PERP', 'ETH-PERP', 'SOL-PERP']);
+    for (const [base] of BINANCE_PERPS) {
+      const instrument = findInstrumentByTicker('binance', `${base}USDT`);
+      expect(instrument?.symbol).toBe(`${base}-PERP`);
+    }
+    for (const info of perps) {
+      // The shape persisted watchlists are checked against (src/store/market.ts).
+      expect(info.symbol).toMatch(/^[A-Z0-9][A-Z0-9._/-]{0,19}$/);
+      expect(info.pricePrecision).toBeGreaterThanOrEqual(0);
+      expect(info.pricePrecision).toBeLessThanOrEqual(10);
+      expect(info.qtyPrecision).toBeGreaterThanOrEqual(0);
+      expect(info.name).toMatch(/ USDT Perpetual$/);
+      expect(info.currency).toBe('USDT');
+    }
+    // A generated contract is found by ticker, exchange ticker and coin name.
+    expect(searchSymbols('kas-perp')[0]?.symbol).toBe('KAS-PERP');
+    expect(searchSymbols('kasusdt')[0]?.symbol).toBe('KAS-PERP');
+    expect(searchSymbols('hyperlane', { assetClass: 'perp' })[0]?.symbol).toBe('HYPER-PERP');
   });
 });

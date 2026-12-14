@@ -4,6 +4,7 @@ import { useQuote } from '../../store';
 import type { AssetClass, SymbolInfo } from '../../types';
 import { FlashValue, IconButton, PriceChange, Skeleton, VisuallyHidden, priceDirection } from '../../ui';
 import { Sparkline } from './Sparkline';
+import { SourceLogo } from '../common/SourceLogo';
 
 /** Short singular tag per asset class, shown next to the ticker. */
 export const ASSET_TAGS: Record<AssetClass, string> = {
@@ -52,6 +53,8 @@ export const WatchlistRow = memo(function WatchlistRow({ info, position, current
     >
       <div role="rowheader" className="k-wl__cell k-wl__cell--symbol">
         <span className="k-wl__line">
+          {/* First on the line, so every row's source lines up and a long ticker cannot push it out of view. */}
+          <SourceLogo symbol={info.symbol} size={14} className="k-wl__source" />
           <span className="k-wl__ticker">{info.symbol}</span>
           <span className="k-wl__tag">{ASSET_TAGS[info.assetClass]}</span>
           {closed ? <VisuallyHidden>, market closed</VisuallyHidden> : null}

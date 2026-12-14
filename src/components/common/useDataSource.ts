@@ -12,10 +12,19 @@ export function useDataSource(symbol: string): DataSourceInfo {
   return useSyncExternalStore(subscribeDataSources, read, read);
 }
 
+/** Hook: whether the Binance stream of `source` (default: futures) is delivering. */
+export function useStreamLive(source: 'binance' | 'binance-spot' = 'binance'): boolean {
+  const read = useCallback(() => isStreamLive(source), [source]);
+  return useSyncExternalStore(subscribeDataSources, read, read);
+}
+
+const readStreamStates = (): string => `${isStreamLive('binance')}|${isStreamLive('binance-spot')}`;
+
 /**
- * Hook: whether Binance's stream is delivering. Components that describe several sources at once
- * (`listDataSources`, `dataSourcesOf`) call this so they re-render, and recompute, when it changes.
+ * Hook: the state of both Binance streams as one value that changes whenever either does.
+ * Components that describe several sources at once (`listDataSources`, `dataSourcesOf`) use it
+ * to re-render, and recompute, when a source's description changes.
  */
-export function useStreamLive(): boolean {
-  return useSyncExternalStore(subscribeDataSources, isStreamLive, isStreamLive);
+export function useStreamStates(): string {
+  return useSyncExternalStore(subscribeDataSources, readStreamStates, readStreamStates);
 }

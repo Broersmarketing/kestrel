@@ -81,7 +81,37 @@ describe('symbol details of a perpetual', () => {
     await poll();
     expect(screen.queryByRole('region', { name: /Perpetual contract/ })).not.toBeInTheDocument();
     expect(screen.getByText('Yahoo Finance · delayed')).toBeInTheDocument();
-    expect(source.requests.slice(asked).filter((path) => path.startsWith('/fapi/'))).toEqual([]);
+    expect(source.requests.slice(asked).filter((path) => path.startsWith('/fapi/') || path.startsWith('/futures/'))).toEqual([]);
+    expect(screen.queryByRole('region', { name: /Market activity/ })).not.toBeInTheDocument();
+  });
+
+  it('shows market activity and a week of funding payments from Binance', async () => {
+    chart('BTC-PERP');
+    render(<DetailsPanel />);
+    const panel = screen.getByRole('region', { name: 'Symbol details' });
+    const activity = within(panel).getByRole('region', { name: /Market activity/ });
+    expect(activity).toHaveAttribute('aria-busy', 'true');
+    await poll();
+    expect(activity).not.toHaveAttribute('aria-busy');
+
+    const figures = (label: string): string[] =>
+      within(activity)
+        .getAllByText(label)
+        .map((node) => node.closest('.k-details__stat')?.querySelector('dd')?.textContent ?? '');
+    expect(figures('24h trades')).toEqual(['123.5K']);
+    expect(figures('24h turnover')[0]).toMatch(/^[\d.]+[KMB] USDT$/);
+    // Open interest in USDT (at the mark price) and in coins.
+    expect(figures('Open interest')).toEqual([expect.stringMatching(/^[\d.]+[KM] USDT$/), '1.00K BTC']);
+    expect(figures('OI change, 24h')).toEqual(['+25.00%']);
+    expect(figures('Taker buy ÷ sell')).toEqual(['1.250 24h']);
+    expect(activity).toHaveTextContent('Accounts long / short1.50 ratio');
+    expect(activity).toHaveTextContent('60.0% long40.0% short');
+    expect(activity).toHaveTextContent('Top traders long / short0.67 ratio');
+
+    const perpSection = within(panel).getByRole('region', { name: /Perpetual contract/ });
+    expect(within(perpSection).getByRole('img', { name: /^Funding over the last 7 days: \d+ payments, from −0\.0050% to \+0\.0100%/ })).toBeInTheDocument();
+    expect(within(perpSection).getByText('Annualised').closest('.k-details__stat')).toHaveTextContent(/\+\d+\.\d{2}%/);
+    expect(within(perpSection).getByText('7-day average').closest('.k-details__stat')).toHaveTextContent('every 8 h');
   });
 
   it('keeps showing placeholders, not invented figures, while Binance cannot be reached', async () => {
@@ -120,7 +150,7 @@ describe('data-source labels', () => {
       </>,
     );
     const footer = screen.getByRole('contentinfo');
-    expect(footer).toHaveTextContent('Yahoo Finance delayed, polled every 15 s · Binance polled every 3 s – not real-time');
+    expect(footer).toHaveTextContent('Yahoo Finance delayed, polled every 15 s · Binance Spot polled every 3 s · Binance polled every 3 s – not real-time');
 
     source.failWith('network', 'binance');
     await act(async () => {
@@ -134,10 +164,11 @@ describe('data-source labels', () => {
     chart('AAPL');
     expect(screen.getByRole('button')).toHaveTextContent('Yahoo Finance · delayed');
 
-    // Both down: no source is singled out.
-    source.failWith('rate-limit', 'yahoo');
+    // All down: no source is singled out.
+    source.failWith('rate-limit');
     await act(async () => {
       await fetchCandles('MSFT', '1D', { count: 5 }).catch(() => undefined);
+      await fetchCandles('BTCUSDT', '1D', { count: 5 }).catch(() => undefined);
     });
     expect(footer).toHaveTextContent(/^Prices are not updating\. Fake rate-limit failure\./);
     expect(screen.getByRole('button')).toHaveTextContent('Data source unreachable');
@@ -146,6 +177,7 @@ describe('data-source labels', () => {
     await act(async () => {
       await fetchCandles('MSFT', '1D', { count: 5 });
       await fetchCandles('BTC-PERP', '1D', { count: 5 });
+      await fetchCandles('ETHUSDT', '1D', { count: 5 });
     });
     expect(footer).toHaveTextContent('not real-time');
   });
@@ -159,7 +191,7 @@ describe('data-source labels', () => {
 });
 
 describe('the Perps watchlist', () => {
-  it('lists the twelve contracts with prices and names Binance in the footer', () => {
+  it('lists every contract with prices and names Binance in the footer', () => {
     const perps = useWatchlistStore.getState().lists.find((list) => list.name === 'Perps');
     if (!perps) throw new Error('No Perps list was seeded');
     act(() => useWatchlistStore.getState().setActiveList(perps.id));
@@ -167,10 +199,10 @@ describe('the Perps watchlist', () => {
     const panel = screen.getByRole('region', { name: 'Watchlist' });
     expect(panel).toHaveTextContent('BTC-PERP');
     expect(panel).toHaveTextContent('DOT-PERP');
-    expect(panel).toHaveTextContent('12 of 100 symbols');
+    expect(panel).toHaveTextContent('30 of 100 symbols');
     expect(within(panel).getByText('Binance · 3 s refresh')).toBeInTheDocument();
     expect(within(panel).queryByText(/Yahoo Finance/)).not.toBeInTheDocument();
-    expect(within(panel).getAllByText('Perp')).toHaveLength(12);
+    expect(within(panel).getAllByText('Perp')).toHaveLength(30);
   });
 
   it('names both sources once a list mixes them', () => {
@@ -226,7 +258,7 @@ describe('while the Binance stream is delivering', () => {
     expect(badge).toHaveTextContent('Binance · real-time');
     expect(within(details).getByText('Binance · real-time')).toBeInTheDocument();
     expect(within(watchlist).getByText('Binance · real-time')).toBeInTheDocument();
-    expect(footer).toHaveTextContent('Yahoo Finance delayed, polled every 15 s · Binance real-time stream');
+    expect(footer).toHaveTextContent('Yahoo Finance delayed, polled every 15 s · Binance Spot polled every 3 s · Binance real-time stream');
     expect(footer).not.toHaveTextContent('not real-time');
     expect(formatDocumentTitle('BTC-PERP', null)).toBe('BTC-PERP – Kestrel (real-time)');
     expect(chartAriaLabel('BTC-PERP', '1m')).toBe('BTC-PERP price chart, 1 minute bars, real-time data');

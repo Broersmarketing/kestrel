@@ -8,7 +8,7 @@ import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useStat
 import type { KeyboardEvent, PointerEvent as ReactPointerEvent, ReactNode } from 'react';
 import { dataSourcesOf, getSymbol, searchSymbols } from '../../data';
 import { summariseSources } from './sourceLabels';
-import { useStreamLive } from './useDataSource';
+import { useStreamStates } from './useDataSource';
 import { formatPrice } from '../../lib/format';
 import { useQuotes } from '../../store';
 import type { AssetClass, Quote, SymbolInfo } from '../../types';
@@ -16,6 +16,7 @@ import { ASSET_CLASSES, ASSET_CLASS_LABELS } from '../../types';
 import { Badge, EmptyState, Icon, Kbd, PriceChange, cx, focusAndReveal, useEvent, useId } from '../../ui';
 import { splitMatch } from './highlight';
 import './SymbolPicker.css';
+import { SourceLogo } from './SourceLogo';
 
 export interface SymbolPickerProps {
   /** Enter / click / tap on a result. */
@@ -177,6 +178,8 @@ const Row = memo(function Row({ info, quote, index, id, active, query, onChoose,
         // Keep keyboard focus in the search input while clicking a result.
         onMouseDown={(event) => event.preventDefault()}
       >
+        {/* Its own first column: every row's source can be read at a glance, and a long ticker cannot clip it. */}
+        <SourceLogo symbol={info.symbol} size={16} className="k-symbol-picker__source" />
         <span className="k-symbol-picker__ticker">
           <Highlighted text={info.symbol} query={query} />
         </span>
@@ -331,9 +334,9 @@ export function SymbolPicker({
   const flat = useMemo(() => sections.flatMap((section) => section.items), [sections]);
   const count = flat.length;
   // The sources of the asset class being browsed, whatever the query currently matches.
-  const streamLive = useStreamLive();
-  // `streamLive` is a dependency because the sources' descriptions change with the stream state.
-  const sourceLabel = useMemo(() => summariseSources(dataSourcesOf(searchSymbols('', { assetClass: filter }).map((info) => info.symbol))).label, [filter, streamLive]);
+  const streams = useStreamStates();
+  // `streams` is a dependency because the sources' descriptions change with the stream states.
+  const sourceLabel = useMemo(() => summariseSources(dataSourcesOf(searchSymbols('', { assetClass: filter }).map((info) => info.symbol))).label, [filter, streams]);
   const active = count === 0 ? -1 : Math.min(activeIndex, count - 1);
   const optionId = useCallback((symbol: string) => `${baseId}-opt-${symbol}`, [baseId]);
   const activeId = active === -1 ? undefined : optionId(flat[active].symbol);

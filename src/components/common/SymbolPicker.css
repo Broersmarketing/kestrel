@@ -181,7 +181,8 @@
 .k-symbol-picker__option {
   display: grid;
   flex: 1;
-  grid-template-columns: 8ch minmax(0, 1fr) auto 11ch 9ch;
+  /* Source logo, ticker (wide enough for 1000PEPE-PERP), name, class, price, change. */
+  grid-template-columns: 16px 13ch minmax(0, 1fr) auto 11ch 9ch;
   align-items: center;
   column-gap: var(--space-3);
   min-inline-size: 0;
@@ -189,6 +190,10 @@
   padding-inline: var(--space-2);
   cursor: pointer;
   -webkit-tap-highlight-color: transparent;
+}
+
+.k-symbol-picker__source {
+  margin-inline-start: 0;
 }
 
 .k-symbol-picker__ticker {
@@ -235,14 +240,18 @@
 /* Narrow containers: two lines per row, name under the ticker and change under the price. */
 @container k-symbol-picker (max-width: 459px) {
   .k-symbol-picker__option {
-    grid-template-columns: auto minmax(0, 1fr) auto;
+    grid-template-columns: 16px auto minmax(0, 1fr) auto;
     grid-template-areas:
-      'ticker class price'
-      'name name change';
+      'source ticker class price'
+      'source name name change';
     row-gap: 2px;
     column-gap: var(--space-2);
     min-block-size: calc(var(--row-h) + 12px);
     padding-block: var(--space-1);
+  }
+
+  .k-symbol-picker__source {
+    grid-area: source;
   }
 
   .k-symbol-picker__ticker {

@@ -4,15 +4,17 @@
  * The wording here is what the UI shows next to prices, so it must stay accurate:
  *
  *  - Yahoo Finance prices can lag the exchange. They are never described as live or real-time.
- *  - Binance prices are described as real-time only while its stream is connected and delivering
- *    (`isStreamLive()`). Whenever it is not, they are fetched every few seconds and described so.
+ *  - Binance prices (futures and spot, each with its own stream) are described as real-time only
+ *    while that market's stream is connected and delivering (`isStreamLive(source)`). Whenever it
+ *    is not, they are fetched every few seconds and described so.
  *
- * Because Binance's description changes with the state of the stream, read it when it is needed
+ * Because Binance's descriptions change with the state of the streams, read them when needed
  * (`getDataSource`, `listDataSources`, `dataSourcesOf`) and read it again after
  * `subscribeDataSources` reports a change. `DATA_SOURCES` holds each provider's polled description.
  */
 import type { DataSourceId, DataSourceInfo } from '../types';
 import { isStreamLive, subscribeStreamState } from './stream';
+import type { StreamSource } from './stream';
 import { findInstrument } from './universe';
 
 /** How often Binance quotes are fetched again. */
@@ -41,6 +43,15 @@ export const DATA_SOURCES: Readonly<Record<DataSourceId, DataSourceInfo>> = Obje
     description: `Perpetual futures data from Binance (USDT-margined contracts). Prices are the exchange's current prices, fetched every ${BINANCE_REFRESH_MS / 1000} seconds rather than streamed, so the number on screen can be a few seconds old. Not for trading decisions.`,
     refreshMs: BINANCE_REFRESH_MS,
   }),
+  'binance-spot': Object.freeze({
+    id: 'binance-spot',
+    kind: 'polled',
+    name: 'Binance Spot',
+    note: `${BINANCE_REFRESH_MS / 1000} s refresh`,
+    label: `Binance Spot · ${BINANCE_REFRESH_MS / 1000} s refresh`,
+    description: `Spot market data from Binance (coins traded against USDT). Prices are the exchange's current prices, fetched every ${BINANCE_REFRESH_MS / 1000} seconds rather than streamed, so the number on screen can be a few seconds old. Not for trading decisions.`,
+    refreshMs: BINANCE_REFRESH_MS,
+  }),
 } satisfies Record<DataSourceId, DataSourceInfo>);
 
 /** Binance while its stream is connected and delivering. */
@@ -54,8 +65,21 @@ const BINANCE_STREAMED: DataSourceInfo = Object.freeze({
   refreshMs: BINANCE_REFRESH_MS,
 });
 
+/** Binance spot while its stream is connected and delivering. */
+const BINANCE_SPOT_STREAMED: DataSourceInfo = Object.freeze({
+  id: 'binance-spot',
+  kind: 'live',
+  name: 'Binance Spot',
+  note: 'real-time',
+  label: 'Binance Spot · real-time',
+  description: `Spot market data from Binance (coins traded against USDT), streamed from the exchange: prices update as trades happen, about every two seconds. If the stream drops, prices are fetched every ${BINANCE_REFRESH_MS / 1000} seconds instead and this label changes to say so. Not for trading decisions.`,
+  refreshMs: BINANCE_REFRESH_MS,
+});
+
+const STREAMED: Readonly<Record<StreamSource, DataSourceInfo>> = { binance: BINANCE_STREAMED, 'binance-spot': BINANCE_SPOT_STREAMED };
+
 function current(id: DataSourceId): DataSourceInfo {
-  return id === 'binance' && isStreamLive() ? BINANCE_STREAMED : DATA_SOURCES[id];
+  return id !== 'yahoo' && isStreamLive(id) ? STREAMED[id] : DATA_SOURCES[id];
 }
 
 /**
@@ -63,11 +87,11 @@ function current(id: DataSourceId): DataSourceInfo {
  * shared and frozen.
  */
 export function listDataSources(): DataSourceInfo[] {
-  return [current('yahoo'), current('binance')];
+  return [current('yahoo'), current('binance-spot'), current('binance')];
 }
 
 /**
- * Calls `listener` when a provider's description changes (Binance's stream connected or stopped
+ * Calls `listener` when a provider's description changes (a Binance stream connected or stopped
  * delivering). Returns an unsubscribe function.
  */
 export function subscribeDataSources(listener: () => void): () => void {

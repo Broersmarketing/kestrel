@@ -4,7 +4,7 @@ import { MAX_WATCHLIST_SYMBOLS, selectActiveList, useWatchlistStore } from '../.
 import type { SymbolInfo } from '../../types';
 import { EmptyState, Icon, ScrollArea, useId } from '../../ui';
 import { summariseSources } from '../common/sourceLabels';
-import { useStreamLive } from '../common/useDataSource';
+import { useStreamStates } from '../common/useDataSource';
 import { AddSymbol } from './AddSymbol';
 import { useAnnouncer, useIsNarrow } from './hooks';
 import { ListSwitcher } from './ListSwitcher';
@@ -60,9 +60,9 @@ export function WatchlistPanel({ onSymbolChosen }: WatchlistPanelProps) {
     }
     return { symbols: known, infoBySymbol: infos };
   }, [list.symbols]);
-  const streamLive = useStreamLive();
-  // `streamLive` is a dependency because the sources' descriptions change with the stream state.
-  const source = useMemo(() => summariseSources(dataSourcesOf(symbols)), [symbols, streamLive]);
+  const streams = useStreamStates();
+  // `streams` is a dependency because the sources' descriptions change with the stream states.
+  const source = useMemo(() => summariseSources(dataSourcesOf(symbols)), [symbols, streams]);
 
   return (
     <section ref={rootRef} className="k-wl" aria-labelledby={headingId}>

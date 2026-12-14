@@ -3,7 +3,7 @@ import { getDataStatus, listDataSources } from '../../data';
 import { formatClock, localTimeZoneLabel } from '../../lib/format';
 import { Icon, VisuallyHidden } from '../../ui';
 import { sourceNames } from '../common/sourceLabels';
-import { useStreamLive } from '../common/useDataSource';
+import { useStreamStates } from '../common/useDataSource';
 import { useDataStatus } from '../common/useDataStatus';
 import './StatusBar.css';
 
@@ -50,8 +50,8 @@ function SourceNotice() {
   // The combined status changes whenever any source's does, so reading each source below stays current.
   const status = useDataStatus();
   const now = useMinuteTick();
-  // Binance's entry below says "real-time stream" only while its stream is delivering.
-  useStreamLive();
+  // Each Binance entry below says "real-time stream" only while its stream is delivering.
+  useStreamStates();
   const sources = listDataSources();
   const anyLive = sources.some((source) => source.kind === 'live');
   if (status.state === 'error') {

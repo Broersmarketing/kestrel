@@ -10,7 +10,8 @@
     "preview": "vite preview",
     "typecheck": "tsc -b --noEmit",
     "test": "vitest run",
-    "test:watch": "vitest"
+    "test:watch": "vitest",
+    "update:binance": "node scripts/update-binance-markets.mjs"
   },
   "dependencies": {
     "react": "^19.3.1",

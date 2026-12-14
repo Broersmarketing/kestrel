@@ -6,6 +6,7 @@ import type { SymbolInfo } from '../../types';
 import { Button, Dialog, IconButton } from '../../ui';
 import { SymbolPicker } from '../common/SymbolPicker';
 import './CompareDialog.css';
+import { SourceLogo } from '../common/SourceLogo';
 
 interface Feedback {
   text: string;
@@ -109,7 +110,10 @@ export function CompareDialog() {
           {compared.map((symbol) => (
             <li key={symbol} className="k-compare__item" data-charted={symbol === charted ? '' : undefined}>
               <span className="k-compare__key" style={{ '--k-key': compareColor(compared, symbol) } as CSSProperties} aria-hidden="true" />
-              <span className="k-compare__symbol">{symbol}</span>
+              <span className="k-compare__symbol">
+                {symbol}
+                <SourceLogo symbol={symbol} />
+              </span>
               <span className="k-compare__name">{symbol === charted ? 'hidden while it is the charted symbol' : (getSymbol(symbol)?.name ?? '')}</span>
               <IconButton size="sm" icon="close" label={`Remove ${symbol}`} onClick={() => toggle(symbol)} />
             </li>

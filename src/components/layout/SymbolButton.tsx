@@ -3,6 +3,7 @@ import { useChartStore, useUiStore } from '../../store';
 import { Icon, Tooltip, VisuallyHidden, ariaKeyShortcut, cx } from '../../ui';
 import { openSymbolSearch } from '../search/openSymbolSearch';
 import { HOTKEYS } from '../settings/shortcuts';
+import { SourceLogo } from '../common/SourceLogo';
 
 /** Props for {@link SymbolButton}. */
 export interface SymbolButtonProps {
@@ -30,7 +31,10 @@ export function SymbolButton({ fill = false, className }: SymbolButtonProps) {
       >
         <Icon name="search" size={14} className="k-symbol-btn__icon" />
         <VisuallyHidden>Symbol: </VisuallyHidden>
-        <span className="k-symbol-btn__ticker">{symbol}</span>
+        <span className="k-symbol-btn__ticker">
+          {symbol}
+          <SourceLogo symbol={symbol} />
+        </span>
         {name ? <span className="k-symbol-btn__name">{name}</span> : null}
         <VisuallyHidden>. Search symbols</VisuallyHidden>
       </button>

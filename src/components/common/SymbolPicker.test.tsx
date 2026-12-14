@@ -60,8 +60,8 @@ describe('SymbolPicker', () => {
     expect(first).toHaveTextContent('Stock');
     expect(first.querySelector('.k-symbol-picker__price')?.textContent).toMatch(/^\d[\d,]*\.\d{2}$/);
     expect(first.querySelector('.k-change')).toHaveAttribute('data-direction');
-    // Every asset class is listed, so both data sources are named.
-    expect(screen.getByText('Yahoo Finance (delayed), Binance (3 s refresh)')).toBeInTheDocument();
+    // Every asset class is listed, so every data source is named.
+    expect(screen.getByText('Yahoo Finance (delayed), Binance Spot (3 s refresh), Binance (3 s refresh)')).toBeInTheDocument();
     expect(screen.getByRole('status')).toHaveTextContent(`${TOTAL} symbols`);
   });
 
@@ -81,7 +81,8 @@ describe('SymbolPicker', () => {
   it('ignores separators in the query', async () => {
     const { user, input } = setup();
     await user.type(input, 'eur/usd');
-    expect(tickers()).toEqual(['EURUSD']);
+    // The currency pair first; Binance's euro token against USDT starts the same way.
+    expect(tickers()).toEqual(['EURUSD', 'EURUSDT']);
   });
 
   it('narrows the list with the asset-class chips, by pointer and by keyboard', async () => {
@@ -93,16 +94,18 @@ describe('SymbolPicker', () => {
 
     await user.click(within(group).getByRole('radio', { name: 'Crypto' }));
     expect(within(group).getByRole('radio', { name: 'Crypto' })).toBeChecked();
-    expect(options()).toHaveLength(8);
+    // Eight coins from Yahoo Finance, then every spot pair Binance trades against USDT.
+    expect(options().length).toBeGreaterThan(400);
     options().forEach((option) => expect(option).toHaveTextContent('Crypto'));
-    // Spot crypto comes from Yahoo Finance only.
-    expect(screen.getByText('Yahoo Finance · delayed')).toBeInTheDocument();
+    expect(tickers().slice(0, 9)).toEqual(['BTCUSD', 'ETHUSD', 'SOLUSD', 'XRPUSD', 'ADAUSD', 'DOGEUSD', 'LINKUSD', 'LTCUSD', expect.stringMatching(/USDT$/)]);
+    expect(screen.getByText('Yahoo Finance (delayed), Binance Spot (3 s refresh)')).toBeInTheDocument();
 
     // Roving focus: one Tab stop, arrows move and select.
     expect(within(group).getByRole('radio', { name: 'Crypto' })).toHaveFocus();
     await user.keyboard('{ArrowRight}');
     expect(within(group).getByRole('radio', { name: 'Perps' })).toBeChecked();
-    expect(options()).toHaveLength(12);
+    // Every USDT perpetual Binance lists; the most traded come first.
+    expect(options().length).toBeGreaterThan(400);
     options().forEach((option) => expect(option).toHaveTextContent('Perp'));
     expect(tickers()[0]).toBe('BTC-PERP');
     expect(options()[0].querySelector('.k-symbol-picker__price')?.textContent).toMatch(/^\d[\d,]*\.\d$/);

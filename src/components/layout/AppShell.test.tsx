@@ -96,7 +96,7 @@ describe('AppShell on desktop', () => {
     expect(within(dock).getByRole('region', { name: 'Paper trading' })).toHaveAttribute('data-variant', 'dock');
     expect(within(dock).getByRole('separator', { name: 'Resize paper trading panel' })).toBeInTheDocument();
 
-    expect(screen.getByRole('contentinfo')).toHaveTextContent('Yahoo Finance delayed, polled every 15 s · Binance polled every 3 s – not real-time');
+    expect(screen.getByRole('contentinfo')).toHaveTextContent('Yahoo Finance delayed, polled every 15 s · Binance Spot polled every 3 s · Binance polled every 3 s – not real-time');
     expect(screen.queryByRole('navigation')).not.toBeInTheDocument();
   });
 

@@ -25,6 +25,7 @@
  *  - quotes.ts     quotes and sparklines
  *  - stats.ts      session figures, 52-week range, performance, volatility
  *  - perps.ts      mark price, index price and funding of perpetuals
+ *  - perpStats.ts  turnover, open interest, long/short splits and funding history of perpetuals
  *  - series.ts     chart bars with history paging and a refreshed tail
  *  - sessions.ts   regular trading hours as a calendar
  *
@@ -33,6 +34,7 @@
  * `searchSymbols` (never throws) and the async loaders (reject).
  */
 import { clearPerpCache } from './perps';
+import { clearPerpStatsCache } from './perpStats';
 import { clearQuoteCache } from './quotes';
 import { stopScheduler } from './scheduler';
 import { clearSeriesCache } from './series';
@@ -49,19 +51,21 @@ export type { CandleRequest } from './series';
 export { fetchCandles, getCandles, getLiveCandle, getHistoryStart } from './series';
 export { getQuote, getSparkline, retryQuotesNow } from './quotes';
 export { getPerpInfo, PERP_INFO_POLL_MS } from './perps';
+export { getPerpMarketStats, PERP_STATS_FAST_MS } from './perpStats';
 export { fetchStats, getStats } from './stats';
 export { isMarketOpen, nextSessionChange, SESSION_HOURS } from './sessions';
 export { getMarketDataVersion, subscribeMarketData, setPollingEnabled, runTasksNow } from './scheduler';
 export type { DataStatus, DataTransport } from './transport';
 export { DataError, getDataStatus, subscribeDataStatus, setDataTransport } from './transport';
 
-/** Forget every cached quote, statistic, funding figure and bar, and stop polling until data is read again. */
+/** Forget every cached quote, statistic, funding figure, perpetual statistic and bar, and stop polling until data is read again. */
 export function resetDataCaches(): void {
   stopScheduler();
   resetStream();
   clearQuoteCache();
   clearStatsCache();
   clearPerpCache();
+  clearPerpStatsCache();
   clearSeriesCache();
   resetTransportState();
 }

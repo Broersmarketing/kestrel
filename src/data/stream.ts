@@ -1,29 +1,32 @@
 /**
- * Binance's futures market-data stream: one WebSocket, opened only while something on screen
- * needs it.
+ * Binance's market-data streams: one WebSocket per market (futures for the perpetuals, spot for
+ * the spot pairs), each opened only while something on screen needs it.
  *
  * Callers say which streams they want (`wantStream`, again and again for as long as they do) and
- * listen for the events (`onStreamEvent`). A scheduler task opens the socket when a stream is
- * wanted, subscribes and unsubscribes as wants come and go, reconnects with a growing pause after
- * a failure, and closes the socket when nothing is wanted or the tab has been in the background
- * for a while.
+ * listen for the events (`onStreamEvent`, which also says which market an event came from: the
+ * same ticker, e.g. BTCUSDT, exists on both). A scheduler task opens a market's socket when one
+ * of its streams is wanted, subscribes and unsubscribes as wants come and go, reconnects with a
+ * growing pause after a failure, and closes the socket when nothing is wanted or the tab has been
+ * in the background for a while.
  *
  * The stream is an addition to polling, never a replacement for it: the caches keep their polling
  * code and only skip a request while the stream is delivering that figure. When the stream cannot
  * be opened or goes quiet, polling resumes by itself within seconds.
  *
- * `isStreamLive()` is what allows the UI to call Binance prices real-time, so it is strict: the
- * socket must be open and a market-data message must have arrived in the last few seconds. To
- * tell a delivering connection from a silent one even when the wanted contracts are not trading,
- * one stream that produces a message every second (a mark price) is always part of the
- * subscription.
+ * `isStreamLive(source)` is what allows the UI to call that market's prices real-time, so it is
+ * strict: the socket must be open and a market-data message must have arrived in the last few
+ * seconds. To tell a delivering connection from a silent one even when the wanted markets are not
+ * trading, one busy stream is always part of the subscription: Bitcoin's mark price on futures
+ * (every second), Bitcoin's daily candlestick on spot (every two seconds).
  *
- * Endpoint: wss://fstream.binance.com/market/stream (the "market" route carries candlesticks and
- * mark prices). The host can be changed with the VITE_BINANCE_WS environment variable.
+ * Endpoints: wss://fstream.binance.com/market/stream (futures; host: VITE_BINANCE_WS) and
+ * wss://data-stream.binance.vision/stream (spot, Binance's market-data-only host;
+ * host: VITE_BINANCE_SPOT_WS).
  */
-import { markPriceStreamName, parseStreamMessage } from './binance';
+import { klineStreamName, markPriceStreamName, parseStreamMessage } from './binance';
 import type { StreamEvent } from './binance';
 import { registerTask, want } from './scheduler';
+import type { DataSourceId } from '../types';
 
 /** The part of a WebSocket this module uses. `onmessage` receives the text of one message. */
 export interface StreamSocket {
@@ -53,16 +56,26 @@ const FIRST_RETRY_MS = 1_000;
 const MAX_RETRY_MS = 30_000;
 /** Binance accepts at most this many streams in one subscribe request. */
 const MAX_PARAMS = 200;
-/** Produces a message every second whether or not anything trades: proof the connection delivers. */
-const HEARTBEAT_STREAM = markPriceStreamName('BTCUSDT');
+/** The Binance markets that have a stream. */
+export type StreamSource = Extract<DataSourceId, 'binance' | 'binance-spot'>;
 
 const env = import.meta.env as Record<string, string | boolean | undefined>;
 
-function streamUrl(): string {
-  const value = env.VITE_BINANCE_WS;
-  const base = typeof value === 'string' && value !== '' ? value.replace(/\/+$/, '') : 'wss://fstream.binance.com';
-  return `${base}/market/stream`;
+function hostFrom(name: string, fallback: string): string {
+  const value = env[name];
+  return typeof value === 'string' && value !== '' ? value.replace(/\/+$/, '') : fallback;
 }
+
+interface MarketConfig {
+  url: () => string;
+  /** A stream that produces messages whether or not the wanted markets trade: proof the connection delivers. */
+  heartbeat: string;
+}
+
+const MARKETS: Readonly<Record<StreamSource, MarketConfig>> = {
+  binance: { url: () => `${hostFrom('VITE_BINANCE_WS', 'wss://fstream.binance.com')}/market/stream`, heartbeat: markPriceStreamName('BTCUSDT') },
+  'binance-spot': { url: () => `${hostFrom('VITE_BINANCE_SPOT_WS', 'wss://data-stream.binance.vision')}/stream`, heartbeat: klineStreamName('BTCUSDT', '1D') },
+};
 
 function browserSocket(url: string): StreamSocket {
   const ws = new WebSocket(url);
@@ -87,24 +100,11 @@ function defaultFactory(): StreamSocketFactory | null {
   return browserSocket;
 }
 
-type EventListener = (event: StreamEvent, at: number) => void;
+type EventListener = (event: StreamEvent, at: number, source: StreamSource) => void;
 
-let factory: StreamSocketFactory | null = defaultFactory();
-let socket: StreamSocket | null = null;
-let open = false;
-let startedAt = 0;
-let lastEventAt = 0;
-let lastWantedAt = 0;
-let failures = 0;
-let retryAt = 0;
-let live = false;
-let nextId = 1;
-let hiddenTimer: ReturnType<typeof setTimeout> | null = null;
-const wanted = new Map<string, number>();
-/** Streams this socket has been asked to deliver. */
-const subscribed = new Set<string>();
 const eventListeners = new Set<EventListener>();
 const stateListeners = new Set<() => void>();
+let hiddenTimer: ReturnType<typeof setTimeout> | null = null;
 
 function emitState(): void {
   for (const listener of Array.from(stateListeners)) {
@@ -116,180 +116,247 @@ function emitState(): void {
   }
 }
 
-function setLive(next: boolean): void {
-  if (live === next) return;
-  live = next;
-  if (next) failures = 0;
-  emitState();
-}
+/** The connection to one market's stream, and what it has been asked to deliver. */
+class MarketStream {
+  factory: StreamSocketFactory | null;
+  private socket: StreamSocket | null = null;
+  private open = false;
+  private startedAt = 0;
+  private lastEventAt = 0;
+  private lastWantedAt = 0;
+  private failures = 0;
+  private retryAt = 0;
+  private liveNow = false;
+  private nextId = 1;
+  private readonly wanted = new Map<string, number>();
+  /** Streams this socket has been asked to deliver. */
+  private readonly subscribed = new Set<string>();
 
-function refreshLive(now: number): void {
-  setLive(open && lastEventAt > 0 && now - lastEventAt <= LIVE_WINDOW_MS);
-}
+  constructor(
+    readonly source: StreamSource,
+    private readonly config: MarketConfig,
+    factory: StreamSocketFactory | null,
+  ) {
+    this.factory = factory;
+  }
 
-/** Lets go of the current socket. With `failed`, the next attempt waits (longer after each failure). */
-function drop(failed: boolean): void {
-  const current = socket;
-  socket = null;
-  open = false;
-  lastEventAt = 0;
-  subscribed.clear();
-  if (current) {
-    current.onopen = null;
-    current.onmessage = null;
-    current.onclose = null;
-    current.onerror = null;
-    try {
-      current.close();
-    } catch {
-      // Already closed.
+  get live(): boolean {
+    return this.liveNow;
+  }
+
+  get hasSocket(): boolean {
+    return this.socket !== null;
+  }
+
+  private setLive(next: boolean): void {
+    if (this.liveNow === next) return;
+    this.liveNow = next;
+    if (next) this.failures = 0;
+    emitState();
+  }
+
+  private refreshLive(now: number): void {
+    this.setLive(this.open && this.lastEventAt > 0 && now - this.lastEventAt <= LIVE_WINDOW_MS);
+  }
+
+  /** Lets go of the current socket. With `failed`, the next attempt waits (longer after each failure). */
+  drop(failed: boolean): void {
+    const current = this.socket;
+    this.socket = null;
+    this.open = false;
+    this.lastEventAt = 0;
+    this.subscribed.clear();
+    if (current) {
+      current.onopen = null;
+      current.onmessage = null;
+      current.onclose = null;
+      current.onerror = null;
+      try {
+        current.close();
+      } catch {
+        // Already closed.
+      }
+    }
+    if (failed) {
+      this.retryAt = Date.now() + Math.min(MAX_RETRY_MS, FIRST_RETRY_MS * 2 ** this.failures);
+      this.failures += 1;
+    }
+    this.setLive(false);
+  }
+
+  /** Forgets every failure, so the next wanted stream connects at once. */
+  forgetFailures(): void {
+    this.failures = 0;
+    this.retryAt = 0;
+  }
+
+  reset(): void {
+    this.drop(false);
+    this.wanted.clear();
+    this.forgetFailures();
+    this.lastWantedAt = 0;
+  }
+
+  want(name: string, now: number): void {
+    this.wanted.set(name, now);
+    this.lastWantedAt = now;
+  }
+
+  clearWanted(): void {
+    this.wanted.clear();
+  }
+
+  private send(method: 'SUBSCRIBE' | 'UNSUBSCRIBE', params: readonly string[]): void {
+    if (!this.socket || !this.open) return;
+    for (let i = 0; i < params.length; i += MAX_PARAMS) {
+      this.socket.send(JSON.stringify({ method, params: params.slice(i, i + MAX_PARAMS), id: this.nextId }));
+      this.nextId += 1;
     }
   }
-  if (failed) {
-    retryAt = Date.now() + Math.min(MAX_RETRY_MS, FIRST_RETRY_MS * 2 ** failures);
-    failures += 1;
-  }
-  setLive(false);
-}
 
-function send(method: 'SUBSCRIBE' | 'UNSUBSCRIBE', params: readonly string[]): void {
-  if (!socket || !open) return;
-  for (let i = 0; i < params.length; i += MAX_PARAMS) {
-    socket.send(JSON.stringify({ method, params: params.slice(i, i + MAX_PARAMS), id: nextId }));
-    nextId += 1;
-  }
-}
-
-/** Brings the socket's subscriptions in line with what is wanted right now. */
-function syncSubscriptions(): void {
-  if (!socket || !open) return;
-  const add: string[] = [];
-  const remove: string[] = [];
-  if (!subscribed.has(HEARTBEAT_STREAM)) add.push(HEARTBEAT_STREAM);
-  for (const name of wanted.keys()) {
-    if (name !== HEARTBEAT_STREAM && !subscribed.has(name)) add.push(name);
-  }
-  for (const name of subscribed) {
-    if (name !== HEARTBEAT_STREAM && !wanted.has(name)) remove.push(name);
-  }
-  try {
-    if (add.length > 0) send('SUBSCRIBE', add);
-    if (remove.length > 0) send('UNSUBSCRIBE', remove);
-  } catch {
-    drop(true);
-    return;
-  }
-  for (const name of add) subscribed.add(name);
-  for (const name of remove) subscribed.delete(name);
-}
-
-function handleMessage(data: unknown): void {
-  if (typeof data !== 'string') return;
-  let json: unknown;
-  try {
-    json = JSON.parse(data);
-  } catch {
-    return;
-  }
-  const event = parseStreamMessage(json);
-  if (!event) return;
-  const now = Date.now();
-  lastEventAt = now;
-  refreshLive(now);
-  for (const listener of Array.from(eventListeners)) {
+  /** Brings the socket's subscriptions in line with what is wanted right now. */
+  private syncSubscriptions(): void {
+    if (!this.socket || !this.open) return;
+    const heartbeat = this.config.heartbeat;
+    const add: string[] = [];
+    const remove: string[] = [];
+    if (!this.subscribed.has(heartbeat)) add.push(heartbeat);
+    for (const name of this.wanted.keys()) {
+      if (name !== heartbeat && !this.subscribed.has(name)) add.push(name);
+    }
+    for (const name of this.subscribed) {
+      if (name !== heartbeat && !this.wanted.has(name)) remove.push(name);
+    }
     try {
-      listener(event, now);
+      if (add.length > 0) this.send('SUBSCRIBE', add);
+      if (remove.length > 0) this.send('UNSUBSCRIBE', remove);
     } catch {
-      // A failing consumer must not stop the others.
+      this.drop(true);
+      return;
+    }
+    for (const name of add) this.subscribed.add(name);
+    for (const name of remove) this.subscribed.delete(name);
+  }
+
+  private handleMessage(data: unknown): void {
+    if (typeof data !== 'string') return;
+    let json: unknown;
+    try {
+      json = JSON.parse(data);
+    } catch {
+      return;
+    }
+    const event = parseStreamMessage(json);
+    if (!event) return;
+    const now = Date.now();
+    this.lastEventAt = now;
+    this.refreshLive(now);
+    for (const listener of Array.from(eventListeners)) {
+      try {
+        listener(event, now, this.source);
+      } catch {
+        // A failing consumer must not stop the others.
+      }
     }
   }
+
+  private connect(now: number): void {
+    if (!this.factory) return;
+    this.startedAt = now;
+    let created: StreamSocket;
+    try {
+      created = this.factory(this.config.url());
+    } catch {
+      this.drop(true);
+      return;
+    }
+    this.socket = created;
+    created.onopen = () => {
+      if (this.socket !== created) return;
+      this.open = true;
+      this.startedAt = Date.now();
+      this.syncSubscriptions();
+    };
+    created.onmessage = (data) => {
+      if (this.socket === created) this.handleMessage(data);
+    };
+    const lost = (): void => {
+      if (this.socket === created) this.drop(true);
+    };
+    created.onclose = lost;
+    created.onerror = lost;
+  }
+
+  tick(now: number): void {
+    for (const [name, at] of this.wanted) {
+      if (now - at > WANTED_MS) this.wanted.delete(name);
+    }
+    if (!this.factory) return;
+    if (this.wanted.size === 0) {
+      if (this.socket && now - this.lastWantedAt > IDLE_CLOSE_MS) this.drop(false);
+      else this.refreshLive(now);
+      return;
+    }
+    if (!this.socket) {
+      if (now >= this.retryAt) this.connect(now);
+      return;
+    }
+    if (!this.open) {
+      if (now - this.startedAt > CONNECT_TIMEOUT_MS) this.drop(true);
+      return;
+    }
+    // Open but silent: the connection is not delivering. Replace it.
+    if (now - Math.max(this.lastEventAt, this.startedAt) > STALE_MS) {
+      this.drop(true);
+      return;
+    }
+    this.syncSubscriptions();
+    this.refreshLive(now);
+  }
 }
 
-function connect(now: number): void {
-  if (!factory) return;
-  startedAt = now;
-  let created: StreamSocket;
-  try {
-    created = factory(streamUrl());
-  } catch {
-    drop(true);
-    return;
-  }
-  socket = created;
-  created.onopen = () => {
-    if (socket !== created) return;
-    open = true;
-    startedAt = Date.now();
-    syncSubscriptions();
-  };
-  created.onmessage = (data) => {
-    if (socket === created) handleMessage(data);
-  };
-  const lost = (): void => {
-    if (socket === created) drop(true);
-  };
-  created.onclose = lost;
-  created.onerror = lost;
-}
+const markets: Readonly<Record<StreamSource, MarketStream>> = {
+  binance: new MarketStream('binance', MARKETS.binance, defaultFactory()),
+  'binance-spot': new MarketStream('binance-spot', MARKETS['binance-spot'], defaultFactory()),
+};
+const allMarkets = (): MarketStream[] => [markets.binance, markets['binance-spot']];
 
-function tick(now: number): void {
-  for (const [name, at] of wanted) {
-    if (now - at > WANTED_MS) wanted.delete(name);
-  }
-  if (!factory) return;
-  if (wanted.size === 0) {
-    if (socket && now - lastWantedAt > IDLE_CLOSE_MS) drop(false);
-    else refreshLive(now);
-    return;
-  }
-  if (!socket) {
-    if (now >= retryAt) connect(now);
-    return;
-  }
-  if (!open) {
-    if (now - startedAt > CONNECT_TIMEOUT_MS) drop(true);
-    return;
-  }
-  // Open but silent: the connection is not delivering. Replace it.
-  if (now - Math.max(lastEventAt, startedAt) > STALE_MS) {
-    drop(true);
-    return;
-  }
-  syncSubscriptions();
-  refreshLive(now);
-}
-
-registerTask(tick);
+registerTask((now) => {
+  for (const market of allMarkets()) market.tick(now);
+});
 
 if (typeof document !== 'undefined') {
-  // The scheduler does not run in a background tab, so the socket would otherwise stay open there.
+  // The scheduler does not run in a background tab, so the sockets would otherwise stay open there.
   document.addEventListener('visibilitychange', () => {
     if (hiddenTimer !== null) clearTimeout(hiddenTimer);
     hiddenTimer = null;
     // Nothing to close: no timer, so an idle app stays completely idle.
-    if (document.hidden && socket) {
+    if (document.hidden && allMarkets().some((market) => market.hasSocket)) {
       hiddenTimer = setTimeout(() => {
         hiddenTimer = null;
-        if (document.hidden) drop(false);
+        if (document.hidden) for (const market of allMarkets()) market.drop(false);
       }, HIDDEN_CLOSE_MS);
     }
   });
 }
 
 /**
- * Asks for the stream `name` (see `klineStreamName`, `markPriceStreamName`). Call it for as long
- * as the stream's events are needed; a stream nobody asked for in the last few seconds is
- * unsubscribed. Does nothing where no stream is available.
+ * Asks for the stream `name` (see `klineStreamName`, `markPriceStreamName`) on the market of
+ * `source` (default: futures). Call it for as long as the stream's events are needed; a stream
+ * nobody asked for in the last few seconds is unsubscribed. Does nothing where no stream is
+ * available.
  */
-export function wantStream(name: string): void {
-  if (!factory) return;
-  const now = Date.now();
-  wanted.set(name, now);
-  lastWantedAt = now;
+export function wantStream(name: string, source: StreamSource = 'binance'): void {
+  const market = markets[source];
+  if (!market.factory) return;
+  market.want(name, Date.now());
   want();
 }
 
-/** Calls `listener` for every market-data event the stream delivers. Returns an unsubscribe function. */
+/**
+ * Calls `listener` for every market-data event either stream delivers, with the market it came
+ * from. Returns an unsubscribe function.
+ */
 export function onStreamEvent(listener: EventListener): () => void {
   eventListeners.add(listener);
   return () => {
@@ -298,14 +365,15 @@ export function onStreamEvent(listener: EventListener): () => void {
 }
 
 /**
- * True while the stream is connected and delivering: a market-data message arrived within the
- * last few seconds. Only then may Binance prices be described as real-time.
+ * True while the stream of `source` (default: futures) is connected and delivering: a market-data
+ * message arrived within the last few seconds. Only then may that market's prices be described
+ * as real-time.
  */
-export function isStreamLive(): boolean {
-  return live;
+export function isStreamLive(source: StreamSource = 'binance'): boolean {
+  return markets[source].live;
 }
 
-/** Calls `listener` whenever {@link isStreamLive} changes. Returns an unsubscribe function. */
+/** Calls `listener` whenever {@link isStreamLive} changes for either market. Returns an unsubscribe function. */
 export function subscribeStreamState(listener: () => void): () => void {
   stateListeners.add(listener);
   return () => {
@@ -314,22 +382,19 @@ export function subscribeStreamState(listener: () => void): () => void {
 }
 
 /**
- * Replaces how the stream's socket is opened (tests, or a custom connection). Pass null to turn
- * the stream off, so everything is polled. Any open connection is closed.
+ * Replaces how the stream's socket of `source` (default: futures) is opened (tests, or a custom
+ * connection). Pass null to turn that stream off, so its market is polled. Any open connection
+ * of that market is closed.
  */
-export function setStreamSocketFactory(next: StreamSocketFactory | null): void {
-  drop(false);
-  factory = next;
-  failures = 0;
-  retryAt = 0;
-  if (next === null) wanted.clear();
+export function setStreamSocketFactory(next: StreamSocketFactory | null, source: StreamSource = 'binance'): void {
+  const market = markets[source];
+  market.drop(false);
+  market.factory = next;
+  market.forgetFailures();
+  if (next === null) market.clearWanted();
 }
 
-/** Closes the connection and forgets what was wanted. It reopens when a stream is wanted again. */
+/** Closes every connection and forgets what was wanted. A stream reopens when it is wanted again. */
 export function resetStream(): void {
-  drop(false);
-  wanted.clear();
-  failures = 0;
-  retryAt = 0;
-  lastWantedAt = 0;
+  for (const market of allMarkets()) market.reset();
 }

@@ -66,8 +66,8 @@ function stateOf(symbol: string): State {
   return state;
 }
 
-onStreamEvent((event, now) => {
-  if (event.type !== 'markPrice') return;
+onStreamEvent((event, now, source) => {
+  if (event.type !== 'markPrice' || source !== 'binance') return;
   const instrument = findInstrumentByTicker('binance', event.ticker);
   // The stream module keeps one mark-price stream open as its heartbeat; ignore what nobody reads.
   if (!instrument || !wanted.has(instrument.symbol)) return;

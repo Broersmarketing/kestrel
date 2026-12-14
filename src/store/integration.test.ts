@@ -76,7 +76,10 @@ describe('seed data against the real universe', () => {
     const [, tech, crypto, perps, macro] = useWatchlistStore.getState().lists;
     expect(tech.symbols.every((symbol) => ['stock', 'etf'].includes(getSymbol(symbol)?.assetClass ?? ''))).toBe(true);
     expect(crypto.symbols.every((symbol) => getSymbol(symbol)?.assetClass === 'crypto')).toBe(true);
-    expect(perps.symbols).toEqual(listSymbols().filter((info) => info.assetClass === 'perp').map((info) => info.symbol));
+    // The seed list holds the 30 most traded contracts, not the hundreds the universe lists.
+    const allPerps = listSymbols().filter((info) => info.assetClass === 'perp').map((info) => info.symbol);
+    expect(allPerps.length).toBeGreaterThan(400);
+    expect(perps.symbols).toEqual(allPerps.slice(0, 30));
     expect(perps.symbols[0]).toBe('BTC-PERP');
     const macroClasses = new Set(macro.symbols.map((symbol) => getSymbol(symbol)?.assetClass));
     expect(macroClasses).toEqual(new Set(['forex', 'index', 'etf']));
@@ -351,12 +354,12 @@ describe('watchlists saved before perpetuals existed', () => {
     expect(lists.map((list) => list.name)).toEqual(['Mine', 'Other', 'Perps']);
     expect(lists[0]).toEqual({ id: 'a', name: 'Mine', symbols: ['AAPL', 'BTCUSD'] });
     expect(activeListId).toBe('b');
-    expect(lists[2].symbols).toHaveLength(12);
+    expect(lists[2].symbols).toHaveLength(30);
     expect(lists[2].symbols.every((symbol) => getSymbol(symbol)?.assetClass === 'perp')).toBe(true);
 
     // Deleting it sticks: the next start is already at the new version.
     expect(useWatchlistStore.getState().deleteList(lists[2].id).ok).toBe(true);
-    expect(stored().version).toBe(2);
+    expect(stored().version).toBe(3);
     const again = await loadStores();
     expect(again.useWatchlistStore.getState().lists.map((list) => list.name)).toEqual(['Mine', 'Other']);
   });
@@ -370,6 +373,31 @@ describe('watchlists saved before perpetuals existed', () => {
     seedOld([{ id: 'a', name: 'Futures', symbols: ['sol-perp', 'AAPL'] }], 'a');
     const second = await loadStores();
     expect(second.useWatchlistStore.getState().lists).toEqual([{ id: 'a', name: 'Futures', symbols: ['SOL-PERP', 'AAPL'] }]);
+  });
+});
+
+describe('watchlists saved before the second batch of perpetuals', () => {
+  const seedV2 = (lists: { id: string; name: string; symbols: string[] }[]): void =>
+    localStorage.setItem('kestrel:watchlists', JSON.stringify({ state: { lists, activeListId: lists[0].id }, version: 2 }));
+
+  it('get the new contracts appended to the Perps list only, after what it already holds', async () => {
+    seedV2([
+      { id: 'a', name: 'Mine', symbols: ['AAPL', 'BTC-PERP'] },
+      { id: 'b', name: 'Perps', symbols: ['ETH-PERP', 'BTC-PERP', 'HYPE-PERP'] },
+    ]);
+    const { useWatchlistStore } = await loadStores();
+    const [mine, perps] = useWatchlistStore.getState().lists;
+    expect(mine.symbols).toEqual(['AAPL', 'BTC-PERP']);
+    expect(perps.symbols.slice(0, 3)).toEqual(['ETH-PERP', 'BTC-PERP', 'HYPE-PERP']);
+    expect(perps.symbols).toHaveLength(3 + 17);
+    expect(perps.symbols).toContain('1000PEPE-PERP');
+    expect(new Set(perps.symbols).size).toBe(perps.symbols.length);
+  });
+
+  it('leave a removed original contract removed', async () => {
+    seedV2([{ id: 'b', name: 'Perps', symbols: ['ETH-PERP'] }]);
+    const { useWatchlistStore } = await loadStores();
+    expect(useWatchlistStore.getState().lists[0].symbols).not.toContain('BTC-PERP');
   });
 });
 

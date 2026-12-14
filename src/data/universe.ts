@@ -6,6 +6,9 @@
  * is fetched from the data source at runtime; nothing in this file is a quote.
  */
 import type { AssetClass, DataSourceId, SessionId, SymbolInfo } from '../types';
+import type { BinanceMarket } from './binance';
+import { BINANCE_PERPS } from './binancePerps.generated';
+import { BINANCE_SPOT } from './binanceSpot.generated';
 
 /** A symbol plus where its data comes from. */
 export interface Instrument extends SymbolInfo {
@@ -81,10 +84,30 @@ function perp(base: string, coin: string, pricePrecision: number, qtyPrecision: 
   );
 }
 
+/** A coin traded against USDT on Binance's spot market, e.g. BTCUSDT. */
+function spot(base: string, coin: string, pricePrecision: number, qtyPrecision: number): Instrument {
+  return make(`${base}USDT`, `${base}USDT`, `${coin} / TetherUS`, 'crypto', 'BINANCE', 'Spot pair', pricePrecision, { qtyPrecision, currency: 'USDT' }, 'binance-spot');
+}
+
 const index = (symbol: string, ticker: string, name: string, category: string): Instrument =>
   make(symbol, ticker, name, 'index', 'INDEX', category, 2);
 
-const UNIVERSE: readonly Instrument[] = [
+/**
+ * Adds every Binance market from the generated lists (refreshed with `npm run update:binance`):
+ * spot pairs after the other crypto, perpetuals after the hand-checked ones above, each
+ * alphabetically. A market already listed by hand keeps its entry.
+ */
+function withBinanceMarkets(list: readonly Instrument[]): Instrument[] {
+  const known = new Set(list.map((instrument) => instrument.symbol));
+  const pairs = BINANCE_SPOT.filter(([base]) => !known.has(`${base}USDT`)).map(([base, name, price, qty]) => spot(base, name, price, qty));
+  const perps = BINANCE_PERPS.filter(([base]) => !known.has(`${base}-PERP`)).map(([base, name, price, qty]) => perp(base, name, price, qty));
+  const lastOf = (assetClass: AssetClass): number => list.findLastIndex((instrument) => instrument.assetClass === assetClass) + 1;
+  const afterCrypto = lastOf('crypto');
+  const afterPerps = lastOf('perp');
+  return [...list.slice(0, afterCrypto), ...pairs, ...list.slice(afterCrypto, afterPerps), ...perps, ...list.slice(afterPerps)];
+}
+
+const UNIVERSE: readonly Instrument[] = withBinanceMarkets([
   stock('AAPL', 'Apple Inc.', 'NASDAQ', 'Technology'),
   stock('MSFT', 'Microsoft Corporation', 'NASDAQ', 'Technology'),
   stock('NVDA', 'NVIDIA Corporation', 'NASDAQ', 'Semiconductors'),
@@ -136,13 +159,31 @@ const UNIVERSE: readonly Instrument[] = [
   perp('LTC', 'Litecoin', 2, 3),
   perp('SUI', 'Sui', 4, 1),
   perp('DOT', 'Polkadot', 4, 1),
+  perp('ZEC', 'Zcash', 2, 3),
+  perp('HYPE', 'Hyperliquid', 3, 2),
+  perp('NEAR', 'NEAR Protocol', 3, 0),
+  perp('1000PEPE', 'Pepe ×1,000', 7, 0),
+  perp('ENA', 'Ethena', 5, 0),
+  perp('UNI', 'Uniswap', 3, 0),
+  perp('ETC', 'Ethereum Classic', 3, 2),
+  perp('AAVE', 'Aave', 2, 1),
+  perp('WLD', 'Worldcoin', 4, 0),
+  perp('TRUMP', 'Official Trump', 3, 2),
+  perp('XMR', 'Monero', 2, 3),
+  perp('FIL', 'Filecoin', 4, 1),
+  perp('TRX', 'TRON', 5, 0),
+  perp('APT', 'Aptos', 4, 1),
+  perp('ARB', 'Arbitrum', 5, 1),
+  perp('BCH', 'Bitcoin Cash', 2, 3),
+  perp('TAO', 'Bittensor', 2, 3),
+  perp('ONDO', 'Ondo', 4, 1),
   index('SPX', '^GSPC', 'S&P 500 Index', 'US equity index'),
   index('NDX', '^NDX', 'Nasdaq-100 Index', 'US equity index'),
   index('DJI', '^DJI', 'Dow Jones Industrial Average', 'US equity index'),
   index('IXIC', '^IXIC', 'Nasdaq Composite Index', 'US equity index'),
   index('RUT', '^RUT', 'Russell 2000 Index', 'US equity index'),
   index('VIX', '^VIX', 'Cboe Volatility Index', 'Volatility index'),
-];
+]);
 
 const BY_TICKER: ReadonlyMap<string, Instrument> = new Map(UNIVERSE.map((s) => [s.symbol, s]));
 
@@ -168,6 +209,11 @@ const BY_SOURCE_TICKER: ReadonlyMap<string, Instrument> = new Map(UNIVERSE.map((
 /** Internal lookup by the ticker a provider uses (exact case), e.g. ('binance', 'BTCUSDT'). */
 export function findInstrumentByTicker(source: DataSourceId, ticker: string): Instrument | undefined {
   return BY_SOURCE_TICKER.get(`${source}:${ticker}`);
+}
+
+/** The Binance market that serves an instrument, or null for one Binance does not serve. */
+export function binanceMarket(instrument: Instrument): BinanceMarket | null {
+  return instrument.source === 'binance' ? 'futures' : instrument.source === 'binance-spot' ? 'spot' : null;
 }
 
 /** Internal lookup that throws a descriptive Error for an unknown ticker. */

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { DATA_SOURCES, getDataStatus, isMarketOpen, listDataSources } from '../../data';
-import { useStreamLive } from '../common/useDataSource';
+import { useStreamLive, useStreamStates } from '../common/useDataSource';
 import { formatClock } from '../../lib/format';
 import { Badge, Button, Dialog, Icon } from '../../ui';
 import { useShellStore } from '../common/shellStore';
@@ -53,7 +53,7 @@ function SessionList() {
 function SourceStatus() {
   // Subscribes to every source: the combined status changes whenever any single one does.
   useDataStatus();
-  useStreamLive();
+  useStreamStates();
   const asked = listDataSources()
     .map((source) => ({ source, status: getDataStatus(source.id) }))
     .filter((entry) => entry.status.state !== 'idle');
@@ -85,18 +85,20 @@ function SourceStatus() {
 
 /**
  * Explains, in plain language, where Kestrel's numbers come from: Yahoo Finance (polled and
- * possibly delayed) for most symbols and Binance (streamed in real time, or polled every few
- * seconds while the stream is not connected) for crypto perpetuals; what the sources do not provide; the regular trading hours (exchange and local
- * time); and that paper trading uses pretend money. Opened from the data-source badge and the
+ * possibly delayed) for most symbols, and Binance for its spot pairs and its crypto perpetuals
+ * (streamed in real time, or polled every few seconds while a stream is not connected); what the
+ * sources do not provide; the regular trading hours (exchange and local time); and that paper
+ * trading uses pretend money. Opened from the data-source badge and the
  * settings menu.
  */
 export function AboutDataDialog() {
   const open = useShellStore((state) => state.aboutOpen);
   const setOpen = useShellStore((state) => state.setAboutOpen);
   const close = (): void => setOpen(false);
-  // The lead paragraphs describe each source as it is right now: Binance's changes with its stream.
-  const streamLive = useStreamLive();
-  const [yahoo, binance] = listDataSources();
+  // The lead paragraphs describe each source as it is right now: Binance's change with its streams.
+  const streamLive = useStreamLive('binance');
+  const spotLive = useStreamLive('binance-spot');
+  const sources = listDataSources();
   const pollSeconds = Math.round(DATA_SOURCES.yahoo.refreshMs / 1000);
   const perpSeconds = Math.round(DATA_SOURCES.binance.refreshMs / 1000);
   return (
@@ -104,7 +106,7 @@ export function AboutDataDialog() {
       open={open}
       onClose={close}
       title="About the market data"
-      description="Prices are real market data: delayed from Yahoo Finance, and from Binance for crypto perpetuals, streamed in real time while the stream is connected."
+      description="Prices are real market data: delayed from Yahoo Finance, and from Binance for its spot pairs and crypto perpetuals, streamed in real time while its streams are connected."
       footer={
         <Button variant="primary" onClick={close} data-autofocus="">
           Got it
@@ -112,7 +114,7 @@ export function AboutDataDialog() {
       }
     >
       <div className="k-about">
-        {[yahoo, binance].map((source) => (
+        {sources.map((source) => (
           <p key={source.id} className="k-about__lead">
             <Icon name={source.kind === 'live' ? 'check' : 'clock'} size={16} className="k-about__lead-icon" />
             <span>
@@ -127,18 +129,27 @@ export function AboutDataDialog() {
             Where the numbers come from
           </h3>
           <p>
-            Stocks, ETFs, currency pairs, spot crypto and indices: every price, volume and chart bar is requested from Yahoo Finance. Kestrel asks again about every{' '}
+            Stocks, ETFs, currency pairs, indices and eight coins in US dollars (tickers such as BTCUSD): every price, volume and chart bar is requested from Yahoo Finance. Kestrel asks again about every{' '}
             {pollSeconds} seconds for the symbols on screen, and only while this tab is visible. Yahoo itself delays some markets, often by 15 minutes, so a price here can
             be several minutes behind the exchange.
           </p>
           <p>
-            Crypto perpetuals (tickers ending in -PERP): prices, chart bars, mark price and funding are requested from Binance’s public futures data for its USDT-margined
-            contracts, straight from your browser. Kestrel opens Binance’s market-data stream for the contracts on screen, and while it is connected their prices and
-            chart bars update as trades happen, several times a second, and mark price and funding every second. That is when the label reads “real-time”.{' '}
-            {streamLive ? 'The stream is connected right now.' : 'The stream is not connected right now.'}
+            Binance spot pairs (tickers ending in USDT, such as BTCUSDT): prices and chart bars are requested from Binance’s public spot market data, straight from
+            your browser, for every coin Binance trades against USDT. Kestrel opens Binance’s spot stream for the pairs on screen, and while it is connected their
+            prices and chart bars update as trades happen, about every two seconds, and the label reads “real-time”.{' '}
+            {spotLive ? 'The spot stream is connected right now.' : 'The spot stream is not connected right now.'} The spot and futures streams are separate
+            connections: one can be live while the other is not.
           </p>
           <p>
-            Whenever the stream cannot be opened or stops delivering, Kestrel falls back to asking Binance about every {perpSeconds} seconds per contract, the label
+            Crypto perpetuals (tickers ending in -PERP): prices, chart bars, mark price and funding are requested from Binance’s public futures data for its USDT-margined
+            contracts, straight from your browser. Kestrel opens Binance’s market-data stream for the contracts on screen, and while it is connected their prices and
+            chart bars update as trades happen, several times a second, and mark price and funding every second. That is when the label reads “real-time”. The market
+            activity of the charted contract (turnover, open interest, long/short splits, taker volume, funding history) comes from Binance’s published statistics,
+            refreshed every 10 seconds to every 5 minutes depending on the figure.{' '}
+            {streamLive ? 'The futures stream is connected right now.' : 'The futures stream is not connected right now.'}
+          </p>
+          <p>
+            Whenever a stream cannot be opened or stops delivering, Kestrel falls back to asking Binance about every {perpSeconds} seconds per pair or contract, the label
             changes to “{DATA_SOURCES.binance.note}”, and the number you see can be a few seconds old. It keeps trying to reconnect. The stream is closed while this tab
             is in the background.
           </p>
@@ -163,7 +174,11 @@ export function AboutDataDialog() {
               midnight UTC, so “previous close” is the price at the last UTC midnight, and volume is counted in coins. History goes back to the contract’s listing on
               Binance.
             </li>
-            <li>Binance does not serve every country. Where it is unavailable, perpetuals show an error while everything else keeps working.</li>
+            <li>
+              Binance spot pairs also run from midnight to midnight UTC and are priced in USDT, a dollar-pegged stablecoin, so they can differ slightly from the same coin
+              in US dollars from Yahoo Finance. Tokenized stocks Binance lists on spot are not included.
+            </li>
+            <li>Binance does not serve every country. Where it is unavailable, its pairs and perpetuals show an error while everything else keeps working.</li>
             <li>Regular trading hours only: pre-market and after-hours trades are not charted.</li>
             <li>
               Currency pairs: Yahoo’s daily bars carry an unreliable closing price, so each completed daily bar closes at the next day’s opening price instead. In a market

@@ -5,6 +5,7 @@ import type { SymbolInfo } from '../../types';
 import { EmptyState, ScrollArea, useId } from '../../ui';
 import { AboutInstrument } from './AboutInstrument';
 import { DetailsHeader } from './DetailsHeader';
+import { MarketActivitySection } from './MarketActivitySection';
 import { PerpSection } from './PerpSection';
 import { PriceBlock } from './PriceBlock';
 import { StatsSection } from './StatsSection';
@@ -28,7 +29,8 @@ function lookUp(symbol: string): SymbolInfo | undefined {
 /**
  * Details of the charted symbol: identity and watchlist star, last price with the day
  * change and session status, Buy and Sell shortcuts into the paper order
- * ticket, mark price and funding for a perpetual, day and 52-week ranges, key statistics,
+ * ticket, mark price, funding and market activity (open interest, long/short splits) for a
+ * perpetual, day and 52-week ranges, key statistics,
  * performance and reference facts. Self-contained
  * (stores, quotes and the data layer); fills its parent and scrolls internally. Every
  * figure comes from the data source named next to the price.
@@ -60,6 +62,7 @@ export function DetailsPanel({ onTrade }: DetailsPanelProps) {
         <PriceBlock info={info} />
         <TradeActions info={info} onTrade={onTrade} />
         {info.assetClass === 'perp' ? <PerpSection info={info} /> : null}
+        {info.assetClass === 'perp' ? <MarketActivitySection info={info} /> : null}
         <StatsSection info={info} />
         <AboutInstrument info={info} />
       </ScrollArea>

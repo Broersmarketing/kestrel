@@ -230,6 +230,9 @@
   overflow: hidden;
   white-space: nowrap;
 }
+.k-wl__source {
+  margin-inline-start: 0;
+}
 .k-wl__ticker {
   flex: none;
   color: var(--text);

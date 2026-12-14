@@ -1,16 +1,24 @@
 /**
- * Binance USDⓈ-M futures request paths, stream names and message parsing. Pure: no network, no
- * caches.
+ * Binance request paths, stream names and message parsing, for its USDⓈ-M futures (the
+ * perpetuals) and its spot market. Pure: no network, no caches.
+ *
+ * Spot candlesticks (REST /api/v3/klines, stream <symbol>@kline_<interval>) have the same shape as
+ * the futures ones, so one parser serves both; a spot page holds at most 1000 bars.
  *
  * Only public market data is used (no account, no API key):
  *  - REST /fapi/v1/klines        candlesticks; daily bars open at 00:00 UTC, weekly bars on Monday
  *  - REST /fapi/v1/premiumIndex  mark price, index price and funding
+ *  - REST /fapi/v1/ticker/24hr   rolling 24-hour turnover and trade count
+ *  - REST /fapi/v1/openInterest  contracts outstanding right now
+ *  - REST /fapi/v1/fundingRate   settled funding payments
+ *  - REST /futures/data/...      exchange statistics in 5-minute or hourly periods: open interest
+ *                                history, long/short splits, taker buy/sell volume (last 30 days only)
  *  - stream <symbol>@kline_<interval>   the forming candlestick, pushed about every 250 ms
  *  - stream <symbol>@markPrice@1s       mark price, index price and funding, every second
  *
  * Numbers arrive as decimal strings. Volume is in the contract's base asset (BTC for BTCUSDT).
  */
-import type { Candle, Interval, PerpInfo } from '../types';
+import type { Candle, FundingPayment, Interval, LongShortSplit, PerpInfo } from '../types';
 
 const BINANCE_INTERVAL: Record<Interval, string> = {
   '1m': '1m',
@@ -26,8 +34,16 @@ const FROM_BINANCE_INTERVAL: Readonly<Record<string, Interval>> = Object.fromEnt
   Object.entries(BINANCE_INTERVAL).map(([interval, name]) => [name, interval as Interval]),
 );
 
-/** Most bars one klines request can return. */
+/** Which Binance market a request is for. */
+export type BinanceMarket = 'futures' | 'spot';
+
+/** Most bars one futures klines request can return. */
 export const KLINE_LIMIT = 1500;
+
+/** Most bars one klines request can return, per market. */
+export const KLINE_LIMITS: Readonly<Record<BinanceMarket, number>> = { futures: KLINE_LIMIT, spot: 1000 };
+
+const KLINES_ROOT: Readonly<Record<BinanceMarket, string>> = { futures: '/fapi/v1/klines', spot: '/api/v3/klines' };
 
 /** Which bars a klines request asks for. Times are bar OPEN times in unix ms, both inclusive. */
 export interface KlineWindow {
@@ -35,14 +51,14 @@ export interface KlineWindow {
   startTime?: number;
   /** Newest bar wanted. Without `startTime`, the `limit` bars up to here are returned. */
   endTime?: number;
-  /** Max bars, 1 to {@link KLINE_LIMIT}. */
+  /** Max bars, 1 to the market's limit ({@link KLINE_LIMITS}). */
   limit: number;
 }
 
 /** Candlestick request. With neither time set it returns the latest `limit` bars. */
-export function klinesPath(ticker: string, interval: Interval, window: KlineWindow): string {
-  const limit = Math.min(KLINE_LIMIT, Math.max(1, Math.floor(window.limit)));
-  let path = `/fapi/v1/klines?symbol=${encodeURIComponent(ticker)}&interval=${BINANCE_INTERVAL[interval]}`;
+export function klinesPath(ticker: string, interval: Interval, window: KlineWindow, market: BinanceMarket = 'futures'): string {
+  const limit = Math.min(KLINE_LIMITS[market], Math.max(1, Math.floor(window.limit)));
+  let path = `${KLINES_ROOT[market]}?symbol=${encodeURIComponent(ticker)}&interval=${BINANCE_INTERVAL[interval]}`;
   if (window.startTime !== undefined) path += `&startTime=${Math.max(0, Math.floor(window.startTime))}`;
   if (window.endTime !== undefined) path += `&endTime=${Math.max(0, Math.floor(window.endTime))}`;
   return `${path}&limit=${limit}`;
@@ -203,4 +219,139 @@ export function parseStreamMessage(json: unknown): StreamEvent | null {
     };
   }
   return null;
+}
+
+/** Rolling 24-hour statistics of one contract. */
+export function ticker24hPath(ticker: string): string {
+  return `/fapi/v1/ticker/24hr?symbol=${encodeURIComponent(ticker)}`;
+}
+
+/** Contracts outstanding right now. */
+export function openInterestPath(ticker: string): string {
+  return `/fapi/v1/openInterest?symbol=${encodeURIComponent(ticker)}`;
+}
+
+/** Hourly open interest over the last day: 25 readings, so the oldest is about 24 hours back. */
+export function openInterestHistoryPath(ticker: string): string {
+  return `/futures/data/openInterestHist?symbol=${encodeURIComponent(ticker)}&period=1h&limit=25`;
+}
+
+/** Latest long/short split of all accounts with a position. */
+export function accountRatioPath(ticker: string): string {
+  return `/futures/data/globalLongShortAccountRatio?symbol=${encodeURIComponent(ticker)}&period=5m&limit=1`;
+}
+
+/** Latest long/short split of the largest traders' positions. */
+export function topTraderRatioPath(ticker: string): string {
+  return `/futures/data/topLongShortPositionRatio?symbol=${encodeURIComponent(ticker)}&period=5m&limit=1`;
+}
+
+/** Taker buy and sell volume of the last 24 complete hours. */
+export function takerVolumePath(ticker: string): string {
+  return `/futures/data/takerlongshortRatio?symbol=${encodeURIComponent(ticker)}&period=1h&limit=24`;
+}
+
+/** Funding payments settled since `startTime` (unix ms), oldest first. */
+export function fundingHistoryPath(ticker: string, startTime: number): string {
+  return `/fapi/v1/fundingRate?symbol=${encodeURIComponent(ticker)}&startTime=${Math.max(0, Math.floor(startTime))}&limit=1000`;
+}
+
+function record(json: unknown): Record<string, unknown> | null {
+  return typeof json === 'object' && json !== null && !Array.isArray(json) ? (json as Record<string, unknown>) : null;
+}
+
+/** 24-hour turnover (quote currency) and trade count; null when neither is usable. */
+export function parseTicker24h(json: unknown): { quoteVolume: number | null; trades: number | null } | null {
+  const raw = record(json);
+  if (!raw) return null;
+  const quoteVolume = toNumber(raw.quoteVolume);
+  const trades = toNumber(raw.count);
+  const result = {
+    quoteVolume: Number.isFinite(quoteVolume) && quoteVolume >= 0 ? quoteVolume : null,
+    trades: Number.isFinite(trades) && trades >= 0 ? Math.round(trades) : null,
+  };
+  return result.quoteVolume === null && result.trades === null ? null : result;
+}
+
+/** Open interest in contracts (base asset); null when missing or negative. */
+export function parseOpenInterest(json: unknown): number | null {
+  const raw = record(json);
+  const value = raw ? toNumber(raw.openInterest) : NaN;
+  return Number.isFinite(value) && value >= 0 ? value : null;
+}
+
+/**
+ * Percent change from the hourly reading closest to 24 hours before `now` to `current`. Null when
+ * the history holds no usable reading from between 20 and 28 hours back.
+ */
+export function openInterestChange(json: unknown, current: number, now: number): number | null {
+  if (!Array.isArray(json) || !(current >= 0)) return null;
+  const target = now - 24 * 3_600_000;
+  let best: { distance: number; value: number } | null = null;
+  for (const row of json) {
+    const raw = record(row);
+    if (!raw) continue;
+    const time = toNumber(raw.timestamp);
+    const value = toNumber(raw.sumOpenInterest);
+    if (!Number.isFinite(time) || !(value > 0)) continue;
+    const distance = Math.abs(time - target);
+    if (distance > 4 * 3_600_000) continue;
+    if (best === null || distance < best.distance) best = { distance, value };
+  }
+  return best === null ? null : ((current - best.value) / best.value) * 100;
+}
+
+/** The newest long/short split in a ratio response; null when there is none. */
+export function parseLongShort(json: unknown): LongShortSplit | null {
+  if (!Array.isArray(json)) return null;
+  let latest: LongShortSplit | null = null;
+  for (const row of json) {
+    const raw = record(row);
+    if (!raw) continue;
+    const long = toNumber(raw.longAccount);
+    const short = toNumber(raw.shortAccount);
+    const time = toNumber(raw.timestamp);
+    if (!(long >= 0) || !(short >= 0) || long + short <= 0 || !Number.isFinite(time)) continue;
+    const reported = toNumber(raw.longShortRatio);
+    const ratio = reported > 0 ? reported : short > 0 ? long / short : NaN;
+    if (!Number.isFinite(ratio)) continue;
+    if (latest === null || time > latest.time) latest = { long, short, ratio, time };
+  }
+  return latest;
+}
+
+/** Taker buy and sell volume summed over every period in the response; null when empty. */
+export function parseTakerVolume(json: unknown): { buyVolume: number; sellVolume: number; ratio: number } | null {
+  if (!Array.isArray(json)) return null;
+  let buyVolume = 0;
+  let sellVolume = 0;
+  let rows = 0;
+  for (const row of json) {
+    const raw = record(row);
+    if (!raw) continue;
+    const buy = toNumber(raw.buyVol);
+    const sell = toNumber(raw.sellVol);
+    if (!(buy >= 0) || !(sell >= 0)) continue;
+    buyVolume += buy;
+    sellVolume += sell;
+    rows += 1;
+  }
+  if (rows === 0 || sellVolume <= 0) return null;
+  return { buyVolume, sellVolume, ratio: buyVolume / sellVolume };
+}
+
+/** Settled funding payments, oldest first, without repeats; malformed rows are skipped. */
+export function parseFundingHistory(json: unknown): FundingPayment[] {
+  if (!Array.isArray(json)) return [];
+  const payments: FundingPayment[] = [];
+  for (const row of json) {
+    const raw = record(row);
+    if (!raw) continue;
+    const time = toNumber(raw.fundingTime);
+    const rate = toNumber(raw.fundingRate);
+    if (!Number.isFinite(time) || time <= 0 || !Number.isFinite(rate)) continue;
+    payments.push({ time, rate });
+  }
+  payments.sort((a, b) => a.time - b.time);
+  return payments.filter((payment, i) => i === 0 || payment.time !== payments[i - 1].time);
 }

@@ -174,8 +174,54 @@ export interface PerpInfo {
   time: number;
 }
 
-/** The market-data providers the app reads from. */
-export type DataSourceId = 'yahoo' | 'binance';
+/** How the long and short sides of a perpetual are split, as reported by the exchange. */
+export interface LongShortSplit {
+  /** Share on the long side, as a fraction (0.67 = 67 %). */
+  long: number;
+  /** Share on the short side, as a fraction. */
+  short: number;
+  /** long ÷ short. */
+  ratio: number;
+  /** Start of the period the exchange measured, unix ms. */
+  time: number;
+}
+
+/** One funding payment that has been settled, unix ms and fraction (0.0001 = 0.01 %). */
+export interface FundingPayment {
+  time: number;
+  rate: number;
+}
+
+/**
+ * Market activity of a perpetual future, from the exchange's public statistics. Each figure is
+ * fetched separately and is null until it arrives (or when the exchange does not provide it), so
+ * some can be on screen while others are still loading.
+ */
+export interface PerpMarketStats {
+  symbol: string;
+  /** Turnover over the last 24 hours, in the quote currency (USDT). */
+  quoteVolume24h: number | null;
+  /** Number of trades over the last 24 hours. */
+  trades24h: number | null;
+  /** Open interest: contracts outstanding, in the base asset (BTC for BTC-PERP). */
+  openInterest: number | null;
+  /** Change of open interest over about the last 24 hours, in percent. */
+  openInterestChange24h: number | null;
+  /** Long and short split of all accounts holding a position (latest 5-minute reading). */
+  accounts: LongShortSplit | null;
+  /** Long and short split of the largest traders' positions (latest 5-minute reading). */
+  topTraders: LongShortSplit | null;
+  /** Volume bought vs sold by takers (aggressive orders) over the last 24 complete hours. */
+  takerBuySell: { buyVolume: number; sellVolume: number; ratio: number } | null;
+  /** Funding payments settled over the last 7 days, oldest first. Empty until loaded. */
+  fundingHistory: readonly FundingPayment[];
+}
+
+/**
+ * The market-data providers the app reads from: Yahoo Finance, Binance USDⓈ-M futures ('binance',
+ * the perpetuals) and Binance spot ('binance-spot').
+ */
+export type DataSourceId = 'yahoo' | 'binance' | 'binance-spot';
 
 /** Describes where a symbol's prices come from. The UI must surface `label` wherever prices are shown. */
 export interface DataSourceInfo {

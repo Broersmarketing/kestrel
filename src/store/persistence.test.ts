@@ -128,8 +128,8 @@ describe('round trip', () => {
     first.useUiStore.getState().setTheme('light');
     first.useUiStore.getState().setBottomPanelHeight(400);
 
-    // Watchlists are at version 2 since perpetuals were added; the other stores are still at 1.
-    for (const key of KEYS) expect(stored(key).version).toBe(key === 'kestrel:watchlists' ? 2 : 1);
+    // Watchlists are at version 3 since perpetuals were added (twice); the other stores are still at 1.
+    for (const key of KEYS) expect(stored(key).version).toBe(key === 'kestrel:watchlists' ? 3 : 1);
     const chartBefore = first.captureSnapshot();
     const tradingBefore = first.toTradingState(first.useTradingStore.getState());
 
@@ -472,7 +472,7 @@ describe('versions', () => {
     expect(stores.useWatchlistStore.getState().lists).toEqual([{ id: 'a', name: 'Legacy', symbols: ['AAPL'] }]);
     expect(stores.useUiStore.getState().theme).toBe('light');
     expect(stored('kestrel:watchlists')).toEqual({
-      version: 2,
+      version: 3,
       state: { lists: [{ id: 'a', name: 'Legacy', symbols: ['AAPL'] }], activeListId: 'a' },
     });
     expect(stored('kestrel:ui').version).toBe(1);

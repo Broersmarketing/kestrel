@@ -1,4 +1,19 @@
-import { KLINE_LIMIT, klinesPath, parseKlines, parsePremiumIndex, premiumIndexPath } from './binance';
+import {
+  KLINE_LIMIT,
+  fundingHistoryPath,
+  klinesPath,
+  openInterestChange,
+  openInterestHistoryPath,
+  parseFundingHistory,
+  parseKlines,
+  parseLongShort,
+  parseOpenInterest,
+  parsePremiumIndex,
+  parseTakerVolume,
+  parseTicker24h,
+  premiumIndexPath,
+  takerVolumePath,
+} from './binance';
 
 describe('klinesPath', () => {
   it('asks for the latest bars when no time is given', () => {
@@ -77,5 +92,78 @@ describe('premium index', () => {
     expect(partial).toMatchObject({ markPrice: 10.5, nextFundingTime: null, time: 5 });
     expect(partial?.indexPrice).toBeNaN();
     expect(partial?.fundingRate).toBeNaN();
+  });
+});
+
+describe('market statistics', () => {
+  const HOUR = 3_600_000;
+
+  it('builds request paths for the statistics endpoints', () => {
+    expect(openInterestHistoryPath('BTCUSDT')).toBe('/futures/data/openInterestHist?symbol=BTCUSDT&period=1h&limit=25');
+    expect(takerVolumePath('ETHUSDT')).toBe('/futures/data/takerlongshortRatio?symbol=ETHUSDT&period=1h&limit=24');
+    expect(fundingHistoryPath('BTCUSDT', 1000.9)).toBe('/fapi/v1/fundingRate?symbol=BTCUSDT&startTime=1000&limit=1000');
+  });
+
+  it('reads turnover and trade count from the 24-hour ticker', () => {
+    expect(parseTicker24h({ quoteVolume: '8767967263.35', count: 4160169 })).toEqual({ quoteVolume: 8767967263.35, trades: 4160169 });
+    expect(parseTicker24h({ quoteVolume: 'x', count: 5 })).toEqual({ quoteVolume: null, trades: 5 });
+    expect(parseTicker24h({ code: -1121, msg: 'Invalid symbol.' })).toBeNull();
+    expect(parseTicker24h([])).toBeNull();
+  });
+
+  it('reads open interest and works out its change against the reading closest to a day ago', () => {
+    expect(parseOpenInterest({ symbol: 'BTCUSDT', openInterest: '104539.542', time: 1 })).toBe(104539.542);
+    expect(parseOpenInterest({ openInterest: '-1' })).toBeNull();
+    const now = 100 * HOUR + 10 * 60_000;
+    const history = [
+      { sumOpenInterest: '50', timestamp: 75 * HOUR },
+      { sumOpenInterest: '80', timestamp: 76 * HOUR },
+      { sumOpenInterest: '90', timestamp: 77 * HOUR },
+      { sumOpenInterest: 'bad', timestamp: 76 * HOUR + 1 },
+    ];
+    expect(openInterestChange(history, 100, now)).toBeCloseTo(25);
+    // Nothing within four hours of a day ago: no change rather than a misleading one.
+    expect(openInterestChange([{ sumOpenInterest: '80', timestamp: 90 * HOUR }], 100, now)).toBeNull();
+    expect(openInterestChange(null, 100, now)).toBeNull();
+  });
+
+  it('takes the newest long/short split', () => {
+    const rows = [
+      { longAccount: '0.6706', shortAccount: '0.3294', longShortRatio: '2.0358', timestamp: 2 },
+      { longAccount: '0.5', shortAccount: '0.5', longShortRatio: '1', timestamp: 1 },
+      { longAccount: 'x', shortAccount: '0.5', timestamp: 3 },
+    ];
+    expect(parseLongShort(rows)).toEqual({ long: 0.6706, short: 0.3294, ratio: 2.0358, time: 2 });
+    expect(parseLongShort([{ longAccount: '0.6', shortAccount: '0.4', timestamp: 1 }])?.ratio).toBeCloseTo(1.5);
+    expect(parseLongShort([])).toBeNull();
+    expect(parseLongShort({})).toBeNull();
+  });
+
+  it('sums taker volume over every period', () => {
+    const rows = [
+      { buyVol: '3983.7410', sellVol: '4214.4870' },
+      { buyVol: '5748.2840', sellVol: '9774.9700' },
+      { buyVol: 'nope', sellVol: '1' },
+    ];
+    const result = parseTakerVolume(rows);
+    expect(result?.buyVolume).toBeCloseTo(9732.025);
+    expect(result?.sellVolume).toBeCloseTo(13989.457);
+    expect(result?.ratio).toBeCloseTo(9732.025 / 13989.457);
+    expect(parseTakerVolume([{ buyVol: '1', sellVol: '0' }])).toBeNull();
+    expect(parseTakerVolume([])).toBeNull();
+  });
+
+  it('lists settled funding payments oldest first without repeats', () => {
+    const rows = [
+      { fundingTime: 1797235200004, fundingRate: '0.00001701' },
+      { fundingTime: 1797177600000, fundingRate: '-0.00000560' },
+      { fundingTime: 1797177600000, fundingRate: '-0.00000560' },
+      { fundingTime: 'x', fundingRate: '0.1' },
+    ];
+    expect(parseFundingHistory(rows)).toEqual([
+      { time: 1797177600000, rate: -0.0000056 },
+      { time: 1797235200004, rate: 0.00001701 },
+    ]);
+    expect(parseFundingHistory({ msg: 'error' })).toEqual([]);
   });
 });

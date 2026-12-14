@@ -1,0 +1,22 @@
+/* The provider's logo after a ticker. Brand colours, so it reads the same in every theme. */
+.k-source-logo {
+  display: inline-flex;
+  flex: none;
+  vertical-align: -0.125em;
+  margin-inline-start: 0.35em;
+}
+.k-source-logo > svg {
+  display: block;
+}
+.k-source-logo__tile--yahoo {
+  fill: #6001d2;
+}
+.k-source-logo__glyph--yahoo {
+  fill: #ffffff;
+}
+.k-source-logo__tile--binance {
+  fill: #1e2026;
+}
+.k-source-logo__glyph--binance {
+  fill: #f0b90b;
+}

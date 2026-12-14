@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
-import { fetchStats, getPerpInfo, subscribeMarketData } from '../../data';
-import type { PerpInfo, SymbolStats } from '../../types';
+import { fetchStats, getPerpInfo, getPerpMarketStats, subscribeMarketData } from '../../data';
+import type { PerpInfo, PerpMarketStats, SymbolStats } from '../../types';
 
 /** How often the slow statistics and the session countdown are refreshed. */
 export const SLOW_REFRESH_MS = 60_000;
@@ -100,4 +100,26 @@ export function usePerpInfo(symbol: string): PerpInfo | null {
     return () => clearInterval(timer);
   }, [read]);
   return info;
+}
+
+/**
+ * Hook: market activity of the perpetual `symbol` (turnover, open interest, long/short splits,
+ * taker volume, funding history), following the data layer. Null until the first round of
+ * requests has answered, and for a symbol that is not a perpetual (nothing is requested then).
+ */
+export function usePerpMarketStats(symbol: string): PerpMarketStats | null {
+  const read = useCallback((): PerpMarketStats | null => {
+    try {
+      return getPerpMarketStats(symbol);
+    } catch {
+      return null;
+    }
+  }, [symbol]);
+  const stats = useSyncExternalStore(subscribeMarketData, read, read);
+  useEffect(() => {
+    // The data layer only refreshes what was read recently.
+    const timer = setInterval(read, PERP_KEEP_ALIVE_MS);
+    return () => clearInterval(timer);
+  }, [read]);
+  return stats;
 }

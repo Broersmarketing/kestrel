@@ -4,7 +4,8 @@ import { useQuote } from '../../store';
 import type { SymbolInfo } from '../../types';
 import { Icon, Popover } from '../../ui';
 import { useDataSource } from '../common/useDataSource';
-import { useMinuteNow, usePerpInfo } from './hooks';
+import { FundingHistory } from './FundingHistory';
+import { useMinuteNow, usePerpInfo, usePerpMarketStats } from './hooks';
 import { Stat, valueSkeleton } from './StatsSection';
 
 /** Props for {@link PerpSection}. */
@@ -19,12 +20,13 @@ const EXTRA_DECIMALS = 2;
 /**
  * What only a perpetual future has: the exchange's mark price and the spot index it tracks, how
  * far the last price sits from that index, the current funding rate and when funding is next
- * exchanged. The figures come from the exchange: pushed every second while its stream is
- * connected, otherwise refreshed every few seconds. A note says
- * that paper trading ignores funding.
+ * exchanged, and the funding payments of the last week. The live figures come from the exchange:
+ * pushed every second while its stream is connected, otherwise refreshed every few seconds; the
+ * funding history is refreshed every few minutes. A note says that paper trading ignores funding.
  */
 export function PerpSection({ info }: PerpSectionProps) {
   const perp = usePerpInfo(info.symbol);
+  const market = usePerpMarketStats(info.symbol);
   const quote = useQuote(info.symbol);
   const now = useMinuteNow();
   const source = useDataSource(info.symbol);
@@ -68,6 +70,8 @@ export function PerpSection({ info }: PerpSectionProps) {
           {value((ready) => (ready.nextFundingTime === null ? '—' : formatClock(ready.nextFundingTime).slice(0, 5)))}
         </Stat>
       </dl>
+      <h4 className="k-details__subheading">Funding, last 7 days</h4>
+      <FundingHistory payments={market?.fundingHistory ?? []} loading={market === null} />
     </section>
   );
 }
