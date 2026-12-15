@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import type { MouseEvent } from 'react';
-import { DRAWING_TOOL_GROUPS, DRAWING_TOOL_GROUP_LABELS, DRAWING_TOOL_META, DRAWING_TYPES } from '../../chart/drawings/types';
+import { DRAWING_TOOL_GROUPS, DRAWING_TOOL_GROUP_LABELS, DRAWING_TOOL_META } from '../../chart/drawings/types';
 import type { DrawingTool, DrawingToolGroup } from '../../chart/drawings/types';
 import { CURSOR_MODES } from '../../chart';
 import { selectDrawings, useChartStore, useToolsStore } from '../../store';
@@ -11,7 +11,7 @@ import { useScrollEdges } from './hooks/useScrollEdges';
 import { REDO_SHORTCUT, TOOL_ICONS, TOOL_SHORTCUTS, UNDO_SHORTCUT, armTool, redoDrawings, toggleDrawingsVisible, undoDrawings } from './lib/drawingCommands';
 import { CURSOR_MODE_ICONS, CURSOR_MODE_LABELS, cursorFavoriteId } from './lib/toolCatalog';
 import { ObjectsList } from './ObjectsList';
-import { ToolRows } from './ToolRows';
+import { ToolRows, ToolSections } from './ToolRows';
 import { useChartViewStore } from './viewStore';
 import './DrawingRail.css';
 
@@ -48,7 +48,7 @@ interface ToolGroupButtonProps {
 
 /**
  * One tool group of the rail: a button for the group's current tool (the one last used from it)
- * and a chevron that opens every tool of the group, each with a favourite star.
+ * and a chevron that opens every tool of the group under its headings, each with a favourite star.
  */
 function ToolGroupButton({ group, orientation, itemProps, onArm }: ToolGroupButtonProps) {
   const activeTool = useChartStore((state) => state.activeTool);
@@ -58,7 +58,6 @@ function ToolGroupButton({ group, orientation, itemProps, onArm }: ToolGroupButt
   const tool = activeTool !== 'cursor' && DRAWING_TOOL_META[activeTool].group === group ? activeTool : remembered;
   const label = DRAWING_TOOL_META[tool].label;
   const tooltipPlacement: Placement = orientation === 'vertical' ? 'right' : 'bottom';
-  const tools = DRAWING_TYPES.filter((type) => DRAWING_TOOL_META[type].group === group);
   return (
     <div className="k-rail__split">
       <RailButton
@@ -88,8 +87,7 @@ function ToolGroupButton({ group, orientation, itemProps, onArm }: ToolGroupButt
           />
         }
       >
-        <p className="k-tool-popover__title">{DRAWING_TOOL_GROUP_LABELS[group]}</p>
-        <ToolRows ids={tools} onPick={() => setOpen(false)} />
+        <ToolSections group={group} onPick={() => setOpen(false)} />
       </Popover>
     </div>
   );
@@ -97,8 +95,9 @@ function ToolGroupButton({ group, orientation, itemProps, onArm }: ToolGroupButt
 
 /**
  * The drawing toolbar: Cursor (with a flyout of cursor styles) and one button per tool group
- * (each with a flyout of all its tools), then magnet, show / hide drawings, undo, redo, the objects list, the favourites-bar
- * toggle and "remove all".
+ * (each with a flyout of all its tools); then measure and zoom in; then the modes (magnet, stay
+ * in drawing mode, lock all drawings, hide drawings); then undo, redo, the objects list, the
+ * favourites-bar toggle and "remove all".
  *
  * It is a single Tab stop with roving focus: the arrow keys move between buttons, Home and End
  * jump to the ends. Arming a tool from the keyboard moves focus to the chart surface, where the
@@ -115,6 +114,8 @@ export function DrawingRail({ orientation }: DrawingRailProps) {
   const drawingCount = useChartStore((state) => selectDrawings(state).length);
   const cursorMode = useToolsStore((state) => state.cursorMode);
   const favoritesBarOpen = useToolsStore((state) => state.favoritesBarOpen);
+  const keepDrawing = useToolsStore((state) => state.keepDrawing);
+  const lockAll = useToolsStore((state) => state.lockAllDrawings);
   const [objectsOpen, setObjectsOpen] = useState(false);
   const [cursorMenuOpen, setCursorMenuOpen] = useState(false);
   const [confirmClear, setConfirmClear] = useState(false);
@@ -195,12 +196,45 @@ export function DrawingRail({ orientation }: DrawingRailProps) {
       ))}
       <Divider className="k-rail__divider" orientation={orientation === 'vertical' ? 'horizontal' : 'vertical'} />
       <IconButton
+        {...roving.itemProps('measure')}
+        icon={TOOL_ICONS.measure}
+        label="Measure: price change, bars and time between two points"
+        pressed={activeTool === 'measure'}
+        tooltipPlacement={tooltipPlacement}
+        onClick={(event) => arm('measure', event)}
+      />
+      <IconButton
+        {...roving.itemProps('zoom-area')}
+        icon={TOOL_ICONS.zoomArea}
+        label="Zoom in on a range of bars"
+        pressed={activeTool === 'zoomArea'}
+        tooltipPlacement={tooltipPlacement}
+        onClick={(event) => arm('zoomArea', event)}
+      />
+      <Divider className="k-rail__divider" orientation={orientation === 'vertical' ? 'horizontal' : 'vertical'} />
+      <IconButton
         {...roving.itemProps('magnet')}
         icon="magnet"
         label="Magnet: snap points to bar prices"
         pressed={magnet}
         tooltipPlacement={tooltipPlacement}
         onClick={() => useChartStore.getState().toggleMagnet()}
+      />
+      <IconButton
+        {...roving.itemProps('keep-drawing')}
+        icon="pencil-lock"
+        label="Stay in drawing mode: keep the tool after each drawing"
+        pressed={keepDrawing}
+        tooltipPlacement={tooltipPlacement}
+        onClick={() => useToolsStore.getState().toggleKeepDrawing()}
+      />
+      <IconButton
+        {...roving.itemProps('lock-all')}
+        icon={lockAll ? 'lock' : 'unlock'}
+        label="Lock all drawings"
+        pressed={lockAll}
+        tooltipPlacement={tooltipPlacement}
+        onClick={() => useToolsStore.getState().toggleLockAllDrawings()}
       />
       <IconButton
         {...roving.itemProps('visibility')}
@@ -210,6 +244,7 @@ export function DrawingRail({ orientation }: DrawingRailProps) {
         tooltipPlacement={tooltipPlacement}
         onClick={toggleDrawingsVisible}
       />
+      <Divider className="k-rail__divider" orientation={orientation === 'vertical' ? 'horizontal' : 'vertical'} />
       <RailButton
         {...roving.itemProps('undo')}
         icon="undo"

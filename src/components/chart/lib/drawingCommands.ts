@@ -2,7 +2,7 @@
  * Drawing actions shared by the tool rail, the chart toolbar and the keyboard shortcuts, so that
  * every entry point gives the same feedback.
  */
-import { DRAWING_TYPES } from '../../../chart/drawings/types';
+import { DRAWING_TOOL_META, DRAWING_TYPES } from '../../../chart/drawings/types';
 import type { DrawingTool, DrawingType } from '../../../chart/drawings/types';
 import type { ActionResult } from '../../../store';
 import { useChartStore } from '../../../store';
@@ -16,6 +16,7 @@ export const TOOL_SHORTCUTS: Partial<Record<DrawingType, string>> = {
   hline: 'alt+h',
   hray: 'alt+j',
   vline: 'alt+v',
+  crossLine: 'alt+c',
   rect: 'alt+r',
   fib: 'alt+f',
 };
@@ -40,14 +41,20 @@ export const TOOL_ICONS = Object.fromEntries(
 export const UNDO_SHORTCUT = 'mod+z';
 export const REDO_SHORTCUT = 'mod+shift+z';
 
+/** True for the view tools (measure, zoom in): they draw nothing, so hidden drawings do not stop them. */
+export function isViewTool(tool: DrawingTool): boolean {
+  return tool !== 'cursor' && DRAWING_TOOL_META[tool].transient === true;
+}
+
 /**
  * Arms `tool` (or returns to the cursor). Drawing tools are unavailable while drawings are
- * hidden; in that case nothing is armed and a toast offers to show them again.
+ * hidden; in that case nothing is armed and a toast offers to show them again. The view tools
+ * (measure, zoom in) are always available.
  * Returns true when the tool is now active.
  */
 export function armTool(tool: DrawingTool): boolean {
   const state = useChartStore.getState();
-  if (tool !== 'cursor' && !state.drawingsVisible) {
+  if (tool !== 'cursor' && !state.drawingsVisible && !isViewTool(tool)) {
     toast({
       id: 'chart-drawings-hidden',
       tone: 'warn',

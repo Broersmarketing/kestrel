@@ -5,7 +5,7 @@
  */
 import type { Prim, PrimTheme } from './prims';
 import { hitPrim, primsBounds } from './prims';
-import { buildPrims, isCatalogueTool } from './tools';
+import { buildPrims, customHandles, isCatalogueTool } from './tools';
 import type { CoordSpace, Drawing, DrawingPoint, DrawingToolMeta } from './types';
 import { DRAWING_TOOL_META, requiredPoints } from './types';
 
@@ -267,6 +267,8 @@ function insetClamp(value: number, size: number): number {
  *  - vline: one handle on the line at the anchor's price, kept inside the plot vertically
  *  - hray: one handle on the anchor
  *  - rect: four corners [point 1, (time 2, price 1), point 2, (time 1, price 2)]
+ *  - catalogue tools: one handle per point (none for freehand strokes); the fixed Gann square
+ *    keeps its second handle on the square's far corner
  * Returns an empty array for a drawing that cannot be resolved.
  */
 export function handlePositions(drawing: Drawing, coords: CoordSpace): Pt[] {
@@ -279,7 +281,7 @@ export function handlePositions(drawing: Drawing, coords: CoordSpace): Pt[] {
       if (!p) return [];
       out.push(p);
     }
-    return out;
+    return customHandles(drawing.type, out) ?? out;
   }
   const a = toPixel(drawing.points[0], coords);
   if (!a) return [];

@@ -3,6 +3,7 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import userEvent from '@testing-library/user-event';
 import type { ChartIndicator, ChartSeriesMeta, CrosshairState, PriceLine } from '../../chart';
 import type { Drawing } from '../../chart/drawings/types';
+import { DRAWING_TOOL_META } from '../../chart/drawings/types';
 import { NOW_OPEN, fakeCandles, installFakeSources, loadFakeQuotes } from '../../data/testing';
 import type { FakeSources } from '../../data/testing';
 import { resetChartStore, resetToolsStore, resetTradingStore, resetUiStore, selectDrawings, useChartStore, useToolsStore, useTradingStore } from '../../store';
@@ -752,6 +753,88 @@ describe('ChartArea: drawings', () => {
 
     await user.click(await screen.findByRole('button', { name: 'Undo' }));
     expect(selectDrawings(store())).toHaveLength(2);
+  });
+
+  it('lists every tool of a group under the headings of its menu, and arms the one picked', async () => {
+    const user = userEvent.setup();
+    const chart = await renderLoaded();
+    await user.click(within(rail()).getByRole('button', { name: 'More lines, channels and pitchforks' }));
+    const menu = screen.getByRole('dialog', { name: 'Lines, channels and pitchforks' });
+    for (const heading of ['Lines', 'Channels', 'Pitchforks']) expect(within(menu).getByText(heading)).toBeInTheDocument();
+    await user.click(within(menu).getByRole('button', { name: 'Cross line' }));
+    expect(store().activeTool).toBe('crossLine');
+    expect(chart.lastCall('setDrawingTool')).toEqual(['crossLine']);
+    // The group's rail button now stands for the tool that was picked.
+    expect(within(rail()).getByRole('button', { name: 'Cross line' })).toHaveAttribute('aria-pressed', 'true');
+
+    await user.click(within(rail()).getByRole('button', { name: 'More text and notes' }));
+    const notes = screen.getByRole('dialog', { name: 'Text and notes' });
+    expect(within(notes).getByText('Content')).toBeInTheDocument();
+    for (const tool of ['Pin', 'Table', 'Image', 'Post', 'Idea']) expect(within(notes).getByRole('button', { name: tool })).toBeInTheDocument();
+  });
+
+  it('measures and zooms from the rail, also while drawings are hidden', async () => {
+    const user = userEvent.setup();
+    const chart = await renderLoaded();
+    const measure = () => within(rail()).getByRole('button', { name: /^Measure/ });
+    const zoom = () => within(rail()).getByRole('button', { name: 'Zoom in on a range of bars' });
+
+    await user.click(measure());
+    expect(store().activeTool).toBe('measure');
+    expect(chart.lastCall('setDrawingTool')).toEqual(['measure']);
+    expect(measure()).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByText(DRAWING_TOOL_META.measure.hint)).toBeInTheDocument();
+    emit(() => chart.emit('toolDone'));
+    expect(store().activeTool).toBe('cursor');
+
+    // Hiding drawings takes the drawing tools away, not these two: they draw nothing that stays.
+    await user.click(within(rail()).getByRole('button', { name: 'Hide drawings' }));
+    expect(measure()).not.toHaveAttribute('aria-disabled', 'true');
+    await user.click(zoom());
+    expect(store().activeTool).toBe('zoomArea');
+    expect(chart.lastCall('setDrawingTool')).toEqual(['zoomArea']);
+    await user.click(within(rail()).getByRole('button', { name: /^Trend line/ }));
+    expect(store().activeTool).toBe('zoomArea');
+  });
+
+  it('forgets the active range preset when the zoom tool changes the view', async () => {
+    const user = userEvent.setup();
+    const chart = await renderLoaded();
+    await user.click(screen.getByRole('button', { name: '6 months' }));
+    await flush();
+    expect(store().activeRangePreset).toBe('6M');
+    emit(() => chart.emit('zoomArea'));
+    expect(store().activeRangePreset).toBeNull();
+  });
+
+  it('stays in drawing mode and locks all drawings from the rail, and remembers both', async () => {
+    const user = userEvent.setup();
+    const chart = await renderLoaded();
+    expect(chart.lastCall('setKeepDrawingTool')).toEqual([false]);
+    expect(chart.lastCall('setDrawingsLocked')).toEqual([false]);
+    const stay = () => within(rail()).getByRole('button', { name: /^Stay in drawing mode/ });
+    const lock = () => within(rail()).getByRole('button', { name: 'Lock all drawings' });
+
+    await user.click(stay());
+    expect(useToolsStore.getState().keepDrawing).toBe(true);
+    expect(chart.lastCall('setKeepDrawingTool')).toEqual([true]);
+    expect(stay()).toHaveAttribute('aria-pressed', 'true');
+
+    await user.click(lock());
+    expect(useToolsStore.getState().lockAllDrawings).toBe(true);
+    expect(chart.lastCall('setDrawingsLocked')).toEqual([true]);
+    expect(lock()).toHaveAttribute('aria-pressed', 'true');
+
+    await user.click(lock());
+    await user.click(stay());
+    expect(chart.lastCall('setKeepDrawingTool')).toEqual([false]);
+    expect(chart.lastCall('setDrawingsLocked')).toEqual([false]);
+  });
+
+  it('arms the cross line with Alt+C', async () => {
+    await renderLoaded();
+    fireEvent.keyDown(document.body, { key: 'c', code: 'KeyC', altKey: true });
+    expect(store().activeTool).toBe('crossLine');
   });
 
   it('arms tools with Alt shortcuts, cancels with Escape and undoes with Mod+Z', async () => {

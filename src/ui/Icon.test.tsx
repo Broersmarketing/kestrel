@@ -9,6 +9,9 @@ const REQUIRED = [
   'chart-candles', 'chart-hollow', 'chart-bars', 'chart-line', 'chart-area', 'indicator', 'list', 'info', 'trade', 'chart', 'grip',
   'arrow-up', 'arrow-down', 'keyboard', 'warning', 'flask', 'refresh', 'menu', 'panel-right', 'panel-bottom', 'clock', 'wallet', 'bell',
   'external', 'compare', 'replay', 'play', 'pause', 'step-forward', 'bolt', 'gear', 'fullscreen', 'fullscreen-exit', 'camera', 'download',
+  'tool-crossLine', 'tool-gannSquareFixed', 'tool-barsPattern', 'tool-ghostFeed', 'tool-sector', 'tool-fixedRangeVolumeProfile',
+  'tool-anchoredVolumeProfile', 'tool-arrowMarker', 'tool-pin', 'tool-table', 'tool-image', 'tool-post', 'tool-idea', 'tool-measure',
+  'tool-zoomArea', 'pencil-lock',
 ];
 
 describe('Icon', () => {

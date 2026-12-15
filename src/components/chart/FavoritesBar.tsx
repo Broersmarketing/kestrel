@@ -1,13 +1,15 @@
-import { Fragment, useLayoutEffect, useRef, useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 import { CURSOR_MODES } from '../../chart';
-import { DRAWING_TOOL_GROUPS, DRAWING_TOOL_GROUP_LABELS, DRAWING_TOOL_META, DRAWING_TYPES } from '../../chart/drawings/types';
+import { DRAWING_TOOL_GROUPS, VIEW_TOOL_TYPES } from '../../chart/drawings/types';
+import type { DrawingType } from '../../chart/drawings/types';
 import type { CSSProperties, KeyboardEvent, PointerEvent } from 'react';
 import type { BarPosition } from '../../store';
 import { useChartStore, useToolsStore } from '../../store';
 import { Divider, Icon, IconButton, Popover } from '../../ui';
 import { useRovingToolbar } from './hooks/useRovingToolbar';
 import { activateFavorite, cursorFavoriteId, favoriteIcon, favoriteLabel, isFavoriteActive } from './lib/toolCatalog';
-import { ToolRows } from './ToolRows';
+import { isViewTool } from './lib/drawingCommands';
+import { ToolRows, ToolSections } from './ToolRows';
 import { useChartView, useChartViewStore } from './viewStore';
 import './FavoritesBar.css';
 
@@ -141,7 +143,8 @@ export function FavoritesBar() {
       </button>
       {favorites.length === 0 ? <span className="k-favbar__empty">Star tools to add them here</span> : null}
       {favorites.map((id) => {
-        const drawingTool = !id.startsWith('cursor.');
+        // Drawing tools need drawings to be visible; cursor styles, measure and zoom do not.
+        const drawingTool = !id.startsWith('cursor.') && !isViewTool(id as DrawingType);
         const unavailable = drawingTool && !drawingsVisible;
         const label = favoriteLabel(id);
         return (
@@ -172,11 +175,10 @@ export function FavoritesBar() {
       >
         <p className="k-tool-popover__title">Cursor styles</p>
         <ToolRows ids={CURSOR_MODES.map(cursorFavoriteId)} />
+        <p className="k-tool-popover__title">Measure and zoom</p>
+        <ToolRows ids={VIEW_TOOL_TYPES} />
         {DRAWING_TOOL_GROUPS.map((group) => (
-          <Fragment key={group}>
-            <p className="k-tool-popover__title">{DRAWING_TOOL_GROUP_LABELS[group]}</p>
-            <ToolRows ids={DRAWING_TYPES.filter((type) => DRAWING_TOOL_META[type].group === group)} />
-          </Fragment>
+          <ToolSections key={group} group={group} />
         ))}
       </Popover>
       <IconButton

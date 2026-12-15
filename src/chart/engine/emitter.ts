@@ -23,6 +23,7 @@ export class Emitter {
     drawingsChange: new Set(),
     drawingSelect: new Set(),
     toolDone: new Set(),
+    zoomArea: new Set(),
   };
 
   /** Subscribe. Returns a function that removes exactly this subscription (safe to call twice). */

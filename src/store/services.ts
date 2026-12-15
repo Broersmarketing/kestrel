@@ -6,6 +6,7 @@
 import type { Quote } from '../types';
 import { startAlertMonitoring } from './alerts';
 import { startKeepingSymbols } from './keptSymbols';
+import { dropUnusedPictures } from './pictures';
 import { getLatestQuote, subscribeQuotes } from './quotes';
 import { applyTheme } from './theme';
 import { selectTradedSymbols, useTradingStore } from './tradingStore';
@@ -79,7 +80,8 @@ let running: (() => void) | null = null;
 /**
  * Starts every background service: theme application (`applyTheme`), order matching
  * (`startOrderMatching`), price alerts (`startAlertMonitoring`) and keeping the symbols found
- * abroad that saved state refers to (`startKeepingSymbols`). Call once at start-up.
+ * abroad that saved state refers to (`startKeepingSymbols`). Also forgets the pictures that no
+ * drawing shows any more, so that removed pictures stop taking up storage. Call once at start-up.
  *
  * Idempotent: while the services are running, further calls start nothing and return the same
  * stop function. Calling that function stops everything; afterwards `startServices` can start
@@ -91,6 +93,7 @@ export function startServices(): () => void {
   const stopMatching = startOrderMatching();
   const stopAlerts = startAlertMonitoring();
   const stopKeeping = startKeepingSymbols();
+  dropUnusedPictures();
   const stop = (): void => {
     if (running !== stop) return;
     running = null;

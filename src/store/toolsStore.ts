@@ -1,6 +1,7 @@
 /**
  * Pointer and toolbar preferences: how the pointer looks over the chart (cursor mode), which tools
- * are favourites, and the floating favourites bar (shown or not, and where it was dragged to).
+ * are favourites, the floating favourites bar (shown or not, and where it was dragged to), and
+ * the two drawing modes of the rail (stay in drawing mode, lock all drawings).
  *
  * These are personal preferences, not part of a chart layout, so saved layouts do not carry them.
  * Persisted under `kestrel:tools`.
@@ -43,6 +44,10 @@ interface ToolsPreferences {
   favoritesBarPosition: BarPosition | null;
   /** The tool each rail group shows: the one last used from that group. */
   groupTools: Record<DrawingToolGroup, DrawingType>;
+  /** Stay in drawing mode: a finished drawing leaves its tool armed for the next one. */
+  keepDrawing: boolean;
+  /** Lock all drawings: none can be moved or reshaped until this is switched off. */
+  lockAllDrawings: boolean;
 }
 
 /** State and actions of `useToolsStore`. */
@@ -54,8 +59,10 @@ export interface ToolsState extends ToolsPreferences {
   toggleFavoritesBar(): void;
   /** Null puts the bar back at its default spot. Non-finite values are ignored. */
   setFavoritesBarPosition(position: BarPosition | null): void;
-  /** Makes `type` the tool its rail group shows. */
+  /** Makes `type` the tool its rail group shows. View tools belong to no group and are ignored. */
   rememberGroupTool(type: DrawingType): void;
+  toggleKeepDrawing(): void;
+  toggleLockAllDrawings(): void;
 }
 
 const STORAGE_NAME = storageKey('tools');
@@ -73,6 +80,8 @@ const DEFAULT_PREFERENCES: ToolsPreferences = {
   favoritesBarOpen: true,
   favoritesBarPosition: null,
   groupTools: { ...DEFAULT_GROUP_TOOLS },
+  keepDrawing: false,
+  lockAllDrawings: false,
 };
 
 function sanitizeGroupTools(raw: unknown, fallback: Record<DrawingToolGroup, DrawingType>): Record<DrawingToolGroup, DrawingType> {
@@ -107,6 +116,8 @@ export function sanitizeToolsPreferences(raw: unknown, fallback: ToolsPreference
     favoritesBarOpen: asBoolean(source.favoritesBarOpen, fallback.favoritesBarOpen),
     favoritesBarPosition: source.favoritesBarPosition === undefined ? fallback.favoritesBarPosition : sanitizePosition(source.favoritesBarPosition),
     groupTools: sanitizeGroupTools(source.groupTools, fallback.groupTools),
+    keepDrawing: asBoolean(source.keepDrawing, fallback.keepDrawing),
+    lockAllDrawings: asBoolean(source.lockAllDrawings, fallback.lockAllDrawings),
   };
 }
 
@@ -141,9 +152,15 @@ export const useToolsStore = create<ToolsState>()(
         if (clean) set({ favoritesBarPosition: clean });
       },
       rememberGroupTool(type) {
-        const meta = DRAWING_TOOL_META[type];
-        if (!meta || get().groupTools[meta.group] === type) return;
-        set({ groupTools: { ...get().groupTools, [meta.group]: type } });
+        const group = DRAWING_TOOL_META[type]?.group;
+        if (!group || get().groupTools[group] === type) return;
+        set({ groupTools: { ...get().groupTools, [group]: type } });
+      },
+      toggleKeepDrawing() {
+        set({ keepDrawing: !get().keepDrawing });
+      },
+      toggleLockAllDrawings() {
+        set({ lockAllDrawings: !get().lockAllDrawings });
       },
     }),
     {
@@ -156,6 +173,8 @@ export const useToolsStore = create<ToolsState>()(
         favoritesBarOpen: state.favoritesBarOpen,
         favoritesBarPosition: state.favoritesBarPosition,
         groupTools: state.groupTools,
+        keepDrawing: state.keepDrawing,
+        lockAllDrawings: state.lockAllDrawings,
       }),
       migrate: (persisted, version) => runMigrations(persisted, version, VERSION, MIGRATIONS) as ToolsPreferences,
       merge: (persisted, current) => ({ ...current, ...sanitizeToolsPreferences(persisted, current) }),

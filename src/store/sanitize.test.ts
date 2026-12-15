@@ -1,0 +1,61 @@
+import { pictureId } from '../chart/drawings/images';
+import { MAX_IMAGE_SIZE, MAX_PATTERN_BARS, MIN_IMAGE_SIZE } from '../chart/drawings/types';
+import { sanitizeDrawing } from './sanitize';
+
+vi.mock('../data', async () => (await import('./testing/fakeData')).fakeDataModule);
+vi.mock('../indicators', async () => (await import('./testing/fakeIndicators')).fakeIndicatorsModule);
+
+const STYLE = { color: '#4f8ff7', lineWidth: 2, lineStyle: 'solid' };
+const ONE = [{ time: 1_000, price: 10 }];
+const TWO = [...ONE, { time: 2_000, price: 20 }];
+
+describe('sanitizeDrawing: the fields of the newer tools', () => {
+  it('never stores a measurement or a zoom box', () => {
+    expect(sanitizeDrawing({ id: 'm', type: 'measure', points: TWO, ...STYLE })).toBeNull();
+    expect(sanitizeDrawing({ id: 'z', type: 'zoomArea', points: TWO, ...STYLE })).toBeNull();
+  });
+
+  it('keeps the picture id and the size of an image, and nothing that is not one', () => {
+    const id = pictureId('data:image/png;base64,AAAA');
+    expect(sanitizeDrawing({ id: 'i', type: 'image', points: ONE, ...STYLE, image: id, size: 300.4 })).toMatchObject({ image: id, size: 300 });
+    const small = sanitizeDrawing({ id: 'i', type: 'image', points: ONE, ...STYLE, image: id, size: 1 });
+    const large = sanitizeDrawing({ id: 'i', type: 'image', points: ONE, ...STYLE, image: id, size: 1e9 });
+    expect(small?.size).toBe(MIN_IMAGE_SIZE);
+    expect(large?.size).toBe(MAX_IMAGE_SIZE);
+    // Picture data, a web address or a script never ends up in a drawing.
+    for (const image of ['data:image/png;base64,AAAA', 'https://example.com/a.png', 'javascript:alert(1)', 7, null]) {
+      const clean = sanitizeDrawing({ id: 'i', type: 'image', points: ONE, ...STYLE, image, size: 'wide' });
+      expect(clean).not.toBeNull();
+      expect(clean).not.toHaveProperty('image');
+      expect(clean).not.toHaveProperty('size');
+    }
+    // Only an image has a picture.
+    expect(sanitizeDrawing({ id: 't', type: 'trendline', points: TWO, ...STYLE, image: id, size: 300 })).not.toHaveProperty('image');
+  });
+
+  it('keeps the link of a post in one spelling and drops anything else', () => {
+    const post = (link: unknown) => sanitizeDrawing({ id: 'p', type: 'post', points: ONE, ...STYLE, text: '', link });
+    expect(post('twitter.com/jack/status/20?s=46')?.link).toBe('https://x.com/jack/status/20');
+    expect(post('https://example.com/jack/status/20')).not.toHaveProperty('link');
+    expect(post('javascript:alert(1)')).not.toHaveProperty('link');
+    expect(post(20)).not.toHaveProperty('link');
+    expect(sanitizeDrawing({ id: 'n', type: 'note', points: ONE, ...STYLE, text: 'x', link: 'https://x.com/jack/status/20' })).not.toHaveProperty('link');
+  });
+
+  it('keeps the copied bars of a bars pattern: whole bars, finite numbers, at most the limit', () => {
+    const pattern = (bars: unknown) => sanitizeDrawing({ id: 'b', type: 'barsPattern', points: TWO, ...STYLE, bars });
+    expect(pattern([0, 1, 0, 0.5, 0.5, 0.9, 0.4, 0.8, 0.3])?.bars).toEqual([0, 1, 0, 0.5, 0.5, 0.9, 0.4, 0.8]);
+    expect(pattern([0, 1, 0, 0.5])).not.toHaveProperty('bars');
+    expect(pattern([0, 1, 0, 0.5, 0.5, Number.NaN, 0.4, 0.8])).not.toHaveProperty('bars');
+    expect(pattern('bars')).not.toHaveProperty('bars');
+    expect(pattern(Array.from({ length: (MAX_PATTERN_BARS + 50) * 4 }, () => 0.5))?.bars).toHaveLength(MAX_PATTERN_BARS * 4);
+    expect(sanitizeDrawing({ id: 't', type: 'trendline', points: TWO, ...STYLE, bars: [0, 1, 0, 0.5, 0.5, 0.9, 0.4, 0.8] })).not.toHaveProperty('bars');
+  });
+
+  it('keeps the text of the tools that have text', () => {
+    const table = sanitizeDrawing({ id: 't', type: 'table', points: ONE, ...STYLE, text: 'Level\tPrice\nEntry\t1' });
+    expect(table?.text).toBe('Level\tPrice\nEntry\t1');
+    expect(sanitizeDrawing({ id: 'p', type: 'pin', points: ONE, ...STYLE, text: '' })?.text).toBe('');
+    expect(sanitizeDrawing({ id: 'c', type: 'crossLine', points: ONE, ...STYLE, text: 'x' })).not.toHaveProperty('text');
+  });
+});

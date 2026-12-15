@@ -131,3 +131,87 @@
   gap: 2px;
   padding: var(--space-1);
 }
+
+/* ---------- Editors for tables, ideas, posts and images ---------- */
+.k-inspector__link {
+  inline-size: 190px;
+}
+/* The real file input stays out of sight; the button beside it opens it. */
+.k-inspector__file {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  overflow: hidden;
+  opacity: 0;
+  pointer-events: none;
+}
+.k-table-editor,
+.k-idea-editor {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-3);
+}
+.k-table-editor {
+  max-inline-size: min(560px, calc(100vw - 32px));
+}
+.k-table-editor__grid {
+  display: grid;
+  gap: 1px;
+  max-block-size: min(320px, 50vh);
+  overflow: auto;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--border);
+}
+.k-table-editor__cell {
+  min-inline-size: 0;
+  block-size: 28px;
+  padding: 0 var(--space-2);
+  border: 0;
+  background: var(--bg-surface);
+  color: var(--text);
+  font: inherit;
+  font-size: var(--text-xs);
+}
+.k-table-editor__cell[data-header] {
+  background: var(--bg-raised);
+  font-weight: var(--weight-bold);
+}
+.k-table-editor__cell:focus-visible {
+  position: relative;
+  outline: 2px solid var(--focus-ring);
+  outline-offset: -2px;
+}
+.k-table-editor__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+}
+.k-idea-editor {
+  inline-size: min(320px, calc(100vw - 32px));
+}
+.k-idea-editor__label {
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+}
+.k-idea-editor__title {
+  inline-size: 100%;
+}
+.k-idea-editor__body {
+  inline-size: 100%;
+  min-block-size: 96px;
+  padding: var(--space-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--bg-surface);
+  color: var(--text);
+  font: inherit;
+  font-size: var(--text-xs);
+  line-height: var(--leading-normal);
+  resize: vertical;
+}
+.k-idea-editor__body:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 0;
+}

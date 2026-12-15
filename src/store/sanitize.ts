@@ -7,7 +7,18 @@
 import type { ChartType } from '../chart/types';
 import { CHART_TYPES } from '../chart/types';
 import type { Drawing, DrawingPoint, DrawingStyle, DrawingType, LineStyle } from '../chart/drawings/types';
-import { DRAWING_TOOL_META, DRAWING_TYPES, MAX_DRAWING_TEXT, maxPoints, requiredPoints } from '../chart/drawings/types';
+import { isPictureId } from '../chart/drawings/images';
+import { parsePostLink } from '../chart/drawings/post';
+import {
+  DRAWING_TOOL_META,
+  DRAWING_TYPES,
+  MAX_DRAWING_TEXT,
+  MAX_IMAGE_SIZE,
+  MAX_PATTERN_BARS,
+  MIN_IMAGE_SIZE,
+  maxPoints,
+  requiredPoints,
+} from '../chart/drawings/types';
 import type { IndicatorInstance } from '../indicators/types';
 import { uid } from '../lib/id';
 import { DEFAULT_DRAWING_COLOR } from '../palette';
@@ -99,16 +110,33 @@ function sanitizePoint(raw: unknown): DrawingPoint | null {
   return { time, price };
 }
 
+/** The copied bars of a bars pattern: whole bars (four finite numbers each), at least two, at most MAX_PATTERN_BARS. */
+function sanitizePatternBars(raw: unknown): number[] | null {
+  if (!Array.isArray(raw)) return null;
+  const count = Math.min(MAX_PATTERN_BARS, Math.floor(raw.length / 4));
+  if (count < 2) return null;
+  const out: number[] = [];
+  for (const value of raw.slice(0, count * 4) as unknown[]) {
+    if (typeof value !== 'number' || !Number.isFinite(value)) return null;
+    out.push(value);
+  }
+  return out;
+}
+
 /**
  * A valid drawing built from untrusted input, or null when it cannot be salvaged: missing id,
- * unknown type, or fewer valid anchor points than the tool needs. Surplus points are dropped,
- * style fields fall back to DEFAULT_DRAWING_STYLE, and `locked` is kept only when it is `true`.
+ * unknown type, a view tool (measure, zoom: never stored), or fewer valid anchor points than the
+ * tool needs. Surplus points are dropped, style fields fall back to DEFAULT_DRAWING_STYLE, and
+ * `locked` is kept only when it is `true`. The fields only some tools have (text, a picture and
+ * its size, a post's link, a pattern's bars) are kept for those tools when valid and dropped
+ * otherwise.
  */
 export function sanitizeDrawing(raw: unknown): Drawing | null {
   if (!isRecord(raw)) return null;
   if (typeof raw.id !== 'string' || raw.id === '' || raw.id.length > 64) return null;
   if (typeof raw.type !== 'string' || !(DRAWING_TYPES as readonly string[]).includes(raw.type)) return null;
   const type = raw.type as DrawingType;
+  if (DRAWING_TOOL_META[type].transient) return null;
   const needed = requiredPoints(type);
   if (!Array.isArray(raw.points) || raw.points.length < needed) return null;
   const points: DrawingPoint[] = [];
@@ -121,6 +149,18 @@ export function sanitizeDrawing(raw: unknown): Drawing | null {
   const drawing: Drawing = { id: raw.id, type, points, ...style };
   if (raw.locked === true) drawing.locked = true;
   if (DRAWING_TOOL_META[type].text !== undefined && typeof raw.text === 'string') drawing.text = raw.text.slice(0, MAX_DRAWING_TEXT);
+  if (type === 'image') {
+    if (isPictureId(raw.image)) drawing.image = raw.image;
+    if (typeof raw.size === 'number' && Number.isFinite(raw.size)) drawing.size = clamp(Math.round(raw.size), MIN_IMAGE_SIZE, MAX_IMAGE_SIZE);
+  }
+  if (type === 'post') {
+    const link = parsePostLink(raw.link);
+    if (link) drawing.link = link.url;
+  }
+  if (type === 'barsPattern') {
+    const bars = sanitizePatternBars(raw.bars);
+    if (bars) drawing.bars = bars;
+  }
   return drawing;
 }
 

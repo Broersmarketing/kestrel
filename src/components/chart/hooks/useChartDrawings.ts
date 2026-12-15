@@ -1,8 +1,9 @@
 import { useEffect, useRef } from 'react';
 import { useStore } from 'zustand';
 import type { Drawing } from '../../../chart/drawings/types';
-import { selectDrawings, useChartStore } from '../../../store';
+import { selectDrawings, useChartStore, useToolsStore } from '../../../store';
 import { toast } from '../../../ui';
+import { isViewTool } from '../lib/drawingCommands';
 import type { ChartViewStore } from '../viewStore';
 
 const NO_DRAWINGS: readonly Drawing[] = Object.freeze([]);
@@ -11,8 +12,8 @@ const NO_DRAWINGS: readonly Drawing[] = Object.freeze([]);
  * Two-way sync between the chart store's drawing state and the engine's drawing layer.
  *
  * Store to engine: the charted symbol's drawings, the armed tool, the selection, the style for
- * new drawings and magnet mode. While drawings are hidden the engine gets an empty list and no
- * tool. Engine to store: finished gestures (`drawingsChange`), selection changes and `toolDone`.
+ * new drawings, magnet mode, and the rail's two modes (stay in drawing mode, lock all). While
+ * drawings are hidden the engine gets an empty list and no drawing tool (measure and zoom still work). Engine to store: finished gestures (`drawingsChange`), selection changes and `toolDone`.
  */
 export function useChartDrawings(store: ChartViewStore): void {
   const chart = useStore(store, (state) => state.chart);
@@ -23,6 +24,8 @@ export function useChartDrawings(store: ChartViewStore): void {
   const selectedId = useChartStore((state) => state.selectedDrawingId);
   const style = useChartStore((state) => state.drawingStyle);
   const magnet = useChartStore((state) => state.magnet);
+  const keepDrawing = useToolsStore((state) => state.keepDrawing);
+  const lockAll = useToolsStore((state) => state.lockAllDrawings);
   /** The symbol whose drawings the engine currently holds; changes are written back to it. */
   const pushedSymbolRef = useRef<string | null>(null);
 
@@ -33,7 +36,7 @@ export function useChartDrawings(store: ChartViewStore): void {
   }, [chart, drawings, visible, symbol]);
 
   useEffect(() => {
-    chart?.setDrawingTool(visible ? tool : 'cursor');
+    chart?.setDrawingTool(visible || isViewTool(tool) ? tool : 'cursor');
   }, [chart, tool, visible]);
 
   useEffect(() => {
@@ -48,6 +51,14 @@ export function useChartDrawings(store: ChartViewStore): void {
   useEffect(() => {
     chart?.setMagnet(magnet);
   }, [chart, magnet]);
+
+  useEffect(() => {
+    chart?.setKeepDrawingTool(keepDrawing);
+  }, [chart, keepDrawing]);
+
+  useEffect(() => {
+    chart?.setDrawingsLocked(lockAll);
+  }, [chart, lockAll]);
 
   useEffect(() => {
     if (!chart) return;
@@ -66,6 +77,8 @@ export function useChartDrawings(store: ChartViewStore): void {
         if (pushedSymbolRef.current !== null) useChartStore.getState().selectDrawing(id);
       }),
       chart.on('toolDone', () => useChartStore.getState().setActiveTool('cursor')),
+      // Zooming in on a range is a view change made by hand: the range preset no longer describes it.
+      chart.on('zoomArea', () => useChartStore.getState().clearActiveRangePreset()),
     ];
     return () => {
       for (const off of offs) off();

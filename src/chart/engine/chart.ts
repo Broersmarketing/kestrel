@@ -231,6 +231,8 @@ class ChartEngine implements ChartApi {
   setData(candles: readonly Candle[], meta: ChartSeriesMeta): void {
     if (this.destroyed) return;
     this.flingVelocity = 0;
+    // A measurement gives the change and the bars of the symbol it was made on.
+    if (meta.symbol !== this.meta.symbol) this.layer.clearMeasurement();
     this.candles = candles.slice();
     this.meta = { ...meta };
     this.utcCalendar = !isIntraday(meta.interval);
@@ -394,6 +396,17 @@ class ChartEngine implements ChartApi {
 
   setMagnet(on: boolean): void {
     this.magnet = on;
+  }
+
+  setKeepDrawingTool(on: boolean): void {
+    if (this.destroyed) return;
+    this.layer.setKeepTool(on);
+  }
+
+  setDrawingsLocked(on: boolean): void {
+    if (this.destroyed) return;
+    this.layer.setLockAll(on);
+    this.markBase();
   }
 
   setCursorMode(mode: CursorMode): void {
@@ -1069,7 +1082,7 @@ class ChartEngine implements ChartApi {
   private createKeyActions(): KeyActions {
     return {
       hasData: () => this.candles.length > 0,
-      drawingWantsKeys: () => this.layer.getSelected() !== null || this.toolArmed(),
+      drawingWantsKeys: () => this.layer.getSelected() !== null || this.toolArmed() || this.layer.hasMeasurement(),
       toolArmed: () => this.toolArmed(),
       drawingKey: (key) => {
         const used = this.layer.keyDown(key);
@@ -1202,6 +1215,10 @@ class ChartEngine implements ChartApi {
       onToolDone: () => {
         this.markBase();
         this.emitter.emit('toolDone');
+      },
+      onZoomRange: (from, to) => {
+        this.setVisibleTimeRange(from, to);
+        this.emitter.emit('zoomArea');
       },
       formatPrice: (price) => formatPrice(price, this.meta.pricePrecision),
     };

@@ -244,6 +244,8 @@ export interface FakeDrawingLayer extends DrawingLayer {
   /** Keys that keyDown reports as consumed. */
   consumeKeys: Set<string>;
   busy: boolean;
+  /** What hasMeasurement returns; clearMeasurement turns it off (and logs 'clearMeasurement'). */
+  measuring: boolean;
   cursor: string | null;
 }
 
@@ -259,6 +261,7 @@ export function createFakeDrawingLayer(host: DrawingLayerHost): FakeDrawingLayer
     consumePointer: false,
     consumeKeys: new Set<string>(),
     busy: false,
+    measuring: false,
     cursor: null,
     setDrawings(next) {
       drawings = next.slice();
@@ -277,6 +280,18 @@ export function createFakeDrawingLayer(host: DrawingLayerHost): FakeDrawingLayer
     },
     setEraser(on) {
       layer.log.push(on ? 'eraser:on' : 'eraser:off');
+    },
+    setKeepTool(on) {
+      layer.log.push(on ? 'keep:on' : 'keep:off');
+    },
+    setLockAll(on) {
+      layer.log.push(on ? 'lockAll:on' : 'lockAll:off');
+    },
+    hasMeasurement: () => layer.measuring,
+    clearMeasurement() {
+      if (!layer.measuring) return;
+      layer.measuring = false;
+      layer.log.push('clearMeasurement');
     },
     pointerDown(p) {
       layer.log.push('down');

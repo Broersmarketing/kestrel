@@ -1,3 +1,6 @@
+import { Fragment } from 'react';
+import { toolSections } from '../../chart/drawings/types';
+import type { DrawingToolGroup } from '../../chart/drawings/types';
 import type { FavoriteId } from '../../store';
 import { useChartStore, useToolsStore } from '../../store';
 import { Icon, IconButton } from '../../ui';
@@ -50,5 +53,26 @@ export function ToolRows({ ids, onPick }: ToolRowsProps) {
         );
       })}
     </ul>
+  );
+}
+
+/** Props for {@link ToolSections}. */
+export interface ToolSectionsProps {
+  group: DrawingToolGroup;
+  /** As for {@link ToolRows}. */
+  onPick?: (armedDrawingTool: boolean) => void;
+}
+
+/** Every tool of a rail group, under the headings of its menu (Lines, Channels, Pitchforks…). */
+export function ToolSections({ group, onPick }: ToolSectionsProps) {
+  return (
+    <>
+      {toolSections(group).map((section) => (
+        <Fragment key={section.title}>
+          <p className="k-tool-popover__title">{section.title}</p>
+          <ToolRows ids={section.tools} onPick={onPick} />
+        </Fragment>
+      ))}
+    </>
   );
 }

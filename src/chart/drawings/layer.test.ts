@@ -1,7 +1,7 @@
 import { FALLBACK_NUDGE_PX } from './edit';
 import { createDrawingLayer } from './layer';
 import type { FakeCoords, FakeHost } from './test-utils';
-import { BAR_MS, dataAt, drawingAt, key, makeCoords, makeHost, priceAt, ptr, timeAt } from './test-utils';
+import { BAR_MS, dataAt, drawingAt, key, makeCoords, makeCtx, makeHost, priceAt, ptr, timeAt } from './test-utils';
 import type { Drawing, DrawingLayer, DrawingPointer, DrawingType } from './types';
 
 const TWO_POINT: DrawingType[] = ['trendline', 'ray', 'rect', 'fib'];
@@ -1005,5 +1005,243 @@ describe('catalogue tools', () => {
     const moved = layer.getDrawings()[0];
     expect(space.timeToX(moved.points[1].time)).toBeCloseTo(260, 0);
     expect(moved.points[0]).toEqual(callout.points[0]);
+  });
+});
+
+describe('view tools', () => {
+  it('shows a measurement without storing a drawing, until the next press', () => {
+    const { host, layer } = setup(makeCoords({ barStep: BAR_MS }));
+    layer.setTool('measure');
+    click(layer, 100, 200);
+    expect(layer.isBusy()).toBe(true);
+    click(layer, 300, 120);
+    expect(layer.getTool()).toBe('cursor');
+    expect(layer.isBusy()).toBe(false);
+    expect(host.toolDone).toBe(1);
+    expect(host.changes).toHaveLength(0);
+    expect(layer.getDrawings()).toHaveLength(0);
+
+    const shown = makeCtx();
+    layer.render(shown.ctx);
+    const labels = shown.calls.filter((c) => c.name === 'fillText').map((c) => String(c.args[0]));
+    expect(labels.some((text) => text.includes('20 bars'))).toBe(true);
+    expect(labels.some((text) => text.startsWith('+20.00'))).toBe(true);
+
+    // The press that clears it is not consumed: the chart can still pan with it.
+    expect(layer.pointerDown(ptr(500, 300))).toBe(false);
+    const cleared = makeCtx();
+    layer.render(cleared.ctx);
+    expect(cleared.count('fillText')).toBe(0);
+    expect(host.changes).toHaveLength(0);
+  });
+
+  it('says when a measurement is shown and takes it away when asked', () => {
+    const { host, layer } = setup();
+    expect(layer.hasMeasurement()).toBe(false);
+    layer.clearMeasurement();
+    layer.setTool('measure');
+    click(layer, 100, 200);
+    expect(layer.hasMeasurement()).toBe(false);
+    click(layer, 300, 120);
+    expect(layer.hasMeasurement()).toBe(true);
+
+    const renders = host.renders;
+    layer.clearMeasurement();
+    expect(layer.hasMeasurement()).toBe(false);
+    expect(host.renders).toBeGreaterThan(renders);
+    const cleared = makeCtx();
+    layer.render(cleared.ctx);
+    expect(cleared.count('fillText')).toBe(0);
+    expect(host.changes).toHaveLength(0);
+  });
+
+  it('clears a measurement with Escape or when another tool is armed', () => {
+    const { layer } = setup();
+    layer.setTool('measure');
+    click(layer, 100, 200);
+    click(layer, 300, 120);
+    expect(layer.keyDown(key('Escape'))).toBe(true);
+    const afterEscape = makeCtx();
+    layer.render(afterEscape.ctx);
+    expect(afterEscape.count('fillText')).toBe(0);
+    expect(layer.keyDown(key('Escape'))).toBe(false);
+
+    layer.setTool('measure');
+    click(layer, 100, 200);
+    click(layer, 300, 120);
+    layer.setTool('trendline');
+    const afterTool = makeCtx();
+    layer.render(afterTool.ctx);
+    expect(afterTool.count('fillText')).toBe(0);
+  });
+
+  it('hands the zoom range to the host, oldest time first, and stores nothing', () => {
+    const { host, layer } = setup();
+    const ranges: [number, number][] = [];
+    host.onZoomRange = (from, to) => ranges.push([from, to]);
+    layer.setTool('zoomArea');
+    click(layer, 400, 200);
+    click(layer, 400, 60); // same bar: not a range yet
+    expect(ranges).toHaveLength(0);
+    expect(layer.getTool()).toBe('zoomArea');
+    click(layer, 150, 90);
+    expect(ranges).toEqual([[timeAt(150), timeAt(400)]]);
+    expect(layer.getTool()).toBe('cursor');
+    expect(host.toolDone).toBe(1);
+    expect(host.changes).toHaveLength(0);
+  });
+});
+
+describe('stay in drawing mode', () => {
+  it('keeps the tool armed after each drawing and still leaves on Escape', () => {
+    const { host, layer } = setup();
+    layer.setKeepTool(true);
+    layer.setTool('trendline');
+    click(layer, 100, 200);
+    click(layer, 200, 150);
+    expect(host.changes.at(-1)?.kind).toBe('add');
+    expect(layer.getTool()).toBe('trendline');
+    expect(host.toolDone).toBe(0);
+    expect(layer.isBusy()).toBe(false);
+
+    click(layer, 300, 200);
+    click(layer, 400, 150);
+    expect(layer.getDrawings()).toHaveLength(2);
+    expect(layer.getSelected()).toBe(layer.getDrawings()[1].id);
+
+    expect(layer.keyDown(key('Escape'))).toBe(true);
+    expect(layer.getTool()).toBe('cursor');
+    expect(host.toolDone).toBe(1);
+  });
+
+  it('never keeps a view tool armed', () => {
+    const { host, layer } = setup();
+    layer.setKeepTool(true);
+    layer.setTool('measure');
+    click(layer, 100, 200);
+    click(layer, 300, 120);
+    expect(layer.getTool()).toBe('cursor');
+    expect(host.toolDone).toBe(1);
+  });
+});
+
+describe('lock all drawings', () => {
+  it('lets drawings be selected and deleted but not moved, nudged or erased', () => {
+    const { host, layer } = setup();
+    const line = drawingAt('trendline', [
+      [100, 200],
+      [300, 100],
+    ]);
+    layer.setDrawings([line]);
+    layer.setLockAll(true);
+
+    dragGesture(layer, [200, 150], [260, 220]);
+    expect(layer.getSelected()).toBe(line.id);
+    expect(layer.getDrawings()[0]).toBe(line);
+    expect(host.changes).toHaveLength(0);
+    expect(layer.cursorAt(200, 150)).toBe('pointer');
+    expect(layer.keyDown(key('ArrowUp'))).toBe(false);
+
+    layer.setEraser(true);
+    click(layer, 200, 150);
+    expect(layer.getDrawings()).toHaveLength(1);
+    layer.setEraser(false);
+
+    layer.setLockAll(false);
+    dragGesture(layer, [200, 150], [260, 220]);
+    expect(host.changes.at(-1)?.kind).toBe('update');
+
+    layer.setLockAll(true);
+    expect(layer.keyDown(key('Delete'))).toBe(true);
+    expect(layer.getDrawings()).toHaveLength(0);
+  });
+});
+
+describe('new catalogue tools', () => {
+  /** Twenty bars, ten px apart from x = 100, rising a little each bar. */
+  function barsSpace(): FakeCoords {
+    const list = Array.from({ length: 20 }, (_, i) => {
+      const close = 150 + i;
+      return { time: timeAt(100 + i * 10), open: close - 1, high: close + 2, low: close - 3, close, volume: 1000 + i };
+    });
+    return makeCoords({ bars: (from, to) => list.filter((bar) => bar.time >= from && bar.time <= to) });
+  }
+
+  it('places a cross line with one click', () => {
+    const { layer } = setup();
+    layer.setTool('crossLine');
+    click(layer, 220, 140);
+    const [cross] = layer.getDrawings();
+    expect(cross.type).toBe('crossLine');
+    expect(cross.points).toEqual([dataAt(220, 140)]);
+  });
+
+  it('copies the bars between two picked times into a bars pattern', () => {
+    const { host, layer } = setup(barsSpace());
+    layer.setTool('barsPattern');
+    click(layer, 140, 300);
+    click(layer, 190, 40);
+    const [pattern] = layer.getDrawings();
+    expect(pattern.type).toBe('barsPattern');
+    // Bars at x = 140..190: closes 154..159, so lows from 151 and highs to 161.
+    expect(pattern.points).toEqual([
+      { time: timeAt(140), price: 151 },
+      { time: timeAt(190), price: 161 },
+    ]);
+    expect(pattern.bars).toHaveLength(6 * 4);
+    expect(pattern.bars?.slice(0, 4)).toEqual([0.2, 0.5, 0, 0.3]);
+    expect(Math.max(...(pattern.bars ?? []))).toBe(1);
+    expect(host.changes.at(-1)?.kind).toBe('add');
+  });
+
+  it('keeps waiting when a bars pattern is drawn where there are no bars', () => {
+    const { host, layer } = setup(barsSpace());
+    layer.setTool('barsPattern');
+    click(layer, 500, 100);
+    click(layer, 600, 100);
+    expect(layer.getDrawings()).toHaveLength(0);
+    expect(layer.getTool()).toBe('barsPattern');
+    expect(host.changes).toHaveLength(0);
+  });
+
+  it('stretches and flips a bars pattern by its handles without losing its bars', () => {
+    const { layer } = setup(barsSpace());
+    layer.setTool('barsPattern');
+    click(layer, 140, 300);
+    click(layer, 190, 40);
+    const before = layer.getDrawings()[0];
+    const [, corner] = before.points;
+    const from: [number, number] = [190, (200 - corner.price) * 4];
+    dragGesture(layer, from, [260, 300]);
+    const after = layer.getDrawings()[0];
+    expect(after.bars).toEqual(before.bars);
+    expect(after.points[0]).toEqual(before.points[0]);
+    expect(after.points[1]).toEqual(dataAt(260, 300));
+  });
+
+  it('finishes a ghost feed like any open path', () => {
+    const { layer } = setup();
+    layer.setTool('ghostFeed');
+    click(layer, 100, 200);
+    click(layer, 200, 120);
+    click(layer, 300, 180);
+    expect(layer.keyDown(key('Escape'))).toBe(true);
+    const [feed] = layer.getDrawings();
+    expect(feed.type).toBe('ghostFeed');
+    expect(feed.points).toHaveLength(3);
+  });
+
+  it('gives a table, a pin, an idea and a post their starting text', () => {
+    const { layer } = setup();
+    for (const type of ['table', 'pin', 'idea', 'post'] as const) {
+      layer.setTool(type);
+      click(layer, 200, 200);
+    }
+    const [table, pin, idea, post] = layer.getDrawings();
+    expect(table.text).toBe('Level\tPrice\nEntry\t\nStop\t\nTarget\t');
+    expect(pin.text).toBe('');
+    expect(idea.text?.split('\n')[0]).toBe('Idea');
+    expect(post.text).toBe('');
+    expect(post.link).toBeUndefined();
   });
 });

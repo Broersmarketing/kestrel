@@ -177,6 +177,8 @@ export interface ChartEvents {
   drawingSelect: (id: string | null) => void;
   /** A drawing tool finished or was cancelled; the owner should set the tool back to 'cursor'. */
   toolDone: () => void;
+  /** The zoom tool changed the visible time range (a deliberate view change, like a pan or pinch). */
+  zoomArea: () => void;
 }
 
 export interface ChartOptions {
@@ -225,6 +227,10 @@ export interface ChartApi {
   setSelectedDrawing(id: string | null): void;
   setDrawingStyle(style: DrawingStyle): void;
   setMagnet(on: boolean): void;
+  /** Stay in drawing mode: a finished drawing leaves its tool armed for the next one. */
+  setKeepDrawingTool(on: boolean): void;
+  /** Lock all drawings: they can be selected and deleted, but not moved or reshaped. */
+  setDrawingsLocked(on: boolean): void;
   /** How the pointer looks over the plot while no drawing tool is armed. */
   setCursorMode(mode: CursorMode): void;
 

@@ -47,6 +47,11 @@ export type { DrawingsBySymbol, LayoutSnapshot } from './sanitize';
 export { rangePresetDef, rangePresetWindow } from './range';
 export type { RangeWindow } from './range';
 
+/* Pictures of image drawings */
+export { PICTURE_BUDGET, pictureData } from './pictureStore';
+export { dropUnusedPictures, keepPicture, picturesInUse } from './pictures';
+export type { PictureHolder } from './pictures';
+
 /* Pointer and toolbar preferences */
 export { DEFAULT_FAVORITES, FAVORITE_IDS, resetToolsStore, sanitizeToolsPreferences, useToolsStore } from './toolsStore';
 export type { BarPosition, FavoriteId, ToolsState } from './toolsStore';

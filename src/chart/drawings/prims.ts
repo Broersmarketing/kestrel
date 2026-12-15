@@ -3,6 +3,7 @@
  * tools in tools.ts are built from, with the painting, hit testing and bounds they share. Pixel
  * coordinates are relative to the top-left of the price pane's plot area.
  */
+import { drawingImage } from './images';
 import type { LineStyle } from './types';
 
 /** A position in CSS pixels relative to the top-left of the price pane's plot area. */
@@ -59,7 +60,19 @@ export type Prim =
       size?: number;
       bold?: boolean;
       color?: string;
+    }
+  | {
+      k: 'image';
+      /** Top-left corner. */
+      at: P;
+      w: number;
+      h: number;
+      /** A `data:image/…` URL. */
+      src: string;
     };
+
+/** Width of `text` in px at a font size (default the theme's label size), optionally bold. */
+export type TextMeasure = (text: string, size?: number, bold?: boolean) => number;
 
 /** Everything a primitive needs from the theme to be painted or measured. */
 export interface PrimTheme {
@@ -84,10 +97,44 @@ function fontPx(font: string): number {
   return Number.isFinite(size) && size > 0 ? size : DEFAULT_FONT_PX;
 }
 
-function fontFor(font: string, size: number | undefined, bold: boolean | undefined): string {
-  let out = size ? font.replace(/(\d+(?:\.\d+)?)px/, `${size}px`) : font;
-  if (bold && !/\bbold\b|\b[6-9]00\b/.test(out)) out = `600 ${out}`;
-  return out;
+const FONT_SIZE = /\d+(?:\.\d+)?px/;
+const FONT_WEIGHT = /^(?:bold|bolder|lighter|[1-9]00)$/;
+
+/**
+ * The canvas font for a text primitive: the theme's font at another size and, when `bold`, at
+ * semi-bold. A font shorthand takes exactly one weight, before the size, and a canvas ignores a
+ * font it cannot parse, so the theme's own weight ("400 11px …") is replaced, not added to.
+ */
+export function fontFor(font: string, size: number | undefined, bold: boolean | undefined): string {
+  const sized = size ? font.replace(FONT_SIZE, `${size}px`) : font;
+  if (!bold) return sized;
+  const at = sized.search(FONT_SIZE);
+  if (at < 0) return `600 ${sized}`;
+  const before = sized
+    .slice(0, at)
+    .split(/\s+/)
+    .filter((token) => token !== '' && !FONT_WEIGHT.test(token));
+  return [...before, '600', sized.slice(at)].join(' ');
+}
+
+/**
+ * Text widths measured while painting, by size, weight and text. Hit testing and bounds have no
+ * canvas at hand; with these they see a table or a card as wide as it was painted, not as wide as
+ * a character count guesses.
+ */
+const PAINTED_WIDTHS = new Map<string, number>();
+const MAX_PAINTED_WIDTHS = 4000;
+
+function widthKey(text: string, size: number, bold: boolean | undefined): string {
+  return `${size}|${bold ? 'b' : 'n'}|${text}`;
+}
+
+function rememberWidth(key: string, width: number): void {
+  if (!PAINTED_WIDTHS.has(key) && PAINTED_WIDTHS.size >= MAX_PAINTED_WIDTHS) {
+    const oldest = PAINTED_WIDTHS.keys().next().value;
+    if (oldest !== undefined) PAINTED_WIDTHS.delete(oldest);
+  }
+  PAINTED_WIDTHS.set(key, width);
 }
 
 /** Approximate text width when no canvas is at hand (hit testing). */
@@ -95,6 +142,36 @@ function estimateWidth(text: string, size: number): number {
   let width = 0;
   for (const ch of text) width += /\p{Extended_Pictographic}/u.test(ch) ? size * 1.2 : size * 0.6;
   return width;
+}
+
+/**
+ * Measures text without a canvas (hit testing, bounds): the width it had when it was last
+ * painted, or an estimate from the character count for text that has not been painted yet.
+ */
+export function estimateMeasure(theme: PrimTheme): TextMeasure {
+  return (text, size, bold) => {
+    const px = size ?? fontPx(theme.font);
+    return PAINTED_WIDTHS.get(widthKey(text, px, bold)) ?? estimateWidth(text, px);
+  };
+}
+
+/** Measures text with a canvas, in the font the text primitives are painted in. */
+export function canvasMeasure(ctx: CanvasRenderingContext2D, theme: PrimTheme): TextMeasure {
+  return (text, size, bold) => {
+    const px = size ?? fontPx(theme.font);
+    ctx.save();
+    ctx.font = fontFor(theme.font, size, bold);
+    const width = ctx.measureText(text)?.width;
+    ctx.restore();
+    if (typeof width !== 'number' || !Number.isFinite(width)) return estimateWidth(text, px);
+    rememberWidth(widthKey(text, px, bold), width);
+    return width;
+  };
+}
+
+/** The label font size of a theme, in px. */
+export function themeFontPx(theme: PrimTheme): number {
+  return fontPx(theme.font);
 }
 
 /** The text box of a text primitive: its rectangle (including padding) and line metrics. */
@@ -165,8 +242,10 @@ function finite(p: P): boolean {
 
 /** True when (x, y) is within `tolerance` px of a primitive's visible parts. */
 export function hitPrim(prim: Prim, p: P, tolerance: number, theme: PrimTheme): boolean {
-  if (prim.k !== 'text' && prim.style?.ghost) return false;
+  if (prim.k !== 'text' && prim.k !== 'image' && prim.style?.ghost) return false;
   switch (prim.k) {
+    case 'image':
+      return p.x >= prim.at.x - tolerance && p.x <= prim.at.x + prim.w + tolerance && p.y >= prim.at.y - tolerance && p.y <= prim.at.y + prim.h + tolerance;
     case 'seg':
       return distToSeg(p, prim.a, prim.b) <= tolerance;
     case 'path':
@@ -206,6 +285,9 @@ export function primsBounds(prims: readonly Prim[], theme: PrimTheme): { left: n
     else if (prim.k === 'ellipse') {
       add({ x: prim.c.x - prim.rx, y: prim.c.y - prim.ry });
       add({ x: prim.c.x + prim.rx, y: prim.c.y + prim.ry });
+    } else if (prim.k === 'image') {
+      add(prim.at);
+      add({ x: prim.at.x + prim.w, y: prim.at.y + prim.h });
     } else {
       const box = textBox(prim, theme);
       add({ x: box.left, y: box.top });
@@ -226,6 +308,8 @@ export interface PrimPaint {
   lineStyle: LineStyle;
   /** Soft halo under strokes (hover). */
   halo: boolean;
+  /** Asks for a repaint once a picture that was still loading is ready. */
+  invalidate?: () => void;
 }
 
 function arrowHead(ctx: CanvasRenderingContext2D, from: P, tip: P, width: number): void {
@@ -293,7 +377,28 @@ function paintText(ctx: CanvasRenderingContext2D, prim: Extract<Prim, { k: 'text
   ctx.restore();
 }
 
-function tracePrim(ctx: CanvasRenderingContext2D, prim: Exclude<Prim, { k: 'text' }>): void {
+/** A picture, or a quiet frame while it is still loading. */
+function paintImage(ctx: CanvasRenderingContext2D, prim: Extract<Prim, { k: 'image' }>, paint: PrimPaint): void {
+  const image = drawingImage(prim.src, paint.invalidate);
+  ctx.save();
+  ctx.setLineDash([]);
+  if (image) {
+    ctx.drawImage(image, prim.at.x, prim.at.y, prim.w, prim.h);
+  } else {
+    ctx.globalAlpha = 0.1;
+    ctx.fillStyle = paint.color;
+    ctx.fillRect(prim.at.x, prim.at.y, prim.w, prim.h);
+  }
+  if (paint.halo || !image) {
+    ctx.globalAlpha = image ? 0.5 : 0.4;
+    ctx.strokeStyle = paint.color;
+    ctx.lineWidth = image ? 2 : 1;
+    ctx.strokeRect(prim.at.x, prim.at.y, prim.w, prim.h);
+  }
+  ctx.restore();
+}
+
+function tracePrim(ctx: CanvasRenderingContext2D, prim: Exclude<Prim, { k: 'text' } | { k: 'image' }>): void {
   if (prim.k === 'seg') {
     ctx.moveTo(prim.a.x, prim.a.y);
     ctx.lineTo(prim.b.x, prim.b.y);
@@ -316,6 +421,10 @@ export function paintPrims(ctx: CanvasRenderingContext2D, prims: readonly Prim[]
   for (const prim of prims) {
     if (prim.k === 'text') {
       texts.push(prim);
+      continue;
+    }
+    if (prim.k === 'image') {
+      paintImage(ctx, prim, paint);
       continue;
     }
     const style = prim.style ?? {};

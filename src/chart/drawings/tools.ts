@@ -7,9 +7,16 @@
  * (prims.ts). Hit testing, bounds and painting then work the same way for all of them.
  */
 import { formatPrice } from '../../lib/format';
-import type { P, Prim, PrimStyle, PrimTheme } from './prims';
-import type { CoordSpace, Drawing, DrawingPoint, DrawingType } from './types';
-import { DRAWING_TOOL_META } from './types';
+import { barPixelWidth } from './edit';
+import { hasPicture, imageRatio } from './images';
+import { parsePostLink } from './post';
+import type { P, Prim, PrimStyle, PrimTheme, TextMeasure } from './prims';
+import { estimateMeasure, themeFontPx } from './prims';
+import { tableCells } from './table';
+import type { CoordSpace, Drawing, DrawingBar, DrawingPoint, DrawingType } from './types';
+import { DEFAULT_IMAGE_SIZE, DRAWING_TOOL_META, MAX_IMAGE_SIZE, MAX_PATTERN_BARS, MIN_IMAGE_SIZE } from './types';
+import type { VolumeProfile } from './volumeProfile';
+import { volumeProfile } from './volumeProfile';
 
 /** Formats a price for a label. */
 export type Fmt = (price: number) => string;
@@ -22,6 +29,8 @@ export interface BuildEnv {
   px: P[];
   fmt: Fmt;
   theme: PrimTheme;
+  /** Width of a piece of text in px (a canvas when painting, an estimate otherwise). */
+  measure: TextMeasure;
 }
 
 type Builder = (env: BuildEnv) => Prim[];
@@ -50,6 +59,10 @@ const GANN_FAN: readonly [string, number][] = [
 const PHI = (1 + Math.sqrt(5)) / 2;
 /** Cap on repeated elements (cycle lines, arcs) so a tiny unit cannot flood the canvas. */
 const MAX_REPEATS = 400;
+/** Most sketch bars one ghost feed draws. */
+const MAX_GHOST_BARS = 400;
+/** Height divided by width of an image frame until its picture has loaded. */
+const IMAGE_FRAME_RATIO = 0.62;
 
 /* ------------------------------------------------------------------ vectors */
 
@@ -102,6 +115,20 @@ function dot(at: P, r = 3): Prim {
   return { k: 'ellipse', c: at, rx: r, ry: r, style: { fill: 1, stroke: false } };
 }
 
+/** Corners of the axis-aligned rectangle between two opposite corners. */
+function box(x0: number, y0: number, x1: number, y1: number): P[] {
+  return [
+    { x: x0, y: y0 },
+    { x: x1, y: y0 },
+    { x: x1, y: y1 },
+    { x: x0, y: y1 },
+  ];
+}
+
+function clampNumber(value: number, min: number, max: number): number {
+  return Math.min(max, Math.max(min, value));
+}
+
 /** Samples f(t) for t in [0, 1]. */
 function sample(f: (t: number) => P, steps = 48): P[] {
   const out: P[] = [];
@@ -143,10 +170,24 @@ function percent(from: number, to: number): string {
   return `${pct >= 0 ? '+' : '−'}${Math.abs(pct).toFixed(2)}%`;
 }
 
+/**
+ * Bars from one time to another (negative backwards), or null when the bar length is unknown.
+ * Real bars are counted where bars are loaded, so a weekend or a night between two sessions adds
+ * nothing; only past the ends of what is loaded (the empty space after the newest bar) does the
+ * count go by the nominal bar length.
+ */
 function bars(coords: CoordSpace, from: number, to: number): number | null {
   const step = coords.barStep;
   if (!step || !Number.isFinite(step) || step <= 0) return null;
-  return Math.round((to - from) / step);
+  const lo = Math.min(from, to);
+  const hi = Math.max(from, to);
+  const inside = coords.bars?.(lo, hi);
+  if (!coords.bars || !inside || inside.length === 0) return Math.round((to - from) / step);
+  const first = inside[0].time;
+  const last = inside[inside.length - 1].time;
+  const before = coords.bars(Number.NEGATIVE_INFINITY, first - 1).length === 0 ? Math.max(0, Math.round((first - lo) / step)) : 0;
+  const after = coords.bars(last + 1, Number.POSITIVE_INFINITY).length === 0 ? Math.max(0, Math.round((hi - last) / step)) : 0;
+  return (to < from ? -1 : 1) * (inside.length - 1 + before + after);
 }
 
 /** "3d 4h", "45m" … for a time span in ms. */
@@ -185,6 +226,102 @@ function letterAt(px: P[], i: number, text: string): Prim {
 function textOf(drawing: Drawing): string {
   const fallback = DRAWING_TOOL_META[drawing.type].text ?? '';
   return drawing.text !== undefined && drawing.text.trim() !== '' ? drawing.text : fallback;
+}
+
+/**
+ * The text of a table or an idea. Unlike a label, these have structure that is itself only white
+ * space (the tabs and line breaks of emptied cells), so their starting text stands in only until
+ * they have a text of their own, never for one that was emptied.
+ */
+export function contentOf(drawing: Drawing): string {
+  return drawing.text ?? DRAWING_TOOL_META[drawing.type].text ?? '';
+}
+
+/**
+ * Greedy word wrap: at most `width` characters a line and `maxLines` lines. Line breaks in the
+ * text are kept, a word longer than a line (a link) is cut, and text that does not fit ends in
+ * an ellipsis.
+ */
+export function wrapText(text: string, width: number, maxLines: number): string[] {
+  const out: string[] = [];
+  for (const raw of text.split('\n')) {
+    let line = '';
+    for (const word of raw.split(/\s+/).filter(Boolean)) {
+      let rest = word;
+      while (rest.length > width) {
+        if (line) out.push(line);
+        line = '';
+        out.push(rest.slice(0, width));
+        rest = rest.slice(width);
+      }
+      if (!line) line = rest;
+      else if (line.length + 1 + rest.length <= width) line += ` ${rest}`;
+      else {
+        out.push(line);
+        line = rest;
+      }
+    }
+    out.push(line);
+  }
+  while (out.length > 1 && out[out.length - 1] === '') out.pop();
+  if (out.length <= maxLines) return out;
+  const kept = out.slice(0, maxLines);
+  kept[maxLines - 1] = `${kept[maxLines - 1].slice(0, Math.max(0, width - 1))}…`;
+  return kept;
+}
+
+function clip(text: string, max: number): string {
+  return text.length > max ? `${text.slice(0, Math.max(0, max - 1))}…` : text;
+}
+
+/** One line of a card. */
+interface CardLine {
+  text: string;
+  bold?: boolean;
+  size?: number;
+  /** Space kept free at the start of the line (for a mark painted there). */
+  inset?: number;
+}
+
+const CARD_PAD_X = 10;
+const CARD_PAD_Y = 8;
+/** How far a card sits up and to the right of the point it is about. */
+const CARD_OFFSET = 14;
+
+/**
+ * A card of text up and to the right of `anchor`, tied to it by a short line: an opaque panel in
+ * the chart's background colour with a border and an accent bar in the drawing's colour.
+ */
+function card(env: BuildEnv, anchor: P, lines: CardLine[]): { prims: Prim[]; left: number; top: number; lineHeight: number } {
+  const base = themeFontPx(env.theme);
+  const heights = lines.map((line) => Math.round((line.size ?? base) * 1.4));
+  const width = Math.max(60, ...lines.map((line) => env.measure(line.text, line.size ?? base, line.bold) + (line.inset ?? 0))) + CARD_PAD_X * 2 + 3;
+  const height = heights.reduce((sum, h) => sum + h, 0) + CARD_PAD_Y * 2;
+  const left = anchor.x + CARD_OFFSET;
+  const bottom = anchor.y - CARD_OFFSET;
+  const top = bottom - height;
+  const prims: Prim[] = [
+    seg(anchor, { x: left, y: bottom }, { dash: 'solid', alpha: 0.8 }),
+    dot(anchor),
+    poly(box(left, top, left + width, bottom), true, { fill: 0.95, stroke: false, color: env.theme.background }),
+    poly(box(left, top, left + width, bottom), true, { dash: 'solid', width: 1 }),
+    poly(box(left, top, left + 3, bottom), true, { fill: 1, stroke: false, ghost: true }),
+  ];
+  let y = top + CARD_PAD_Y;
+  lines.forEach((line, i) => {
+    prims.push({
+      k: 'text',
+      at: { x: left + 3 + CARD_PAD_X + (line.inset ?? 0), y: y + heights[i] / 2 },
+      text: line.text,
+      align: 'left',
+      base: 'middle',
+      size: line.size,
+      bold: line.bold,
+      color: env.theme.text,
+    });
+    y += heights[i];
+  });
+  return { prims, left, top, lineHeight: heights[0] ?? 0 };
 }
 
 /* ------------------------------------------------------------------- lines */
@@ -246,6 +383,15 @@ const BUILDERS: Partial<Record<DrawingType, Builder>> = {
       seg(a, { x: a.x + r + 18, y: a.y }, { dash: 'dashed', alpha: 0.6 }),
       { k: 'ellipse', c: a, rx: r, ry: r, from: Math.min(0, theta), to: Math.max(0, theta), style: { dash: 'solid', alpha: 0.8 } },
       chip({ x: a.x + r + 22, y: a.y + (theta < 0 ? -10 : 10) }, `${deg.toFixed(1)}°`),
+    ];
+  },
+
+  crossLine: ({ px, drawing, coords, fmt }) => {
+    const a = px[0];
+    return [
+      seg({ x: 0, y: a.y }, { x: coords.width, y: a.y }),
+      seg({ x: a.x, y: 0 }, { x: a.x, y: coords.height }),
+      chip({ x: coords.width - 6, y: a.y - 10 }, fmt(drawing.points[0].price), 'right'),
     ];
   },
 
@@ -455,6 +601,35 @@ const BUILDERS: Partial<Record<DrawingType, Builder>> = {
     return out;
   },
 
+  gannSquareFixed: ({ px }) => {
+    const [a, b] = px;
+    const c = squareCorner(a, b);
+    const side = Math.abs(c.x - a.x);
+    if (side < 1) return [dot(a)];
+    const corners = box(a.x, a.y, c.x, c.y);
+    const out: Prim[] = [zone(corners, undefined, 0.05), poly(corners, true), seg(a, c)];
+    const parts = 5;
+    // Quarter arcs around the first corner, between the two edges that meet there.
+    const start = c.x > a.x ? 0 : Math.PI;
+    let delta = (c.y > a.y ? Math.PI / 2 : -Math.PI / 2) - start;
+    while (delta > Math.PI) delta -= 2 * Math.PI;
+    while (delta <= -Math.PI) delta += 2 * Math.PI;
+    const from = delta >= 0 ? start : start + delta;
+    const to = delta >= 0 ? start + delta : start;
+    for (let k = 1; k <= parts; k++) {
+      const t = k / parts;
+      const x = a.x + (c.x - a.x) * t;
+      const y = a.y + (c.y - a.y) * t;
+      if (k < parts) {
+        out.push(seg({ x, y: a.y }, { x, y: c.y }, { alpha: 0.45 }), seg({ x: a.x, y }, { x: c.x, y }, { alpha: 0.45 }));
+        out.push(seg(a, { x: c.x, y }, { alpha: 0.65 }), seg(a, { x, y: c.y }, { alpha: 0.65 }));
+      }
+      out.push({ k: 'ellipse', c: a, rx: side * t, ry: side * t, from, to, style: { alpha: 0.6 } });
+      out.push(chip({ x, y: a.y + (c.y > a.y ? -9 : 9) }, String(k), 'center'));
+    }
+    return out;
+  },
+
   gannSquare: ({ px }) => {
     const [a, b] = px;
     const corners = [a, { x: b.x, y: a.y }, b, { x: a.x, y: b.y }];
@@ -598,6 +773,86 @@ const BUILDERS: Partial<Record<DrawingType, Builder>> = {
     return [seg(a, b, { dash: 'dashed' }, 'end'), dot(a), bubble({ x: b.x + 8, y: b.y }, text, 'left', 'middle', color)];
   },
 
+  barsPattern: ({ px, drawing, coords }) => {
+    const [a, b] = px;
+    const data = drawing.bars;
+    if (!data || data.length < 8) {
+      // Still being placed (or its bars were lost): mark the bars that would be copied.
+      const [p0, p1] = drawing.points;
+      const count = coords.bars?.(Math.min(p0.time, p1.time), Math.max(p0.time, p1.time)).length ?? 0;
+      const label = count >= 2 ? `${Math.min(count, MAX_PATTERN_BARS)} bars` : 'Pick at least two bars';
+      return [
+        zone(box(a.x, 0, b.x, coords.height), undefined, 0.07),
+        seg({ x: a.x, y: 0 }, { x: a.x, y: coords.height }, { dash: 'dashed' }),
+        seg({ x: b.x, y: 0 }, { x: b.x, y: coords.height }, { dash: 'dashed' }),
+        chip({ x: (a.x + b.x) / 2, y: 12 }, label, 'center'),
+      ];
+    }
+    const count = Math.min(MAX_PATTERN_BARS, Math.floor(data.length / 4));
+    const slot = count > 1 ? (b.x - a.x) / (count - 1) : 0;
+    const half = clampNumber(Math.abs(slot) * 0.32, 0.5, 9);
+    const yOf = (ratio: number): number => a.y + (b.y - a.y) * ratio;
+    const out: Prim[] = [];
+    for (let i = 0; i < count; i++) {
+      const x = a.x + slot * i;
+      const open = yOf(data[i * 4]);
+      const close = yOf(data[i * 4 + 3]);
+      out.push(seg({ x, y: yOf(data[i * 4 + 1]) }, { x, y: yOf(data[i * 4 + 2]) }, { dash: 'solid', width: 1 }));
+      out.push(candleBody(x, half, open, close, close <= open ? 0.15 : 0.7));
+    }
+    return out;
+  },
+
+  ghostFeed: ({ px, coords, measure }) => {
+    const out: Prim[] = [poly(px, false, { dash: 'dashed', alpha: 0.45 })];
+    const barPx = Math.max(3, barPixelWidth(coords));
+    const wanted: number[] = [];
+    for (let i = 1; i < px.length; i++) wanted.push(Math.max(1, Math.round(Math.abs(px[i].x - px[i - 1].x) / barPx)));
+    const total = wanted.reduce((sum, n) => sum + n, 0);
+    const scale = total > MAX_GHOST_BARS ? MAX_GHOST_BARS / total : 1;
+    let previous = px[0].y;
+    for (let leg = 0; leg < wanted.length; leg++) {
+      const a = px[leg];
+      const b = px[leg + 1];
+      const n = Math.max(1, Math.round(wanted[leg] * scale));
+      const slot = (b.x - a.x) / n;
+      const half = clampNumber(Math.abs(slot) * 0.32, 1, 8);
+      // How far a sketch bar strays from the path: more on a steep leg, never invisible.
+      const stray = Math.max(3, (Math.abs(b.y - a.y) / n) * 1.4);
+      for (let k = 1; k <= n; k++) {
+        const x = a.x + slot * (k - 0.5);
+        const open = previous;
+        // The last bar of a leg closes on the turning point itself.
+        const close = a.y + ((b.y - a.y) * k) / n + (k < n ? (noise(leg, k, 1) - 0.5) * 2 * stray : 0);
+        const high = Math.min(open, close) - noise(leg, k, 2) * stray * 0.7;
+        const low = Math.max(open, close) + noise(leg, k, 3) * stray * 0.7;
+        out.push(seg({ x, y: high }, { x, y: low }, { dash: 'solid', width: 1, alpha: 0.7 }));
+        out.push(candleBody(x, half, open, close, close <= open ? 0.12 : 0.5));
+        previous = close;
+      }
+    }
+    // Under the sketch, starting where it starts, and never past the plot's right edge: a feed
+    // is usually drawn into the empty space there.
+    const label = 'Ghost feed: a sketch, not prices';
+    const left = Math.min(...px.map((q) => q.x));
+    const bottom = Math.max(...px.map((q) => q.y));
+    const room = coords.width - measure(label) - 16;
+    out.push(chip({ x: Math.max(4, Math.min(left, room)), y: bottom + 12 }, label, 'left', 'top'));
+    return out;
+  },
+
+  sector: ({ px }) => {
+    const [a, b, c] = px;
+    const radius = len(sub(b, a));
+    if (radius < 1) return [dot(a)];
+    const tb = Math.atan2(b.y - a.y, b.x - a.x);
+    let delta = Math.atan2(c.y - a.y, c.x - a.x) - tb;
+    while (delta > Math.PI) delta -= 2 * Math.PI;
+    while (delta <= -Math.PI) delta += 2 * Math.PI;
+    const arc = sample((t) => ({ x: a.x + radius * Math.cos(tb + delta * t), y: a.y + radius * Math.sin(tb + delta * t) }));
+    return [poly([a, ...arc], true, { fill: FILL })];
+  },
+
   anchoredVwap: ({ px, drawing, coords }) => {
     const a = px[0];
     const list = coords.bars?.(drawing.points[0].time, Number.POSITIVE_INFINITY) ?? [];
@@ -613,6 +868,21 @@ const BUILDERS: Partial<Record<DrawingType, Builder>> = {
     }
     if (pts.length < 2) return [marker, dot(a)];
     return [poly(pts), marker, chip({ x: pts[pts.length - 1].x + 4, y: pts[pts.length - 1].y }, 'VWAP')];
+  },
+
+  fixedRangeVolumeProfile: (env) => {
+    const { px, drawing, coords } = env;
+    const [p0, p1] = drawing.points;
+    const from = Math.min(p0.time, p1.time);
+    const to = Math.max(p0.time, p1.time);
+    return profilePrims(env, coords.bars?.(from, to) ?? [], Math.min(px[0].x, px[1].x), Math.max(px[0].x, px[1].x));
+  },
+
+  anchoredVolumeProfile: (env) => {
+    const { px, drawing, coords } = env;
+    const list = coords.bars?.(drawing.points[0].time, Number.POSITIVE_INFINITY) ?? [];
+    const end = list.length > 0 ? coords.timeToX(list[list.length - 1].time) : px[0].x;
+    return [...profilePrims(env, list, px[0].x, Math.max(end, px[0].x)), seg({ x: px[0].x, y: px[0].y - 10 }, { x: px[0].x, y: px[0].y + 10 }), dot(px[0])];
   },
 
   priceRange: ({ px, drawing, coords, fmt }) => {
@@ -643,18 +913,15 @@ const BUILDERS: Partial<Record<DrawingType, Builder>> = {
     ];
   },
 
-  dateAndPriceRange: ({ px, drawing, coords, fmt }) => {
+  dateAndPriceRange,
+  measure: dateAndPriceRange,
+
+  zoomArea: ({ px, coords }) => {
     const [a, b] = px;
-    const [p0, p1] = drawing.points;
-    const cx = (a.x + b.x) / 2;
-    const cy = (a.y + b.y) / 2;
-    const text = `${signed(p1.price - p0.price, fmt)} (${percent(p0.price, p1.price)})\n${spanText(coords, p0.time, p1.time)}`;
     return [
-      zone([a, { x: b.x, y: a.y }, b, { x: a.x, y: b.y }]),
-      poly([a, { x: b.x, y: a.y }, b, { x: a.x, y: b.y }], true, { alpha: 0.6 }),
-      seg({ x: cx, y: a.y }, { x: cx, y: b.y }, undefined, 'end'),
-      seg({ x: a.x, y: cy }, { x: b.x, y: cy }, undefined, 'end'),
-      chip({ x: cx, y: Math.max(a.y, b.y) + 8 }, text, 'center', 'top'),
+      zone(box(a.x, 0, b.x, coords.height), undefined, 0.12),
+      seg({ x: a.x, y: 0 }, { x: a.x, y: coords.height }, { dash: 'dashed' }),
+      seg({ x: b.x, y: 0 }, { x: b.x, y: coords.height }, { dash: 'dashed' }),
     ];
   },
 
@@ -662,6 +929,33 @@ const BUILDERS: Partial<Record<DrawingType, Builder>> = {
 
   brush: ({ px }) => [poly(px, false, { round: true })],
   highlighter: ({ px, drawing }) => [poly(px, false, { round: true, width: Math.max(10, drawing.lineWidth * 5), alpha: 0.35, dash: 'solid' })],
+  arrowMarker: ({ px, drawing }) => {
+    const [tail, tip] = px;
+    const length = len(sub(tip, tail));
+    if (length < 1) return [dot(tail)];
+    const dir = mul(sub(tip, tail), 1 / length);
+    const side = { x: -dir.y, y: dir.x };
+    const head = Math.min(length * 0.55, 14 + drawing.lineWidth * 5);
+    const headHalf = head * 0.62;
+    const shaftHalf = headHalf * 0.42;
+    const neck = sub(tip, mul(dir, head));
+    // A block arrow whose shaft narrows towards the tail.
+    return [
+      poly(
+        [
+          add(tail, mul(side, shaftHalf * 0.3)),
+          add(neck, mul(side, shaftHalf)),
+          add(neck, mul(side, headHalf)),
+          tip,
+          sub(neck, mul(side, headHalf)),
+          sub(neck, mul(side, shaftHalf)),
+          sub(tail, mul(side, shaftHalf * 0.3)),
+        ],
+        true,
+        { fill: 1, stroke: false },
+      ),
+    ];
+  },
   arrow: ({ px }) => [seg(px[0], px[1], undefined, 'end')],
   arrowMarkUp: ({ px, drawing }) => [arrowMark(px[0], drawing.lineWidth, true)],
   arrowMarkDown: ({ px, drawing }) => [arrowMark(px[0], drawing.lineWidth, false)],
@@ -699,6 +993,55 @@ const BUILDERS: Partial<Record<DrawingType, Builder>> = {
     const top = { x: a.x, y: a.y - 12 };
     return [seg(a, top, { dash: 'solid' }), dot(a), bubble(top, textOf(drawing), 'center', 'bottom')];
   },
+  pin: ({ px, drawing, theme }) => {
+    const tip = px[0];
+    const r = 7 + drawing.lineWidth;
+    const centre = { x: tip.x, y: tip.y - r * 2.2 };
+    // The head is a circle; its sides run straight down to the tip from where they touch it.
+    const spread = Math.acos(1 / 2.2);
+    const from = Math.PI / 2 + spread;
+    const sweep = 2 * Math.PI - 2 * spread;
+    const head = sample((t) => ({ x: centre.x + r * Math.cos(from + sweep * t), y: centre.y + r * Math.sin(from + sweep * t) }), 32);
+    const out: Prim[] = [
+      poly([tip, ...head], true, { fill: 1, stroke: false }),
+      { k: 'ellipse', c: centre, rx: r * 0.38, ry: r * 0.38, style: { fill: 1, stroke: false, color: theme.background, ghost: true } },
+    ];
+    const label = textOf(drawing).trim();
+    if (label !== '') out.push(bubble({ x: tip.x, y: centre.y - r - 5 }, label, 'center', 'bottom'));
+    return out;
+  },
+  table: ({ px, drawing, theme, measure }) => {
+    const rows = tableCells(contentOf(drawing)).map((row) => row.map((cell) => clip(cell, 28)));
+    const size = themeFontPx(theme);
+    const rowHeight = Math.round(size * 2);
+    const pad = 8;
+    const columns = rows[0].length;
+    const widths = Array.from({ length: columns }, (_, column) =>
+      clampNumber(Math.max(...rows.map((row, r) => measure(row[column], size, r === 0))) + pad * 2, 44, 240),
+    );
+    const left = px[0].x;
+    const top = px[0].y;
+    const right = left + widths.reduce((sum, w) => sum + w, 0);
+    const bottom = top + rowHeight * rows.length;
+    const out: Prim[] = [
+      poly(box(left, top, right, bottom), true, { fill: 0.95, stroke: false, color: theme.background }),
+      poly(box(left, top, right, top + rowHeight), true, { fill: 0.18, stroke: false, ghost: true }),
+      poly(box(left, top, right, bottom), true, { dash: 'solid', width: 1 }),
+    ];
+    for (let r = 1; r < rows.length; r++) {
+      out.push(seg({ x: left, y: top + rowHeight * r }, { x: right, y: top + rowHeight * r }, { dash: 'solid', width: 1, alpha: 0.5 }));
+    }
+    let x = left;
+    for (let column = 0; column < columns; column++) {
+      if (column > 0) out.push(seg({ x, y: top }, { x, y: bottom }, { dash: 'solid', width: 1, alpha: 0.5 }));
+      rows.forEach((row, r) => {
+        if (row[column] === '') return;
+        out.push({ k: 'text', at: { x: x + pad, y: top + rowHeight * (r + 0.5) }, text: row[column], align: 'left', base: 'middle', bold: r === 0, color: theme.text });
+      });
+      x += widths[column];
+    }
+    return out;
+  },
   callout: ({ px, drawing }) => [seg(px[0], px[1], { dash: 'solid' }), dot(px[0]), bubble(px[1], textOf(drawing))],
   comment: ({ px, drawing }) => {
     const a = px[0];
@@ -727,6 +1070,56 @@ const BUILDERS: Partial<Record<DrawingType, Builder>> = {
       seg(a, top, { dash: 'solid', width: 2 }),
       { k: 'path', pts: [top, { x: a.x + 18, y: a.y - 20.5 }, { x: a.x, y: a.y - 15 }], closed: true, style: { fill: 1, stroke: false } },
     ];
+  },
+  image: ({ px, drawing }) => {
+    const a = px[0];
+    const width = imageWidth(drawing);
+    // A frame until a picture is chosen, and again when its picture is no longer kept in this browser.
+    if (!hasPicture(drawing.image)) {
+      const height = Math.round(width * IMAGE_FRAME_RATIO);
+      const sun = Math.max(3, width * 0.04);
+      return [
+        poly(box(a.x, a.y, a.x + width, a.y + height), true, { fill: 0.06, dash: 'dashed' }),
+        poly(
+          [
+            { x: a.x + width * 0.12, y: a.y + height * 0.86 },
+            { x: a.x + width * 0.36, y: a.y + height * 0.5 },
+            { x: a.x + width * 0.52, y: a.y + height * 0.7 },
+            { x: a.x + width * 0.68, y: a.y + height * 0.44 },
+            { x: a.x + width * 0.88, y: a.y + height * 0.86 },
+          ],
+          false,
+          { dash: 'solid', alpha: 0.5, ghost: true },
+        ),
+        { k: 'ellipse', c: { x: a.x + width * 0.24, y: a.y + height * 0.26 }, rx: sun, ry: sun, style: { dash: 'solid', alpha: 0.5, ghost: true } },
+        chip({ x: a.x + width / 2, y: a.y + height + 6 }, 'Choose a picture in the toolbar', 'center', 'top'),
+      ];
+    }
+    const ratio = imageRatio(drawing.image) ?? IMAGE_FRAME_RATIO;
+    return [{ k: 'image', at: a, w: width, h: Math.max(1, Math.round(width * ratio)), src: drawing.image }];
+  },
+  post: (env) => {
+    const { px, drawing, theme } = env;
+    const link = parsePostLink(drawing.link);
+    const [first = '', ...rest] = (drawing.text ?? '').trim().split('\n');
+    const header = first.trim() || (link ? `@${link.handle}` : 'Post');
+    const said = rest.join('\n').trim();
+    const body = said || (link ? `x.com/${link.handle}/status/${link.id}` : 'Paste the link to a post in the toolbar');
+    const mark = 9;
+    const made = card(env, px[0], [{ text: clip(header, 46), bold: true, inset: mark + 7 }, ...wrapText(body, 44, 7).map((text) => ({ text }))]);
+    // A small cross before the author: the post lives on X.
+    const mx = made.left + 3 + CARD_PAD_X;
+    const my = made.top + CARD_PAD_Y + (made.lineHeight - mark) / 2;
+    const stroke: PrimStyle = { dash: 'solid', width: 1.6, color: theme.text, ghost: true };
+    return [...made.prims, seg({ x: mx, y: my }, { x: mx + mark, y: my + mark }, stroke), seg({ x: mx + mark, y: my }, { x: mx, y: my + mark }, stroke)];
+  },
+  idea: (env) => {
+    const [first = '', ...rest] = contentOf(env.drawing).split('\n');
+    const title = clip(first.trim() || 'Idea', 48);
+    const body = rest.join('\n').trim();
+    const lines: CardLine[] = [{ text: title, bold: true, size: themeFontPx(env.theme) + 1 }];
+    if (body !== '') lines.push(...wrapText(body, 42, 9).map((text) => ({ text })));
+    return card(env, env.px[0], lines).prims;
   },
   emoji: ({ px, drawing }) => [{ k: 'text', at: px[0], text: textOf(drawing), align: 'center', base: 'middle', size: 26 }],
 };
@@ -762,6 +1155,103 @@ function arrowMark(tip: P, lineWidth: number, up: boolean): Prim {
     closed: true,
     style: { fill: 1, stroke: false },
   };
+}
+
+/** Far corner of the fixed Gann square: as tall as it is wide on screen, towards the second point. */
+function squareCorner(a: P, b: P): P {
+  const side = Math.abs(b.x - a.x);
+  return { x: b.x, y: a.y + (b.y > a.y ? side : -side) };
+}
+
+/** The body of a candle or sketch bar centred on column `x`, at least a pixel tall. */
+function candleBody(x: number, half: number, open: number, close: number, fill: number): Prim {
+  const top = Math.min(open, close);
+  const bottom = Math.max(open, close, top + 1);
+  return poly(box(x - half, top, x + half, bottom), true, { fill, dash: 'solid', width: 1 });
+}
+
+/** A repeatable number in [0, 1) for one sketch bar, so a ghost feed looks the same on every paint. */
+function noise(leg: number, bar: number, salt: number): number {
+  let h = Math.imul(leg + 1, 374761393) ^ Math.imul(bar + 1, 668265263) ^ Math.imul(salt, 2246822519);
+  h = Math.imul(h ^ (h >>> 13), 1274126177);
+  h ^= h >>> 16;
+  return (h >>> 0) / 4294967296;
+}
+
+function imageWidth(drawing: Drawing): number {
+  const size = drawing.size;
+  return typeof size === 'number' && Number.isFinite(size) ? clampNumber(size, MIN_IMAGE_SIZE, MAX_IMAGE_SIZE) : DEFAULT_IMAGE_SIZE;
+}
+
+/** Date and price range, also what the measure tool shows. A declaration, so the builder table above can name it. */
+function dateAndPriceRange({ px, drawing, coords, fmt }: BuildEnv): Prim[] {
+  const [a, b] = px;
+  const [p0, p1] = drawing.points;
+  const cx = (a.x + b.x) / 2;
+  const cy = (a.y + b.y) / 2;
+  const text = `${signed(p1.price - p0.price, fmt)} (${percent(p0.price, p1.price)})\n${spanText(coords, p0.time, p1.time)}`;
+  return [
+    zone([a, { x: b.x, y: a.y }, b, { x: a.x, y: b.y }]),
+    poly([a, { x: b.x, y: a.y }, b, { x: a.x, y: b.y }], true, { alpha: 0.6 }),
+    seg({ x: cx, y: a.y }, { x: cx, y: b.y }, undefined, 'end'),
+    seg({ x: a.x, y: cy }, { x: b.x, y: cy }, undefined, 'end'),
+    chip({ x: cx, y: Math.max(a.y, b.y) + 8 }, text, 'center', 'top'),
+  ];
+}
+
+/** The profile of a stored drawing is kept until its bars change (hover hit tests rebuild shapes on every move). */
+const PROFILES = new WeakMap<Drawing, { key: string; profile: VolumeProfile | null }>();
+
+function profileOf(drawing: Drawing, list: readonly DrawingBar[]): VolumeProfile | null {
+  const last = list[list.length - 1];
+  const key = last ? `${list.length}:${list[0].time}:${last.time}:${last.high}:${last.low}:${last.close}:${last.volume}` : '0';
+  const known = PROFILES.get(drawing);
+  if (known && known.key === key) return known.profile;
+  const profile = volumeProfile(list);
+  PROFILES.set(drawing, { key, profile });
+  return profile;
+}
+
+/**
+ * A volume profile of `list` between columns x0 and x1: one row per price step growing from x0,
+ * split into volume from rising bars (stronger) and falling bars (lighter), the value area
+ * brighter than the rest, and a line at the point of control.
+ */
+function profilePrims(env: BuildEnv, list: readonly DrawingBar[], x0: number, x1: number): Prim[] {
+  const { coords, drawing, fmt } = env;
+  const profile = profileOf(drawing, list);
+  if (!profile) {
+    const text = list.length === 0 ? 'No bars in this range' : 'No volume for these bars';
+    return [
+      seg({ x: x0, y: 0 }, { x: x0, y: coords.height }, { dash: 'dashed' }),
+      seg({ x: x1, y: 0 }, { x: x1, y: coords.height }, { dash: 'dashed' }),
+      chip({ x: (x0 + x1) / 2, y: 12 }, text, 'center'),
+    ];
+  }
+  const top = coords.priceToY(profile.high);
+  const bottom = coords.priceToY(profile.low);
+  const reach = clampNumber((x1 - x0) * 0.4, 48, 240);
+  const out: Prim[] = [zone(box(x0, top, x1, bottom), undefined, 0.04), poly(box(x0, top, x1, bottom), true, { dash: 'dotted', alpha: 0.5, width: 1 })];
+  const rows = profile.up.length;
+  for (let row = 0; row < rows; row++) {
+    const sum = profile.up[row] + profile.down[row];
+    if (sum <= 0) continue;
+    const yLow = coords.priceToY(profile.low + profile.step * row);
+    const yHigh = coords.priceToY(profile.low + profile.step * (row + 1));
+    // One pixel between rows, and never thinner than a pixel.
+    const y0 = Math.min(yLow, yHigh);
+    const y1 = Math.max(y0 + 1, Math.max(yLow, yHigh) - 1);
+    const length = (sum / profile.max) * reach;
+    const split = x0 + (length * profile.up[row]) / sum;
+    const inValue = row >= profile.valueLow && row <= profile.valueHigh;
+    if (profile.up[row] > 0) out.push(poly(box(x0, y0, split, y1), true, { fill: inValue ? 0.6 : 0.3, stroke: false }));
+    if (profile.down[row] > 0) out.push(poly(box(split, y0, x0 + length, y1), true, { fill: inValue ? 0.32 : 0.16, stroke: false }));
+  }
+  const pocPrice = profile.low + profile.step * (profile.poc + 0.5);
+  const pocY = coords.priceToY(pocPrice);
+  out.push(seg({ x: x0, y: pocY }, { x: Math.max(x1, x0 + reach), y: pocY }, { dash: 'solid' }));
+  out.push(chip({ x: Math.max(x1, x0 + reach) + 4, y: pocY }, `POC ${fmt(pocPrice)}`));
+  return out;
 }
 
 /** Long / short position: entry line, profit and loss zones and their labels. */
@@ -801,9 +1291,10 @@ const DEFAULT_THEME: PrimTheme = { background: '#000', text: '#fff', font: '11px
 
 /**
  * The primitives of a catalogue drawing, or null when the type has no builder or a point maps to
- * a non-finite pixel. `fmt` and `theme` only affect labels (their text and measured size).
+ * a non-finite pixel. `fmt`, `theme` and `measure` only affect labels (their text and measured
+ * size); without `measure` text widths are estimated.
  */
-export function buildPrims(drawing: Drawing, coords: CoordSpace, fmt?: Fmt, theme: PrimTheme = DEFAULT_THEME): Prim[] | null {
+export function buildPrims(drawing: Drawing, coords: CoordSpace, fmt?: Fmt, theme: PrimTheme = DEFAULT_THEME, measure?: TextMeasure): Prim[] | null {
   const builder = BUILDERS[drawing.type];
   if (!builder) return null;
   const px: P[] = [];
@@ -814,8 +1305,9 @@ export function buildPrims(drawing: Drawing, coords: CoordSpace, fmt?: Fmt, them
     px.push({ x, y });
   }
   const format = fmt ?? ((price: number) => formatPrice(price, 2));
-  return builder({ coords, drawing, px, fmt: format, theme }).filter((prim) => {
+  return builder({ coords, drawing, px, fmt: format, theme, measure: measure ?? estimateMeasure(theme) }).filter((prim) => {
     if (prim.k === 'seg') return Number.isFinite(prim.a.x + prim.a.y + prim.b.x + prim.b.y);
+    if (prim.k === 'image') return Number.isFinite(prim.at.x + prim.at.y + prim.w + prim.h);
     if (prim.k === 'path') return prim.pts.length > 0 && prim.pts.every((q) => Number.isFinite(q.x + q.y));
     if (prim.k === 'ellipse') return Number.isFinite(prim.c.x + prim.c.y + prim.rx + prim.ry);
     return Number.isFinite(prim.at.x + prim.at.y);
@@ -839,4 +1331,53 @@ export function completePoints(type: DrawingType, placed: readonly DrawingPoint[
   const stop = coords.yToPrice(y - dir * 30);
   if (![end, target, stop].every(Number.isFinite)) return copy;
   return [entry, { time: end, price: target }, { time: entry.time, price: stop }];
+}
+
+/** What a finished creation stores: its points and, for a bars pattern, the copied bars. */
+export interface Completion {
+  points: DrawingPoint[];
+  bars?: number[];
+}
+
+/**
+ * Everything stored for a new drawing from the points the user placed, or null when the tool
+ * cannot make one there (a bars pattern over fewer than two bars).
+ *
+ * A bars pattern copies the bars between the two picked times (the first MAX_PATTERN_BARS of
+ * them). Its points become the first bar at the lowest low and the last bar at the highest high,
+ * and every open, high, low and close is stored as a position between those two prices.
+ */
+export function completeDrawing(type: DrawingType, placed: readonly DrawingPoint[], coords: CoordSpace | null): Completion | null {
+  if (type !== 'barsPattern') return { points: completePoints(type, placed, coords) };
+  if (placed.length < 2 || !coords?.bars) return null;
+  const from = Math.min(placed[0].time, placed[1].time);
+  const to = Math.max(placed[0].time, placed[1].time);
+  const list = coords.bars(from, to).slice(0, MAX_PATTERN_BARS);
+  if (list.length < 2) return null;
+  let low = Infinity;
+  let high = -Infinity;
+  for (const bar of list) {
+    low = Math.min(low, bar.low, bar.open, bar.close);
+    high = Math.max(high, bar.high, bar.open, bar.close);
+  }
+  if (!Number.isFinite(low) || !Number.isFinite(high)) return null;
+  const span = high - low;
+  const ratio = (price: number): number => (span > 0 ? Number(((price - low) / span).toFixed(5)) : 0.5);
+  const tick = Number.isFinite(coords.minTick) && coords.minTick > 0 ? coords.minTick : 1;
+  return {
+    points: [
+      { time: list[0].time, price: low },
+      { time: list[list.length - 1].time, price: span > 0 ? high : low + tick },
+    ],
+    bars: list.flatMap((bar) => [ratio(bar.open), ratio(bar.high), ratio(bar.low), ratio(bar.close)]),
+  };
+}
+
+/**
+ * Handle positions of the tools whose handles are not simply their points, or null. The fixed
+ * Gann square keeps its second handle on the square's far corner.
+ */
+export function customHandles(type: DrawingType, px: readonly P[]): P[] | null {
+  if (type === 'gannSquareFixed' && px.length >= 2) return [px[0], squareCorner(px[0], px[1])];
+  return null;
 }

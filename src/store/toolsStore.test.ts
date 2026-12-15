@@ -35,6 +35,37 @@ describe('toolsStore', () => {
     expect(state().favoritesBarPosition).toEqual({ x: 10, y: 21 });
   });
 
+  it('remembers staying in drawing mode and locking all drawings', () => {
+    expect(state().keepDrawing).toBe(false);
+    expect(state().lockAllDrawings).toBe(false);
+    state().toggleKeepDrawing();
+    state().toggleLockAllDrawings();
+    expect(state().keepDrawing).toBe(true);
+    expect(state().lockAllDrawings).toBe(true);
+    const stored = JSON.parse(localStorage.getItem('kestrel:tools') ?? '{}') as { state?: Record<string, unknown> };
+    expect(stored.state).toMatchObject({ keepDrawing: true, lockAllDrawings: true });
+    state().toggleKeepDrawing();
+    expect(state().keepDrawing).toBe(false);
+    expect(sanitizeToolsPreferences({ keepDrawing: 'yes', lockAllDrawings: 1 })).toMatchObject({ keepDrawing: false, lockAllDrawings: false });
+    expect(sanitizeToolsPreferences({ keepDrawing: true, lockAllDrawings: true })).toMatchObject({ keepDrawing: true, lockAllDrawings: true });
+  });
+
+  it('remembers the last tool of a group, but not the measure and zoom tools', () => {
+    state().rememberGroupTool('crossLine');
+    expect(state().groupTools.lines).toBe('crossLine');
+    const before = state().groupTools;
+    state().rememberGroupTool('measure');
+    state().rememberGroupTool('zoomArea');
+    expect(state().groupTools).toEqual(before);
+  });
+
+  it('can favour the measure and zoom tools', () => {
+    state().toggleFavorite('measure');
+    state().toggleFavorite('zoomArea');
+    expect(state().favorites).toContain('measure');
+    expect(state().favorites).toContain('zoomArea');
+  });
+
   it('repairs persisted preferences', () => {
     const clean = sanitizeToolsPreferences({
       cursorMode: 'nope',

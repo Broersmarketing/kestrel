@@ -6,7 +6,7 @@
 import { clampLineWidth } from './edit';
 import type { DrawingShape, Pt } from './geometry';
 import { HANDLE_RADIUS, drawingShape, isShapeVisible } from './geometry';
-import { paintPrims } from './prims';
+import { canvasMeasure, paintPrims } from './prims';
 import { buildPrims } from './tools';
 import type { CoordSpace, Drawing, DrawingLayerTheme, LineStyle } from './types';
 
@@ -19,6 +19,8 @@ export interface DrawingPaintState {
   selected?: boolean;
   /** Soft halo behind the stroke. Ignored while selected. */
   hovered?: boolean;
+  /** Asks for a repaint once a picture that was still loading is ready (image tool). */
+  invalidate?: () => void;
 }
 
 /** Opacity of a rectangle's fill relative to its stroke colour. */
@@ -289,7 +291,7 @@ export function renderDrawing(
     ctx.setLineDash(dashPattern(drawing.lineStyle, baseWidth));
     if (shape.kind === 'prims') {
       // Rebuilt with the real formatter and font so labels read and measure right.
-      const prims = buildPrims(drawing, coords, formatPrice, theme) ?? shape.prims;
+      const prims = buildPrims(drawing, coords, formatPrice, theme, canvasMeasure(ctx, theme)) ?? shape.prims;
       paintPrims(
         ctx,
         prims,
@@ -299,6 +301,7 @@ export function renderDrawing(
           lineStyle: drawing.lineStyle,
           dash: (style) => dashPattern(style, baseWidth),
           halo: state.hovered === true && !state.selected,
+          invalidate: state.invalidate,
         },
         theme,
       );

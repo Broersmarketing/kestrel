@@ -75,6 +75,7 @@ export const SHORTCUT_GROUPS: readonly ShortcutGroup[] = [
       { label: 'Horizontal level', combos: ['alt+h'] },
       { label: 'Horizontal ray', combos: ['alt+j'] },
       { label: 'Vertical line', combos: ['alt+v'] },
+      { label: 'Cross line', combos: ['alt+c'] },
       { label: 'Rectangle', combos: ['alt+r'] },
       { label: 'Fibonacci retracement', combos: ['alt+f'] },
       { label: 'Move the crosshair price while a tool is armed', combos: ['arrowup', 'arrowdown'] },

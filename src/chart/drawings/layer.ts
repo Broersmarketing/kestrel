@@ -22,7 +22,7 @@ import type { Pt } from './geometry';
 import { distance, handlePositions, hitTestDrawing } from './geometry';
 import type { PriceFormatter } from './render';
 import { renderDrawing, renderHandles } from './render';
-import { completePoints } from './tools';
+import { completeDrawing, completePoints } from './tools';
 import type {
   CoordSpace,
   Drawing,
@@ -51,6 +51,7 @@ export const CREATE_DRAG_THRESHOLD = 6;
 const EDIT_DRAG_THRESHOLD_MOUSE = 3;
 const EDIT_DRAG_THRESHOLD_TOUCH = 8;
 const PREVIEW_ID = '__preview__';
+const MEASURE_ID = '__measure__';
 /** Pixels a freehand stroke must travel before another point is recorded. */
 const FREEHAND_STEP = 2;
 /** Clicking within this many pixels of an open path's last point finishes it. */
@@ -124,6 +125,11 @@ function resolvePoint(coords: CoordSpace, p: DrawingPointer): DrawingPoint {
  *    host except `requestRender`, so they are safe to call from host callbacks.
  *  - Drawings handed to `setDrawings` are never mutated; edits produce new objects and untouched
  *    drawings keep their identity.
+ *  - View tools (measure, zoom) never touch the drawing list. A finished measurement stays on
+ *    screen until the next press or tool; a finished zoom area is handed to `onZoomRange`. Both
+ *    then return to the cursor through `onToolDone`.
+ *  - With `setKeepTool(true)` a finished drawing leaves its tool armed (no `onToolDone`), and with
+ *    `setLockAll(true)` every drawing behaves as locked.
  */
 export function createDrawingLayer(host: DrawingLayerHost): DrawingLayer {
   let drawings: Drawing[] = [];
@@ -134,6 +140,14 @@ export function createDrawingLayer(host: DrawingLayerHost): DrawingLayer {
   let creation: Creation | null = null;
   let drag: Drag | null = null;
   let eraser = false;
+  let keepTool = false;
+  let lockAll = false;
+  /** The measure tool's last result, shown until the next press. Never part of `drawings`. */
+  let measurement: Drawing | null = null;
+
+  function isLocked(drawing: Drawing): boolean {
+    return lockAll || drawing.locked === true;
+  }
 
   function freshCreation(type: DrawingType): Creation {
     return { type, placed: [], cursor: null, pressed: false, pressOrigin: null };
@@ -179,17 +193,43 @@ export function createDrawingLayer(host: DrawingLayerHost): DrawingLayer {
     return meta.open || meta.freehand ? null : meta.points;
   }
 
-  function finishCreation(type: DrawingType, placed: DrawingPoint[]): void {
-    const drawing = createDrawing(type, completePoints(type, placed, host.coords()), style);
-    drawings = [...drawings, drawing];
+  /** A view tool is done: show the measurement or hand over the zoom range, then back to the cursor. */
+  function finishViewTool(type: DrawingType, placed: DrawingPoint[]): void {
     creation = null;
     tool = 'cursor';
+    hovered = null;
+    if (type === 'measure') {
+      measurement = { id: MEASURE_ID, type, points: placed.slice(0, 2), color: style.color, lineWidth: style.lineWidth, lineStyle: style.lineStyle };
+    } else {
+      host.onZoomRange?.(Math.min(placed[0].time, placed[1].time), Math.max(placed[0].time, placed[1].time));
+    }
+    host.onToolDone();
+    host.requestRender();
+  }
+
+  function finishCreation(type: DrawingType, placed: DrawingPoint[]): void {
+    if (DRAWING_TOOL_META[type].transient) {
+      finishViewTool(type, placed);
+      return;
+    }
+    const done = completeDrawing(type, placed, host.coords());
+    if (!done) {
+      // Nothing can be made from these points (a bars pattern over no bars): keep waiting.
+      host.requestRender();
+      return;
+    }
+    const drawing = createDrawing(type, done.points, style);
+    if (done.bars) drawing.bars = done.bars;
+    drawings = [...drawings, drawing];
+    // Stay in drawing mode: the same tool is armed again for the next drawing.
+    creation = keepTool ? freshCreation(type) : null;
+    if (!keepTool) tool = 'cursor';
     hovered = null;
     selected = drawing.id;
     host.onChange(drawings.slice(), { kind: 'add', id: drawing.id });
     // The owner may have replaced the list from inside onChange; only announce a selection that still exists.
     if (selected === drawing.id) host.onSelect(drawing.id);
-    host.onToolDone();
+    if (tool === 'cursor') host.onToolDone();
     host.requestRender();
   }
 
@@ -241,7 +281,7 @@ export function createDrawingLayer(host: DrawingLayerHost): DrawingLayer {
   function nudgeSelected(e: DrawingKey): boolean {
     if (tool !== 'cursor' || drag || e.altKey || e.ctrlKey || e.metaKey) return false;
     const target = findById(selected);
-    if (!target || target.locked) return false;
+    if (!target || isLocked(target)) return false;
     const coords = host.coords();
     if (!coords) return false;
     const amount = e.shiftKey ? 10 : 1;
@@ -327,12 +367,34 @@ export function createDrawingLayer(host: DrawingLayerHost): DrawingLayer {
       host.requestRender();
     },
 
+    setKeepTool(on) {
+      keepTool = on;
+    },
+
+    setLockAll(on) {
+      if (on === lockAll) return;
+      lockAll = on;
+      if (on && drag) revertDrag();
+      host.requestRender();
+    },
+
+    hasMeasurement() {
+      return measurement !== null;
+    },
+
+    clearMeasurement() {
+      if (!measurement) return;
+      measurement = null;
+      host.requestRender();
+    },
+
     setTool(next) {
       if (next === tool) return;
       tool = next;
       creation = next === 'cursor' ? null : freshCreation(next);
       drag = null;
       hovered = null;
+      measurement = null;
       host.requestRender();
     },
 
@@ -382,11 +444,16 @@ export function createDrawingLayer(host: DrawingLayerHost): DrawingLayer {
       }
 
       if (drag) revertDrag();
+      if (measurement) {
+        // Any press clears the last measurement, and then does what it would have done anyway.
+        measurement = null;
+        host.requestRender();
+      }
       if (!coords) return false;
       const hit = findHit(coords, p.x, p.y, hitTolerance(p.pointerType));
       if (eraser) {
         if (!hit) return false;
-        if (hit.drawing.locked) return true;
+        if (isLocked(hit.drawing)) return true;
         const target = hit.drawing;
         drawings = drawings.filter((d) => d !== target);
         if (hovered === target.id) hovered = null;
@@ -409,7 +476,7 @@ export function createDrawingLayer(host: DrawingLayerHost): DrawingLayer {
         origin: { x: p.x, y: p.y },
         threshold: p.pointerType === 'touch' ? EDIT_DRAG_THRESHOLD_TOUCH : EDIT_DRAG_THRESHOLD_MOUSE,
         moved: false,
-        locked: hit.drawing.locked === true,
+        locked: isLocked(hit.drawing),
       };
       select(hit.drawing.id);
       host.requestRender();
@@ -562,6 +629,11 @@ export function createDrawingLayer(host: DrawingLayerHost): DrawingLayer {
             revertDrag();
             return true;
           }
+          if (measurement) {
+            measurement = null;
+            host.requestRender();
+            return true;
+          }
           if (selected !== null) {
             select(null);
             host.requestRender();
@@ -596,8 +668,8 @@ export function createDrawingLayer(host: DrawingLayerHost): DrawingLayer {
       if (!coords) return null;
       const hit = findHit(coords, x, y, HIT_TOLERANCE_MOUSE);
       if (!hit) return null;
-      if (eraser) return hit.drawing.locked ? 'not-allowed' : null;
-      if (hit.drawing.locked) return 'pointer';
+      if (eraser) return isLocked(hit.drawing) ? 'not-allowed' : null;
+      if (isLocked(hit.drawing)) return 'pointer';
       if (hit.target === 'body') return 'move';
       if (hit.drawing.type === 'hline') return 'ns-resize';
       if (hit.drawing.type === 'vline') return 'ew-resize';
@@ -620,12 +692,13 @@ export function createDrawingLayer(host: DrawingLayerHost): DrawingLayer {
         for (const stored of drawings) {
           const drawing = drag && drag.original === stored ? drag.working : stored;
           const isSelected = drawing.id === selected;
-          renderDrawing(ctx, drawing, coords, theme, format, { selected: isSelected, hovered: drawing.id === hovered });
+          renderDrawing(ctx, drawing, coords, theme, format, { selected: isSelected, hovered: drawing.id === hovered, invalidate: host.requestRender });
           if (isSelected) selectedDrawing = drawing;
         }
         if (selectedDrawing) {
-          renderHandles(ctx, handlePositions(selectedDrawing, coords), theme, selectedDrawing.locked === true);
+          renderHandles(ctx, handlePositions(selectedDrawing, coords), theme, isLocked(selectedDrawing));
         }
+        if (measurement) renderDrawing(ctx, measurement, coords, theme, format);
         renderPreview(ctx, coords, format);
       } finally {
         ctx.restore();

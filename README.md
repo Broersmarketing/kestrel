@@ -27,7 +27,7 @@ Kestrel is hosted on Vercel at https://kestrel-sigma-rosy.vercel.app (project `k
 
 - **Chart**: candles, hollow candles, OHLC bars, line and area; volume; intervals from 1 minute to 1 week; range presets (1D to All); wheel, drag, pinch and keyboard zoom/pan; crosshair with a per-bar legend; older bars load as you scroll back.
 - **Indicators**: SMA, EMA, WMA, Bollinger Bands, VWAP as overlays; RSI, MACD, Stochastic and ATR in their own panes. Each has editable parameters and colours.
-- **Drawing tools**: trend line, ray, horizontal level, vertical line, rectangle, Fibonacci retracement. Drawings are anchored to time and price, kept per symbol, and support magnet snapping, restyling, locking and undo/redo. They can be placed with the keyboard alone.
+- **Drawing tools**: 88 tools in six groups: lines, channels and pitchforks; Fibonacci and Gann; chart patterns, Elliott waves and cycles; forecasting, volume profiles and measurers; brushes, arrows and shapes; text, notes, tables, pictures and posts. The rail also has a measure tool, a zoom-to-range tool, "stay in drawing mode" and "lock all drawings". Drawings are anchored to time and price, kept per symbol, and support magnet snapping, restyling, locking and undo/redo. They can be placed with the keyboard alone. Pictures are scaled down and kept in this browser (about 900 kB in total); the post tool reads what a post says from X's public embed service, sending only the post's link.
 - **Watchlists**: several named lists, searchable add-symbol flow, reorder, sort, sparklines of the latest session and prices streamed in real time while a stream is connected, otherwise refreshed every few seconds (Binance) or 15 seconds (Yahoo Finance).
 - **Every US stock and ETF**: about 5,900 stocks and 5,900 ETFs listed on Nasdaq, NYSE, NYSE American, NYSE Arca, Cboe BZX and IEX, searchable by ticker or company name, with real-time prices during regular hours while Yahoo's stream is connected.
 - **Exchanges outside the US**: type a ticker or a name (`ASML.AS`, `Toyota`, `Shell`) and the symbol search also asks Yahoo Finance for listings on 33 exchanges abroad (Amsterdam, Paris, Brussels, Lisbon, Dublin, Milan, Madrid, Xetra, London, Zurich, Vienna, Stockholm, Helsinki, Copenhagen, Oslo, Warsaw, Toronto, São Paulo, Mexico, Tokyo, Hong Kong, Shanghai, Shenzhen, Seoul, Taiwan, India NSE and BSE, Singapore, Australia, New Zealand, Johannesburg, Tel Aviv, Saudi Arabia). They are charted in their own currency and their own exchange's hours, delayed. Those you chart or add to a watchlist are remembered in this browser.
@@ -147,7 +147,7 @@ Press `?` in the app for the full list.
 | `Ctrl/⌘+S` | Save the chart layout |
 | `Alt+W`, `Alt+P` | Toggle the sidebar, the trading panel |
 | `←` `→` (Shift for 10 bars), `+` `-`, `Home` `End`, `0` | Move the crosshair, zoom, jump, reset (chart focused) |
-| `Alt+T` `Y` `H` `V` `R` `F` | Trend line, ray, horizontal level, vertical line, rectangle, Fibonacci |
+| `Alt+T` `Y` `H` `V` `C` `R` `F` | Trend line, ray, horizontal level, vertical line, cross line, rectangle, Fibonacci |
 | Arrow keys, then `Enter` | Place a drawing point at the crosshair |
 | `Delete`, `Ctrl/⌘+Z`, `Ctrl/⌘+Shift+Z` | Delete the selected drawing, undo, redo |
 

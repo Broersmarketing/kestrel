@@ -1637,6 +1637,73 @@ describe('chart engine: drawing layer integration', () => {
     expect(h.host.formatPrice?.(1234.5)).toBe('1,234.50');
   });
 
+  it('forwards staying in drawing mode and locking all drawings to the layer', () => {
+    const h = setup();
+    h.chart.setKeepDrawingTool(true);
+    h.chart.setDrawingsLocked(true);
+    h.chart.setKeepDrawingTool(false);
+    h.chart.setDrawingsLocked(false);
+    expect(h.layer.log.filter((entry) => entry.startsWith('keep:') || entry.startsWith('lockAll:'))).toEqual([
+      'keep:on',
+      'lockAll:on',
+      'keep:off',
+      'lockAll:off',
+    ]);
+  });
+
+  it('takes a measurement away when another symbol is charted, and keeps it for the same symbol', () => {
+    const h = setup();
+    const candles = makeCandles(300);
+    h.chart.setData(candles, META);
+    h.env.flushFrames();
+    h.layer.measuring = true;
+    // Another interval or a reload of the same symbol: the measured prices still belong to it.
+    h.chart.setData(candles, { ...META, interval: '5m' });
+    h.chart.setData(candles.slice(0, 200), META);
+    expect(h.layer.measuring).toBe(true);
+    expect(h.layer.log).not.toContain('clearMeasurement');
+    // Its numbers are the old symbol's: they must not sit on the new symbol's chart.
+    h.chart.setData([], { ...META, symbol: 'OTHER' });
+    expect(h.layer.measuring).toBe(false);
+    expect(h.layer.log.filter((entry) => entry === 'clearMeasurement')).toHaveLength(1);
+  });
+
+  it('offers Escape to the layer while a measurement is shown, with nothing selected and no tool armed', () => {
+    const h = setup();
+    h.chart.setData(makeCandles(300), META);
+    h.env.flushFrames();
+    fireKey(h.root, 'Escape');
+    expect(h.layer.log).not.toContain('key:Escape');
+
+    h.layer.measuring = true;
+    h.layer.consumeKeys.add('Escape');
+    expect(fireKey(h.root, 'Escape').defaultPrevented).toBe(true);
+    expect(h.layer.log).toContain('key:Escape');
+    // Arrows the layer has no use for still move the crosshair.
+    fireKey(h.root, 'ArrowLeft');
+    expect(h.layer.log).toContain('key:ArrowLeft');
+  });
+
+  it('zooms to the range the zoom tool reports and says that it did', () => {
+    const h = setup();
+    const candles = makeCandles(500);
+    h.chart.setData(candles, META);
+    h.env.flushFrames();
+    const ranges: VisibleRange[] = [];
+    let zoomed = 0;
+    h.chart.on('visibleRange', (range) => ranges.push(range));
+    h.chart.on('zoomArea', () => {
+      zoomed += 1;
+    });
+    h.host.onZoomRange?.(candles[400].time, candles[449].time);
+    h.env.flushFrames();
+    expect(zoomed).toBe(1);
+    const last = ranges[ranges.length - 1];
+    expect(last.from).toBeLessThanOrEqual(candles[400].time);
+    expect(last.to).toBeGreaterThanOrEqual(candles[449].time);
+    expect(last.bars).toBeLessThan(60);
+  });
+
   it('provides coordinate transforms for the price pane', () => {
     const h = setup(800, 500, { magnet: true });
     expect(h.host.coords()).toBeNull();

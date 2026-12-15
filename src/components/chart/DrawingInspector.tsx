@@ -5,6 +5,7 @@ import type { Drawing, DrawingStyle, LineStyle } from '../../chart/drawings/type
 import { LINE_STYLES, MAX_LINE_WIDTH, MIN_LINE_WIDTH, selectSelectedDrawing, useChartStore } from '../../store';
 import type { SegmentOption } from '../../ui';
 import { ColorSwatchPicker, Icon, IconButton, Popover, SegmentedControl, Tooltip, colorName } from '../../ui';
+import { IdeaEditor, ImageEditor, PostEditor, TableEditor } from './DrawingEditors';
 import { TOOL_ICONS } from './lib/drawingCommands';
 import { useChartView } from './viewStore';
 import './DrawingInspector.css';
@@ -69,9 +70,10 @@ export interface DrawingInspectorProps {
 }
 
 /**
- * Small toolbar for the selected drawing: colour, line width (1-4 px), line style, lock and
- * delete. Rendered only while a drawing is selected and drawings are visible. Style changes also
- * become the style of the next new drawing, and every edit is undoable.
+ * Small toolbar for the selected drawing: its text or content (a table's cells, an idea, a
+ * post's link, an image's picture), colour, line width (1-4 px), line style, lock and delete.
+ * Rendered only while a drawing is selected and drawings are visible. Style changes also become
+ * the style of the next new drawing, and every edit is undoable.
  */
 export function DrawingInspector({ variant, dock = 'top' }: DrawingInspectorProps) {
   const drawing = useChartStore(selectSelectedDrawing);
@@ -138,38 +140,51 @@ export function DrawingInspector({ variant, dock = 'top' }: DrawingInspectorProp
             </div>
           )}
         </Popover>
+      ) : drawing.type === 'table' ? (
+        <TableEditor drawing={drawing} symbol={symbol} />
+      ) : drawing.type === 'idea' ? (
+        <IdeaEditor drawing={drawing} symbol={symbol} />
+      ) : drawing.type === 'post' ? (
+        <PostEditor key={`${drawing.id}:${drawing.link ?? ''}`} drawing={drawing} symbol={symbol} />
+      ) : drawing.type === 'image' ? (
+        <ImageEditor drawing={drawing} symbol={symbol} />
       ) : DRAWING_TOOL_META[drawing.type].text !== undefined ? (
         <TextEditor key={`${drawing.id}:${drawing.text ?? ''}`} drawing={drawing} symbol={symbol} />
       ) : null}
-      <Popover
-        aria-label="Drawing colour"
-        placement="bottom"
-        trigger={
-          <Tooltip content={`Colour: ${colorName(drawing.color)}`} describeChild={false}>
-            <button type="button" className="k-inspector__color" aria-label={`Colour: ${colorName(drawing.color)}`}>
-              <span className="k-inspector__swatch" style={{ '--k-swatch': drawing.color } as CSSProperties} aria-hidden="true" />
-            </button>
-          </Tooltip>
-        }
-      >
-        <div className="k-inspector__palette">
-          <ColorSwatchPicker value={drawing.color} onChange={(color) => restyle({ color })} aria-label="Drawing colour" />
-        </div>
-      </Popover>
-      <SegmentedControl
-        size="sm"
-        aria-label="Line width"
-        options={WIDTH_OPTIONS}
-        value={String(drawing.lineWidth)}
-        onChange={(value) => restyle({ lineWidth: Number(value) })}
-      />
-      <SegmentedControl
-        size="sm"
-        aria-label="Line style"
-        options={STYLE_OPTIONS}
-        value={drawing.lineStyle}
-        onChange={(lineStyle) => restyle({ lineStyle })}
-      />
+      {/* A picture has no colour or line of its own. */}
+      {drawing.type === 'image' ? null : (
+        <>
+          <Popover
+            aria-label="Drawing colour"
+            placement="bottom"
+            trigger={
+              <Tooltip content={`Colour: ${colorName(drawing.color)}`} describeChild={false}>
+                <button type="button" className="k-inspector__color" aria-label={`Colour: ${colorName(drawing.color)}`}>
+                  <span className="k-inspector__swatch" style={{ '--k-swatch': drawing.color } as CSSProperties} aria-hidden="true" />
+                </button>
+              </Tooltip>
+            }
+          >
+            <div className="k-inspector__palette">
+              <ColorSwatchPicker value={drawing.color} onChange={(color) => restyle({ color })} aria-label="Drawing colour" />
+            </div>
+          </Popover>
+          <SegmentedControl
+            size="sm"
+            aria-label="Line width"
+            options={WIDTH_OPTIONS}
+            value={String(drawing.lineWidth)}
+            onChange={(value) => restyle({ lineWidth: Number(value) })}
+          />
+          <SegmentedControl
+            size="sm"
+            aria-label="Line style"
+            options={STYLE_OPTIONS}
+            value={drawing.lineStyle}
+            onChange={(lineStyle) => restyle({ lineStyle })}
+          />
+        </>
+      )}
       <IconButton
         icon={locked ? 'lock' : 'unlock'}
         label="Lock position"

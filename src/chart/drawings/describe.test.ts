@@ -1,4 +1,5 @@
 import { describeDrawing } from './describe';
+import { pictureId, setPictureSource } from './images';
 import type { Drawing, DrawingType } from './types';
 
 const price = (p: number): string => p.toFixed(2);
@@ -60,6 +61,46 @@ describe('describeDrawing', () => {
 
   it('mentions when a drawing is locked', () => {
     expect(describeDrawing(make('hline', [[1, 10]], true), price, time)).toBe('Horizontal level at 10.00, locked');
+  });
+
+  it('describes a table by its size, a post by its author and an image by its picture', () => {
+    const table = { ...make('table', [[1, 10]]), text: 'Level\tPrice\nEntry\t\nStop\t' };
+    expect(describeDrawing(table, price, time)).toBe('Table with 3 rows and 2 columns at T1 at 10.00');
+    expect(describeDrawing({ ...table, text: 'One' }, price, time)).toBe('Table with 1 row and 1 column at T1 at 10.00');
+
+    // Cleared cells are still cells; only a table without any text of its own is the starting one.
+    expect(describeDrawing({ ...table, text: '\t\t\n\t\t' }, price, time)).toBe('Table with 2 rows and 3 columns at T1 at 10.00');
+    expect(describeDrawing(make('table', [[1, 10]]), price, time)).toBe('Table with 4 rows and 2 columns at T1 at 10.00');
+    expect(describeDrawing({ ...make('idea', [[1, 10]]), text: '\n' }, price, time)).toBe('Idea at T1 at 10.00');
+
+    const post = { ...make('post', [[1, 10]]), text: '' };
+    expect(describeDrawing(post, price, time)).toBe('Post without a link at T1 at 10.00');
+    const linked = { ...post, link: 'https://x.com/jack/status/20' };
+    expect(describeDrawing(linked, price, time)).toBe('Post by @jack at T1 at 10.00');
+    expect(describeDrawing({ ...linked, text: 'jack (@jack) · March 21, 2006\njust setting up my twttr' }, price, time)).toBe(
+      'Post by jack (@jack) · March 21, 2006 at T1 at 10.00',
+    );
+
+    const data = 'data:image/png;base64,AAAA';
+    const image = { ...make('image', [[1, 10]]), image: pictureId(data) };
+    expect(describeDrawing(make('image', [[1, 10]]), price, time)).toBe('Image without a picture at T1 at 10.00');
+    expect(describeDrawing(image, price, time)).toBe('Image without a picture at T1 at 10.00');
+    setPictureSource(() => data);
+    try {
+      expect(describeDrawing(image, price, time)).toBe('Image at T1 at 10.00');
+    } finally {
+      setPictureSource(() => null);
+    }
+  });
+
+  it('reads the first line of a text tool and names a tool without text by itself', () => {
+    expect(describeDrawing({ ...make('idea', [[1, 10]]), text: 'Breakout\nAbove the range on volume' }, price, time)).toBe(
+      'Idea "Breakout" at T1 at 10.00',
+    );
+    expect(describeDrawing({ ...make('pin', [[1, 10]]), text: '' }, price, time)).toBe('Pin at T1 at 10.00');
+    expect(describeDrawing({ ...make('pin', [[1, 10]]), text: 'Gap' }, price, time)).toBe('Pin "Gap" at T1 at 10.00');
+    expect(describeDrawing(make('crossLine', [[1, 10]]), price, time)).toBe('Cross line at T1 at 10.00');
+    expect(describeDrawing(make('barsPattern', [[1, 10], [2, 20]]), price, time)).toBe('Bars pattern from T1 at 10.00 to T2 at 20.00');
   });
 
   it('degrades gracefully for malformed drawings', () => {
