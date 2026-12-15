@@ -15,6 +15,7 @@ import { AlertsDialog } from './components/alerts/AlertsDialog';
 import { CompareDialog } from './components/chart/CompareDialog';
 import { AppShell } from './components/layout/AppShell';
 import { DocumentTitle } from './components/layout/DocumentTitle';
+import { CanonicalLink } from './components/layout/CanonicalLink';
 import { GlobalHotkeys } from './components/layout/GlobalHotkeys';
 import { TradeToasts } from './components/layout/TradeToasts';
 import { LayoutDialogs } from './components/layouts/LayoutDialogs';
@@ -67,6 +68,7 @@ function Workspace() {
         <GlobalHotkeys />
       </ErrorBoundary>
       <DocumentTitle />
+      <CanonicalLink />
     </>
   );
 }
