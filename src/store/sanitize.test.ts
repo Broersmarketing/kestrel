@@ -56,7 +56,8 @@ describe('sanitizeDrawing: the fields of the newer tools', () => {
     const table = sanitizeDrawing({ id: 't', type: 'table', points: ONE, ...STYLE, text: 'Level\tPrice\nEntry\t1' });
     expect(table?.text).toBe('Level\tPrice\nEntry\t1');
     expect(sanitizeDrawing({ id: 'p', type: 'pin', points: ONE, ...STYLE, text: '' })?.text).toBe('');
-    expect(sanitizeDrawing({ id: 'c', type: 'crossLine', points: ONE, ...STYLE, text: 'x' })).not.toHaveProperty('text');
+    // Any other drawing keeps it as its label.
+    expect(sanitizeDrawing({ id: 'c', type: 'crossLine', points: ONE, ...STYLE, text: 'x' })).toMatchObject({ text: 'x' });
   });
 });
 
@@ -78,11 +79,20 @@ describe('sanitizeDrawing: levels, hiding and intervals', () => {
     expect(sanitizeDrawing({ ...level, textAlign: 'diagonal' })).not.toHaveProperty('textAlign');
   });
 
-  it('keeps no label on a drawing that is not a level', () => {
-    const clean = sanitizeDrawing({ id: 't', type: 'trendline', points: TWO, ...STYLE, text: 'x', textColor: '#fff', hidePrice: true });
-    expect(clean).not.toHaveProperty('text');
-    expect(clean).not.toHaveProperty('textColor');
+  it('keeps the label of any other drawing, but the price switch of a level only', () => {
+    const clean = sanitizeDrawing({ id: 't', type: 'trendline', points: TWO, ...STYLE, text: 'x', textColor: '#fff', textAlign: 'center', hidePrice: true });
+    expect(clean).toMatchObject({ text: 'x', textColor: '#fff', textAlign: 'center' });
     expect(clean).not.toHaveProperty('hidePrice');
+  });
+
+  it('keeps no label colour or place on a text tool or a picture', () => {
+    const note = sanitizeDrawing({ id: 'n', type: 'note', points: ONE, ...STYLE, text: 'Note', textColor: '#fff', textAlign: 'right' });
+    expect(note).toMatchObject({ text: 'Note' });
+    expect(note).not.toHaveProperty('textColor');
+    expect(note).not.toHaveProperty('textAlign');
+    const image = sanitizeDrawing({ id: 'i', type: 'image', points: ONE, ...STYLE, text: 'x', textColor: '#fff' });
+    expect(image).not.toHaveProperty('text');
+    expect(image).not.toHaveProperty('textColor');
   });
 
   it('cuts a long label', () => {

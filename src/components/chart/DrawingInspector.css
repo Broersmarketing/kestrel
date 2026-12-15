@@ -28,48 +28,10 @@
   border-block-end: 0;
   padding-inline: max(var(--space-2), env(safe-area-inset-left, 0px)) max(var(--space-2), env(safe-area-inset-right, 0px));
 }
-.k-inspector__type {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-1);
-  padding-inline-end: var(--space-2);
-  border-inline-end: 1px solid var(--border);
-  color: var(--text);
-  font-weight: var(--weight-medium);
-}
-.k-inspector__color {
-  position: relative;
-  display: inline-grid;
-  place-items: center;
-  inline-size: var(--control-h);
-  block-size: var(--control-h);
-  padding: 0;
-  border: 1px solid transparent;
-  border-radius: var(--radius-sm);
-  background: transparent;
-  cursor: pointer;
-}
-/* Keeps a comfortable hit target on coarse pointers, like the kit's buttons. */
-.k-inspector__color::before {
-  content: '';
-  position: absolute;
-  inset: min(0px, calc((100% - var(--hit-min)) / 2));
-}
-.k-inspector__color:hover,
-.k-inspector__color[aria-expanded='true'] {
-  background: var(--bg-hover);
-}
-.k-inspector__swatch {
-  inline-size: 16px;
-  block-size: 16px;
-  border-radius: var(--radius-pill);
-  background: var(--k-swatch);
-  box-shadow: 0 0 0 1px var(--border-strong);
-}
 .k-inspector__palette {
   padding: var(--space-3);
 }
-/* Line samples inside the width and style segments. */
+/* Line samples in the width and style menus and segments. */
 .k-inspector__stroke {
   display: block;
   inline-size: 18px;
@@ -82,17 +44,6 @@
 .k-inspector__stroke[data-style='dotted'] {
   border-block-start-style: dotted;
 }
-@container k-stage (max-width: 760px) {
-  .k-inspector[data-variant='float'] .k-inspector__type-label {
-    display: none;
-  }
-}
-@container k-chart-main (max-width: 360px) {
-  .k-inspector[data-variant='docked'] .k-inspector__type-label {
-    display: none;
-  }
-}
-
 /* Text of a text tool, and the emoji picker. */
 .k-inspector__text {
   inline-size: 140px;

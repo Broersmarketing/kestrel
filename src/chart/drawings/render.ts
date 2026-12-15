@@ -4,11 +4,13 @@
  * or entirely off-screen.
  */
 import { clampLineWidth } from './edit';
-import type { DrawingShape, Pt } from './geometry';
-import { HANDLE_RADIUS, drawingShape, isShapeVisible } from './geometry';
-import { canvasMeasure, paintPrims } from './prims';
+import type { DrawingShape, PixelRect, Pt } from './geometry';
+import { HANDLE_RADIUS, drawingShape, isShapeVisible, shapeBounds } from './geometry';
+import type { Prim } from './prims';
+import { canvasMeasure, paintPrims, primsBounds } from './prims';
 import { buildPrims } from './tools';
-import type { CoordSpace, Drawing, DrawingLayerTheme, LineStyle } from './types';
+import type { CoordSpace, Drawing, DrawingLayerTheme, DrawingType, LineStyle } from './types';
+import { isLevelType, takesLabel } from './types';
 
 /** Formats a price for a label painted on the canvas. */
 export type PriceFormatter = (price: number) => string;
@@ -28,12 +30,24 @@ export const RECT_FILL_ALPHA = 0.12;
 
 const HOVER_HALO_ALPHA = 0.22;
 const HOVER_HALO_EXTRA_WIDTH = 4;
-const FIB_FILL_ALPHAS: readonly [number, number] = [0.05, 0.09];
-const FIB_CONNECTOR_ALPHA = 0.55;
+/** Gap between the right end of a fib's levels and their labels, and between a level and the top of its label. */
+const FIB_LABEL_GAP_X = 8;
+const FIB_LABEL_GAP_Y = 4;
 const LABEL_BACKGROUND_ALPHA = 0.82;
 const LABEL_PAD_X = 4;
 const LABEL_EDGE_GAP = 6;
 const DEFAULT_LABEL_FONT_PX = 11;
+/**
+ * How far past its points the label of a catalogue drawing follows the drawing's shape, so the
+ * tines of a pitchfork, which run to the edge of the plot, do not take its label with them.
+ */
+const LABEL_REACH = 48;
+
+/**
+ * The tools whose label runs along the line through their first two points, as on a trend line.
+ * The levels have labels of their own; every other drawing has its label above its shape.
+ */
+const LABEL_ALONG_LINE: ReadonlySet<DrawingType> = new Set<DrawingType>(['trendline', 'ray', 'extendedLine', 'infoLine', 'trendAngle', 'arrow', 'arrowMarker']);
 
 /**
  * Canvas dash pattern for a line style, scaled by the stroke width so thick lines keep their
@@ -55,15 +69,25 @@ export function crisp(value: number, lineWidth: number): number {
   return w % 2 === 1 ? Math.floor(value) + 0.5 : Math.round(value);
 }
 
-/** Text of one fib level label: ratio, two spaces, formatted price — e.g. "0.618  123.45". */
-export function fibLabel(ratio: number, price: number, formatPrice: PriceFormatter): string {
-  return `${ratio}  ${formatPrice(price)}`;
+/** Text of one fib level label: its ratio as a percentage with two decimals, e.g. "50.00%". */
+export function fibLabel(ratio: number): string {
+  return `${(ratio * 100).toFixed(2)}%`;
 }
 
 function fontPx(font: string): number {
   const match = /(\d+(?:\.\d+)?)px/.exec(font);
   const size = match ? Number(match[1]) : NaN;
   return Number.isFinite(size) && size > 0 ? size : DEFAULT_LABEL_FONT_PX;
+}
+
+/** Height of a label's background chip. */
+function labelHeight(theme: DrawingLayerTheme): number {
+  return fontPx(theme.font) + 4;
+}
+
+/** Distance from a line of `lineWidth` to the middle of a label beside it. */
+function labelOffset(theme: DrawingLayerTheme, lineWidth: number): number {
+  return labelHeight(theme) / 2 + lineWidth / 2 + 2;
 }
 
 /** Paints a text label vertically centred on `y` over a translucent background chip. */
@@ -88,6 +112,18 @@ function drawLabel(
   ctx.globalAlpha = LABEL_BACKGROUND_ALPHA;
   ctx.fillStyle = theme.background;
   ctx.fillRect(Math.round(left), Math.round(y - height / 2), Math.ceil(textWidth + LABEL_PAD_X * 2), height);
+  ctx.globalAlpha = 1;
+  ctx.fillStyle = color;
+  ctx.fillText(text, x, y);
+  ctx.restore();
+}
+
+/** Paints plain text, without a background, with its top-left corner (or top-centre, top-right) at (x, y). */
+function drawText(ctx: CanvasRenderingContext2D, text: string, x: number, y: number, color: string, theme: DrawingLayerTheme): void {
+  ctx.save();
+  ctx.font = theme.font;
+  ctx.textBaseline = 'top';
+  ctx.textAlign = 'left';
   ctx.globalAlpha = 1;
   ctx.fillStyle = color;
   ctx.fillText(text, x, y);
@@ -149,9 +185,8 @@ function drawLevelLabels(
   lineWidth: number,
   showPrice: boolean,
 ): void {
-  const labelHeight = fontPx(theme.font) + 4;
-  const offset = labelHeight / 2 + lineWidth / 2 + 2;
-  const above = y - offset - labelHeight / 2 >= 0;
+  const offset = labelOffset(theme, lineWidth);
+  const above = y - offset - labelHeight(theme) / 2 >= 0;
   if (showPrice) {
     const below = !above || textAtRightEnd(drawing);
     drawLabel(ctx, formatPrice(drawing.points[0].price), right - LABEL_EDGE_GAP, below ? y + offset : y - offset, 'right', theme);
@@ -161,6 +196,101 @@ function drawLevelLabels(
   const align = drawing.textAlign ?? 'left';
   const x = align === 'left' ? left + LABEL_EDGE_GAP : align === 'right' ? right - LABEL_EDGE_GAP : (left + right) / 2;
   drawLabel(ctx, text, x, above ? y - offset : y + offset, align, theme, drawing.textColor ?? theme.text);
+}
+
+/**
+ * The label of a line, above it and turned with it: at its left end, its middle or its right end.
+ * It reads from left to right, and from the bottom up on a vertical line.
+ */
+function drawLineLabel(ctx: CanvasRenderingContext2D, a: Pt, b: Pt, text: string, drawing: Drawing, theme: DrawingLayerTheme, lineWidth: number): void {
+  const [from, to] = a.x < b.x || (a.x === b.x && a.y >= b.y) ? [a, b] : [b, a];
+  const length = Math.hypot(to.x - from.x, to.y - from.y);
+  const align = drawing.textAlign ?? 'left';
+  const along = align === 'left' ? LABEL_EDGE_GAP : align === 'right' ? length - LABEL_EDGE_GAP : length / 2;
+  ctx.save();
+  ctx.translate(from.x, from.y);
+  ctx.rotate(Math.atan2(to.y - from.y, to.x - from.x));
+  drawLabel(ctx, text, along, -labelOffset(theme, lineWidth), align, theme, drawing.textColor ?? theme.text);
+  ctx.restore();
+}
+
+/**
+ * The label of any other drawing, above `bounds` (or just inside them when they reach the top of
+ * the plot): at their left edge, their middle or their right edge, as far as they are on screen.
+ */
+function drawShapeLabel(
+  ctx: CanvasRenderingContext2D,
+  bounds: PixelRect,
+  plotWidth: number,
+  text: string,
+  drawing: Drawing,
+  theme: DrawingLayerTheme,
+  lineWidth: number,
+): void {
+  const left = Math.max(bounds.left, 0);
+  const right = Math.min(bounds.right, plotWidth);
+  if (!(left <= right) || !Number.isFinite(bounds.top)) return;
+  const align = drawing.textAlign ?? 'left';
+  const x = align === 'left' ? left + LABEL_EDGE_GAP : align === 'right' ? right - LABEL_EDGE_GAP : (left + right) / 2;
+  const top = Math.max(bounds.top, 0);
+  const offset = labelOffset(theme, lineWidth);
+  const above = top - offset;
+  const y = above - labelHeight(theme) / 2 >= 0 ? above : top + offset;
+  drawLabel(ctx, text, x, y, align, theme, drawing.textColor ?? theme.text);
+}
+
+/** `point` in plot pixels, or null when it does not map to a finite one. */
+function pixelOf(point: Drawing['points'][number] | undefined, coords: CoordSpace): Pt | null {
+  if (!point) return null;
+  const x = coords.timeToX(point.time);
+  const y = coords.priceToY(point.price);
+  return Number.isFinite(x) && Number.isFinite(y) ? { x, y } : null;
+}
+
+/**
+ * Where the label of a catalogue drawing goes: around its primitives, but no further than
+ * LABEL_REACH past its points.
+ */
+function catalogueLabelBounds(drawing: Drawing, prims: readonly Prim[], coords: CoordSpace, theme: DrawingLayerTheme): PixelRect | null {
+  let left = Infinity;
+  let top = Infinity;
+  let right = -Infinity;
+  for (const point of drawing.points) {
+    const p = pixelOf(point, coords);
+    if (!p) return null;
+    left = Math.min(left, p.x);
+    right = Math.max(right, p.x);
+    top = Math.min(top, p.y);
+  }
+  const drawn = primsBounds(prims, theme);
+  return {
+    left: Math.min(left, Math.max(drawn.left, left - LABEL_REACH)),
+    right: Math.max(right, Math.min(drawn.right, right + LABEL_REACH)),
+    top: Math.min(top, Math.max(drawn.top, top - LABEL_REACH)),
+    bottom: drawn.bottom,
+  };
+}
+
+/** Paints the label of a drawing that is not a level (they paint their own), if it has one. */
+function paintLabel(
+  ctx: CanvasRenderingContext2D,
+  drawing: Drawing,
+  shape: DrawingShape,
+  prims: readonly Prim[] | null,
+  coords: CoordSpace,
+  theme: DrawingLayerTheme,
+  lineWidth: number,
+): void {
+  const text = drawing.text;
+  if (text === undefined || text === '' || !takesLabel(drawing.type) || isLevelType(drawing.type)) return;
+  if (LABEL_ALONG_LINE.has(drawing.type)) {
+    const a = pixelOf(drawing.points[0], coords);
+    const b = pixelOf(drawing.points[1], coords);
+    if (a && b) drawLineLabel(ctx, a, b, text, drawing, theme, lineWidth);
+    return;
+  }
+  const bounds = prims ? catalogueLabelBounds(drawing, prims, coords, theme) : shapeBounds(shape);
+  if (bounds) drawShapeLabel(ctx, bounds, coords.width, text, drawing, theme, lineWidth);
 }
 
 function paintShape(
@@ -238,46 +368,24 @@ function paintShape(
       return;
     }
     case 'fib': {
-      // Keep far-off-screen anchors from producing enormous rectangles.
-      const left = Math.max(shape.left, -LABEL_EDGE_GAP);
-      const right = shape.right;
-      ctx.save();
-      for (let i = 0; i < shape.levels.length - 1; i++) {
-        const y0 = shape.levels[i].y;
-        const y1 = shape.levels[i + 1].y;
-        ctx.globalAlpha = FIB_FILL_ALPHAS[i % 2];
-        ctx.fillRect(left, Math.min(y0, y1), right - left, Math.abs(y1 - y0));
-      }
-      ctx.restore();
-
-      ctx.save();
-      ctx.globalAlpha = FIB_CONNECTOR_ALPHA;
-      ctx.lineWidth = 1;
-      ctx.setLineDash([3, 3]);
-      ctx.beginPath();
-      ctx.moveTo(shape.a.x, shape.a.y);
-      ctx.lineTo(shape.b.x, shape.b.y);
-      ctx.stroke();
-      ctx.restore();
-
+      // Level lines between the two points, each labelled with its ratio past their right end,
+      // just under the line, in the drawing's colour.
       strokePath(
         ctx,
         () => {
           for (const level of shape.levels) {
             const y = crisp(level.y, lineWidth);
-            ctx.moveTo(left, y);
-            ctx.lineTo(right, y);
+            ctx.moveTo(shape.left, y);
+            ctx.lineTo(shape.right, y);
           }
         },
         lineWidth,
         halo,
       );
-
-      const labelX = Math.max(shape.left, 0) + LABEL_EDGE_GAP;
-      const labelOffset = (fontPx(theme.font) + 4) / 2 + lineWidth / 2 + 1;
+      const height = labelHeight(theme);
       for (const level of shape.levels) {
-        if (level.y < -labelOffset || level.y > coords.height + labelOffset * 2) continue;
-        drawLabel(ctx, fibLabel(level.ratio, level.price, formatPrice), labelX, level.y - labelOffset, 'left', theme);
+        if (level.y < -height || level.y > coords.height + height) continue;
+        drawText(ctx, fibLabel(level.ratio), shape.right + FIB_LABEL_GAP_X, level.y + lineWidth / 2 + FIB_LABEL_GAP_Y, drawing.color, theme);
       }
       return;
     }
@@ -285,7 +393,7 @@ function paintShape(
 }
 
 /**
- * Paints one drawing (stroke, fill and labels — not its handles) in plot coordinates.
+ * Paints one drawing (stroke, fill and labels, its own label included — not its handles) in plot coordinates.
  *
  * Does nothing when the drawing is malformed or entirely outside the plot. Selected drawings get a
  * stroke 1 px thicker; hovered (and not selected) drawings get a soft halo. The dash pattern
@@ -312,9 +420,10 @@ export function renderDrawing(
     ctx.lineCap = 'butt';
     ctx.lineJoin = 'round';
     ctx.setLineDash(dashPattern(drawing.lineStyle, baseWidth));
+    let prims: Prim[] | null = null;
     if (shape.kind === 'prims') {
       // Rebuilt with the real formatter and font so labels read and measure right.
-      const prims = buildPrims(drawing, coords, formatPrice, theme, canvasMeasure(ctx, theme)) ?? shape.prims;
+      prims = buildPrims(drawing, coords, formatPrice, theme, canvasMeasure(ctx, theme)) ?? shape.prims;
       paintPrims(
         ctx,
         prims,
@@ -328,9 +437,10 @@ export function renderDrawing(
         },
         theme,
       );
-      return;
+    } else {
+      paintShape(ctx, shape, drawing, coords, theme, formatPrice, lineWidth, state.hovered === true && !state.selected);
     }
-    paintShape(ctx, shape, drawing, coords, theme, formatPrice, lineWidth, state.hovered === true && !state.selected);
+    paintLabel(ctx, drawing, shape, prims, coords, theme, baseWidth);
   } finally {
     ctx.restore();
   }

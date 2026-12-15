@@ -52,9 +52,9 @@ describe('crisp', () => {
 
 describe('fibLabel', () => {
   it('joins the ratio and the formatted price with two spaces', () => {
-    expect(fibLabel(0.618, 123.451, fmt)).toBe('0.618  123.45');
-    expect(fibLabel(0, 99, fmt)).toBe('0  99.00');
-    expect(fibLabel(1, 150, fmt)).toBe('1  150.00');
+    expect(fibLabel(1)).toBe('100.00%');
+    expect(fibLabel(0.5)).toBe('50.00%');
+    expect(fibLabel(0)).toBe('0.00%');
   });
 });
 
@@ -167,10 +167,70 @@ describe('renderDrawing', () => {
     expect(fake.calls.find((c) => c.name === 'fillText' && c.args[0] === 'From here')?.args[1]).toBe(156);
   });
 
-  it('writes no text on a drawing that is not a level', () => {
-    const fake = makeCtx();
-    renderDrawing(fake.ctx, fixture('trendline', { text: 'Nope' }), coords, TEST_THEME, fmt);
-    expect(fake.calls.some((c) => c.name === 'fillText' && c.args[0] === 'Nope')).toBe(false);
+  describe('the label of a drawing that is not a level', () => {
+    const label = (fake: ReturnType<typeof makeCtx>, text: string) => fake.calls.find((c) => c.name === 'fillText' && c.args[0] === text);
+
+    it('runs along a line, above it, from its left end, in its own colour', () => {
+      const fake = makeCtx();
+      // Drawn from right to left: the label still reads from left to right.
+      renderDrawing(fake.ctx, drawingAt('trendline', [[300, 100], [100, 300]], { text: 'Breakout', textColor: '#00ff00' }), coords, TEST_THEME, fmt);
+      expect(fake.calls.find((c) => c.name === 'translate')?.args).toEqual([100, 300]);
+      expect(Number(fake.calls.find((c) => c.name === 'rotate')?.args[0])).toBeCloseTo(-Math.PI / 4, 10);
+      expect(label(fake, 'Breakout')?.args[1]).toBe(6);
+      expect(Number(label(fake, 'Breakout')?.args[2])).toBeLessThan(0);
+      expect(fake.assigned('fillStyle')).toContain('#00ff00');
+      expect(fake.depth()).toBe(0);
+    });
+
+    it('sits in the middle or at the right end of a line', () => {
+      const middle = makeCtx();
+      renderDrawing(middle.ctx, drawingAt('ray', [[100, 300], [300, 100]], { text: 'Mid', textAlign: 'center' }), coords, TEST_THEME, fmt);
+      expect(Number(label(middle, 'Mid')?.args[1])).toBeCloseTo(Math.hypot(200, 200) / 2, 8);
+      const right = makeCtx();
+      renderDrawing(right.ctx, drawingAt('extendedLine', [[100, 300], [300, 100]], { text: 'End', textAlign: 'right' }), coords, TEST_THEME, fmt);
+      expect(Number(label(right, 'End')?.args[1])).toBeCloseTo(Math.hypot(200, 200) - 6, 8);
+    });
+
+    it('sits above a shape, at its left edge or its right edge', () => {
+      const left = makeCtx();
+      renderDrawing(left.ctx, fixture('rect', { text: 'Zone' }), coords, TEST_THEME, fmt);
+      expect(label(left, 'Zone')?.args[1]).toBe(106);
+      expect(Number(label(left, 'Zone')?.args[2])).toBeLessThan(100);
+      const right = makeCtx();
+      renderDrawing(right.ctx, fixture('rect', { text: 'Zone', textAlign: 'right' }), coords, TEST_THEME, fmt);
+      expect(label(right, 'Zone')?.args[1]).toBe(294);
+    });
+
+    it('goes just inside a shape that reaches the top of the plot', () => {
+      const rect = makeCtx();
+      renderDrawing(rect.ctx, drawingAt('rect', [[100, 2], [300, 200]], { text: 'Top' }), coords, TEST_THEME, fmt);
+      expect(Number(label(rect, 'Top')?.args[2])).toBeGreaterThan(2);
+      const vline = makeCtx();
+      renderDrawing(vline.ctx, fixture('vline', { text: 'Earnings' }), coords, TEST_THEME, fmt);
+      expect(label(vline, 'Earnings')?.args[1]).toBe(156);
+      expect(Number(label(vline, 'Earnings')?.args[2])).toBeGreaterThan(0);
+    });
+
+    it('stays near the points of a drawing whose lines run to the edge of the plot', () => {
+      const fake = makeCtx();
+      renderDrawing(fake.ctx, drawingAt('pitchfork', [[100, 200], [200, 100], [200, 300]], { text: 'Fork', textAlign: 'right' }), coords, TEST_THEME, fmt);
+      // The tines reach x = 800; the label stops 48 px past the right-most point.
+      expect(label(fake, 'Fork')?.args[1]).toBe(200 + 48 - 6);
+    });
+
+    it('sits above the top level of a fib, between its points', () => {
+      const fake = makeCtx();
+      renderDrawing(fake.ctx, drawingAt('fib', [[100, 300], [200, 100]], { text: 'Swing', textAlign: 'right' }), coords, TEST_THEME, fmt);
+      expect(label(fake, 'Swing')?.args[1]).toBe(194);
+      expect(Number(label(fake, 'Swing')?.args[2])).toBeLessThan(100);
+    });
+
+    it('is not drawn for a text tool, whose text is what it shows', () => {
+      const fake = makeCtx();
+      renderDrawing(fake.ctx, fixture('note', { text: 'Hi', textColor: '#00ff00' }), coords, TEST_THEME, fmt);
+      expect(fake.calls.filter((c) => c.name === 'fillText' && c.args[0] === 'Hi')).toHaveLength(1);
+      expect(fake.assigned('fillStyle')).not.toContain('#00ff00');
+    });
   });
 
   it('aligns a vertical line and spans the full height', () => {
@@ -196,20 +256,19 @@ describe('renderDrawing', () => {
     expect(fake.calls.find((c) => c.name === 'lineTo')?.args).toEqual([800, 170]);
   });
 
-  it('draws seven labelled fib levels with fills between them', () => {
+  it('draws three fib levels between its points, labelled in percent past their right end', () => {
     const fake = makeCtx();
-    renderDrawing(fake.ctx, drawingAt('fib', [[100, 300], [200, 100]]), coords, TEST_THEME, fmt);
-    const labels = fake.calls.filter((c) => c.name === 'fillText').map((c) => c.args[0]);
-    expect(labels).toHaveLength(7);
-    expect(labels[0]).toBe('0  175.00');
-    expect(labels[3]).toBe('0.5  150.00');
-    expect(labels[4]).toBe('0.618  144.10');
-    expect(labels[6]).toBe('1  125.00');
-    // Six bands between seven levels, plus one background chip per label.
-    expect(fake.count('fillRect')).toBe(6 + 7);
-    // Level lines run from the left anchor to the right edge.
-    const levelLine = fake.calls.filter((c) => c.name === 'lineTo').find((c) => c.args[0] === 800);
-    expect(levelLine).toBeDefined();
+    renderDrawing(fake.ctx, drawingAt('fib', [[100, 300], [200, 100]], { color: '#112233' }), coords, TEST_THEME, fmt);
+    const labels = fake.calls.filter((c) => c.name === 'fillText');
+    expect(labels.map((c) => c.args[0])).toEqual(['0.00%', '50.00%', '100.00%']);
+    // Past the right end, just under each line, in the drawing's colour, and with no price.
+    expect(labels.map((c) => c.args[1])).toEqual([208, 208, 208]);
+    expect(labels.map((c) => Number(c.args[2]))).toEqual([105, 205, 305]);
+    expect(fake.assigned('fillStyle').filter((value) => value === '#112233').length).toBeGreaterThanOrEqual(3);
+    // Lines run from the left point to the right point, and nothing else is drawn: no bands, no connector.
+    expect(fake.calls.filter((c) => c.name === 'moveTo').map((c) => c.args[0])).toEqual([100, 100, 100]);
+    expect(fake.calls.filter((c) => c.name === 'lineTo').map((c) => c.args[0])).toEqual([200, 200, 200]);
+    expect(fake.count('fillRect')).toBe(0);
   });
 
   it('skips drawings that are entirely off-screen or malformed', () => {

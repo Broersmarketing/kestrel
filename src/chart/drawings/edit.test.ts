@@ -128,7 +128,9 @@ describe('point predicates', () => {
 
   it('flags a fib without a price range, wherever its times are', () => {
     expect(isDegenerate('fib', [dataAt(100, 100), dataAt(300, 100)])).toBe(true);
-    expect(isDegenerate('fib', [dataAt(100, 100), dataAt(100, 140)])).toBe(false);
+    // Its levels run between the two points: at one time they would have no length.
+    expect(isDegenerate('fib', [dataAt(100, 100), dataAt(100, 140)])).toBe(true);
+    expect(isDegenerate('fib', [dataAt(100, 100), dataAt(160, 140)])).toBe(false);
   });
 
   it('never flags one-point tools that have their point', () => {

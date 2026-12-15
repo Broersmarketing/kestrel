@@ -46,7 +46,7 @@ describe('describeDrawing', () => {
 
   it('describes a fib by the move it measures', () => {
     expect(describeDrawing(make('fib', [[1, 100], [2, 150]]), price, time)).toBe(
-      'Fibonacci retracement from T1 at 100.00 to T2 at 150.00',
+      'Fib retracement from T1 at 100.00 to T2 at 150.00',
     );
   });
 

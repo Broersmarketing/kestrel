@@ -324,7 +324,8 @@ describe('image editor', () => {
     vi.mocked(importImage).mockResolvedValue(PICTURE);
     const inspector = inspect('image');
     // A picture has no colour or line of its own.
-    expect(within(inspector).queryByRole('radiogroup', { name: 'Line width' })).not.toBeInTheDocument();
+    expect(within(inspector).queryByRole('button', { name: /^Line width/ })).not.toBeInTheDocument();
+    expect(within(inspector).queryByRole('button', { name: /^Colour/ })).not.toBeInTheDocument();
     expect(within(inspector).queryByRole('radiogroup', { name: 'Picture size' })).not.toBeInTheDocument();
     expect(within(inspector).getByRole('button', { name: 'Choose picture' })).toBeInTheDocument();
 

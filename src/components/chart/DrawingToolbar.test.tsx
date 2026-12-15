@@ -1,11 +1,13 @@
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { Drawing, DrawingType } from '../../chart/drawings/types';
+import { DRAWING_TOOL_META, DRAWING_TYPES, isTextTool, requiredPoints, takesLabel } from '../../chart/drawings/types';
 import { NOW_OPEN, installFakeSources } from '../../data/testing';
 import type { FakeSources } from '../../data/testing';
 import { resetAlertsStore, resetChartStore, resetDrawingTemplatesStore, resetToolsStore, useToolsStore, selectDrawings, useAlertsStore, useChartStore, useDrawingTemplatesStore } from '../../store';
 import { Toaster, dismissToast } from '../../ui';
 import { DrawingInspector } from './DrawingInspector';
+import { alertPrices } from './lib/drawingPrices';
 import { ChartViewContext, createChartViewStore } from './viewStore';
 
 let source: FakeSources;
@@ -15,6 +17,18 @@ const find = (id: string): Drawing => drawings().find((drawing) => drawing.id ==
 
 function level(id: string, type: DrawingType = 'hray', extra: Partial<Drawing> = {}): Drawing {
   return { id, type, points: [{ time: NOW_OPEN, price: 100 }], color: '#4f8ff7', lineWidth: 2, lineStyle: 'solid', ...extra };
+}
+
+/** A drawing of `type` with the points it needs, a minute apart, at `prices` (100, 105, 110… by default). */
+function shape(id: string, type: DrawingType, prices?: number[], extra: Partial<Drawing> = {}): Drawing {
+  const count = prices?.length ?? requiredPoints(type);
+  const points = Array.from({ length: count }, (_, i) => ({ time: NOW_OPEN - (count - i) * 60_000, price: prices?.[i] ?? 100 + i * 5 }));
+  return { id, type, points, color: '#4f8ff7', lineWidth: 2, lineStyle: 'solid', ...extra };
+}
+
+/** The names of the controls of `toolbar`, in order. */
+function controls(toolbar: HTMLElement): (string | null)[] {
+  return Array.from(toolbar.querySelectorAll('button, input:not([type="file"])')).map((control) => control.getAttribute('aria-label') ?? control.textContent);
 }
 
 /** Puts `list` on the chart, selects the one called `d1` and shows its inspector. */
@@ -75,12 +89,6 @@ describe('the toolbar of a horizontal ray', () => {
     expect(screen.getByRole('button', { name: 'Horizontal level settings' })).toBeInTheDocument();
   });
 
-  it('keeps the older toolbar for a drawing that is not a level', () => {
-    inspect([level('d1', 'vline')]);
-    expect(screen.queryByRole('button', { name: 'Templates' })).toBeNull();
-    expect(screen.getByRole('button', { name: 'Delete vertical line' })).toBeInTheDocument();
-  });
-
   it('shows nothing for a drawing that is hidden', () => {
     act(() => {
       store().setDrawings(store().symbol, [level('d1', 'hray', { hidden: true })]);
@@ -106,6 +114,145 @@ describe('the toolbar of a horizontal ray', () => {
       </ChartViewContext.Provider>,
     );
     expect(screen.queryByRole('toolbar')).toBeNull();
+  });
+});
+
+describe('the same toolbar for every drawing', () => {
+  it('gives a trend line the buttons of a level, in the same order', () => {
+    const toolbar = inspect([shape('d1', 'trendline')]);
+    expect(controls(toolbar)).toEqual([
+      'Templates',
+      expect.stringMatching(/^Colour: /),
+      'Text',
+      'Line width: 2 px',
+      'Line style: Solid',
+      'Trend line settings',
+      'Add alert',
+      'Lock position',
+      'Delete trend line',
+      'More',
+    ]);
+  });
+
+  it.each(DRAWING_TYPES.filter((type) => DRAWING_TOOL_META[type].transient !== true))('gives the %s its toolbar', (type) => {
+    const drawing = shape('d1', type);
+    const toolbar = inspect([drawing]);
+    const label = DRAWING_TOOL_META[type].label;
+    const names = controls(toolbar);
+    const styled = type !== 'image';
+    expect(names.includes('Templates')).toBe(styled);
+    expect(names.some((name) => name?.startsWith('Colour: '))).toBe(styled);
+    expect(names.includes('Line width: 2 px')).toBe(styled);
+    expect(names.includes('Line style: Solid')).toBe(styled);
+    // A label for most drawings; a text tool edits what it says there instead.
+    expect(names.includes('Text') && within(toolbar).queryByRole('button', { name: 'Text' }) !== null).toBe(takesLabel(type));
+    const alert = alertPrices(drawing).length > 0 ? ['Add alert'] : [];
+    const tail = [`${label} settings`, ...alert, 'Lock position', `Delete ${label.toLowerCase()}`, 'More'];
+    expect(names.slice(-tail.length)).toEqual(tail);
+  });
+
+  it('puts the editor of a text tool where the text button is', () => {
+    const toolbar = inspect([shape('d1', 'text', undefined, { text: 'Hello' })]);
+    expect(isTextTool('text')).toBe(true);
+    expect(controls(toolbar).slice(0, 4)).toEqual(['Templates', expect.stringMatching(/^Colour: /), 'Text', 'Line width: 2 px']);
+    expect(within(toolbar).getByRole('textbox', { name: 'Text' })).toHaveValue('Hello');
+    expect(within(toolbar).queryByRole('button', { name: 'Text' })).toBeNull();
+  });
+
+  it('has no alert on a drawing that marks a time, not a price', () => {
+    const toolbar = inspect([shape('d1', 'vline')]);
+    expect(within(toolbar).queryByRole('button', { name: 'Add alert' })).toBeNull();
+    expect(within(toolbar).getByRole('button', { name: 'Vertical line settings' })).toBeInTheDocument();
+  });
+
+  it('gives a picture its picture, settings, lock, delete and more', () => {
+    const toolbar = inspect([shape('d1', 'image')]);
+    expect(controls(toolbar)).toEqual(['Choose picture', 'Image settings', 'Lock position', 'Delete image', 'More']);
+  });
+});
+
+describe('the label of a drawing', () => {
+  it('is typed from the text button, and placed and coloured there', async () => {
+    const user = userEvent.setup();
+    const toolbar = inspect([shape('d1', 'trendline')]);
+    await user.click(within(toolbar).getByRole('button', { name: 'Text' }));
+    const panel = screen.getByRole('dialog', { name: 'Text' });
+    await user.type(within(panel).getByRole('textbox', { name: 'Text' }), 'Breakout{Enter}');
+    expect(find('d1').text).toBe('Breakout');
+    await user.click(within(screen.getByRole('dialog', { name: 'Text' })).getByRole('radio', { name: 'Centre' }));
+    expect(find('d1').textAlign).toBe('center');
+    // The button shows that the drawing has a label.
+    expect(within(toolbar).getByRole('button', { name: 'Text' })).toHaveAttribute('data-active');
+  });
+
+  it('is set in the settings too, for a shape', async () => {
+    const user = userEvent.setup();
+    const toolbar = inspect([shape('d1', 'rect')]);
+    await user.click(within(toolbar).getByRole('button', { name: 'Rectangle settings' }));
+    const dialog = screen.getByRole('dialog', { name: 'Rectangle settings' });
+    await user.type(within(dialog).getByRole('textbox', { name: 'Text' }), 'Supply{Enter}');
+    expect(find('d1').text).toBe('Supply');
+  });
+});
+
+describe('an alert on a drawing with several prices', () => {
+  it('is set at the Fib level picked', async () => {
+    const user = userEvent.setup();
+    const toolbar = inspect([shape('d1', 'fib', [100, 200])]);
+    await user.click(within(toolbar).getByRole('button', { name: 'Add alert' }));
+    const form = screen.getByRole('dialog', { name: 'Add alert' });
+    const at = within(form).getByRole('combobox', { name: 'Price' });
+    expect(Array.from((at as HTMLSelectElement).options).map((option) => option.text)).toEqual(['0.00% · 200.00', '50.00% · 150.00', '100.00% · 100.00']);
+    await user.selectOptions(at, '50.00% · 150.00');
+    expect(within(form).getByRole('heading')).toHaveTextContent('Alert at 150.00');
+    await user.click(within(form).getByRole('button', { name: 'Create alert' }));
+    expect(useAlertsStore.getState().alerts).toEqual([expect.objectContaining({ price: 150, condition: 'crossing' })]);
+  });
+
+  it('names the entry, target and stop of a position', async () => {
+    const user = userEvent.setup();
+    const toolbar = inspect([shape('d1', 'longPosition', [100, 110, 95])]);
+    await user.click(within(toolbar).getByRole('button', { name: 'Add alert' }));
+    const at = within(screen.getByRole('dialog', { name: 'Add alert' })).getByRole('combobox', { name: 'Price' });
+    expect(Array.from((at as HTMLSelectElement).options).map((option) => option.text)).toEqual(['Entry · 100.00', 'Target · 110.00', 'Stop · 95.00']);
+  });
+});
+
+describe('the settings of a drawing that is not a level', () => {
+  it('has style, coordinates and visibility, and moves each point', async () => {
+    const user = userEvent.setup();
+    const toolbar = inspect([shape('d1', 'trendline', [100, 110])]);
+    await user.click(within(toolbar).getByRole('button', { name: 'Trend line settings' }));
+    const dialog = screen.getByRole('dialog', { name: 'Trend line settings' });
+    expect(within(dialog).getAllByRole('tab').map((tab) => tab.textContent)).toEqual(['Style', 'Coordinates', 'Visibility']);
+    // A level's price label is a level's own.
+    expect(within(dialog).queryByRole('switch', { name: 'Show the price on the line' })).toBeNull();
+    await user.click(within(dialog).getByRole('tab', { name: 'Coordinates' }));
+    const second = within(dialog).getByRole('spinbutton', { name: 'Point 2' });
+    await user.clear(second);
+    await user.type(second, '123.456{Enter}');
+    expect(find('d1').points.map((point) => point.price)).toEqual([100, 123.46]);
+  });
+
+  it('will not move a point where the drawing would have nothing to show', async () => {
+    const user = userEvent.setup();
+    const toolbar = inspect([shape('d1', 'fib', [100, 200])]);
+    await user.click(within(toolbar).getByRole('button', { name: 'Fib retracement settings' }));
+    const dialog = screen.getByRole('dialog', { name: 'Fib retracement settings' });
+    await user.click(within(dialog).getByRole('tab', { name: 'Coordinates' }));
+    const second = within(dialog).getByRole('spinbutton', { name: 'Point 2' });
+    await user.clear(second);
+    await user.type(second, '100{Enter}');
+    expect(find('d1').points[1].price).toBe(200);
+    expect(second).toHaveValue('200.00');
+    expect(within(dialog).getByText('At that price the drawing would have nothing to show.')).toBeInTheDocument();
+  });
+
+  it('leaves out the tabs a drawing has nothing in', async () => {
+    const user = userEvent.setup();
+    const toolbar = inspect([shape('d1', 'image')]);
+    await user.click(within(toolbar).getByRole('button', { name: 'Image settings' }));
+    expect(within(screen.getByRole('dialog', { name: 'Image settings' })).getAllByRole('tab').map((tab) => tab.textContent)).toEqual(['Coordinates', 'Visibility']);
   });
 });
 
@@ -136,7 +283,7 @@ describe('line width and style', () => {
     const user = userEvent.setup();
     const toolbar = inspect([level('d1', 'hray', { lineWidth: 3, lineStyle: 'dotted' })]);
     await user.click(within(toolbar).getByRole('button', { name: /^Colour: / }));
-    const swatches = within(screen.getByRole('dialog', { name: 'Line colour' })).getAllByRole('radio');
+    const swatches = within(screen.getByRole('dialog', { name: 'Drawing colour' })).getAllByRole('radio');
     await user.click(swatches[swatches.length - 1]);
     expect(find('d1').color).not.toBe('#4f8ff7');
     expect(find('d1')).toMatchObject({ lineWidth: 3, lineStyle: 'dotted' });
@@ -148,7 +295,7 @@ describe('text on the line', () => {
     const user = userEvent.setup();
     const toolbar = inspect();
     await user.click(within(toolbar).getByRole('button', { name: 'Text' }));
-    const field = within(screen.getByRole('dialog', { name: 'Text on the line' })).getByRole('textbox', { name: 'Text on the line' });
+    const field = within(screen.getByRole('dialog', { name: 'Text' })).getByRole('textbox', { name: 'Text' });
     await user.type(field, 'Support');
     expect(find('d1').text).toBeUndefined();
     await user.keyboard('{Enter}');
@@ -159,7 +306,7 @@ describe('text on the line', () => {
     const user = userEvent.setup();
     const toolbar = inspect([level('d1', 'hray', { text: 'Target' })]);
     await user.click(within(toolbar).getByRole('button', { name: 'Text' }));
-    const panel = screen.getByRole('dialog', { name: 'Text on the line' });
+    const panel = screen.getByRole('dialog', { name: 'Text' });
     await user.click(within(panel).getByRole('radio', { name: 'Right' }));
     expect(find('d1').textAlign).toBe('right');
     await user.click(within(panel).getByRole('radio', { name: 'Left' }));
@@ -175,7 +322,7 @@ describe('text on the line', () => {
     const user = userEvent.setup();
     const toolbar = inspect([level('d1', 'hray', { text: 'Target' })]);
     await user.click(within(toolbar).getByRole('button', { name: 'Text' }));
-    await user.clear(within(screen.getByRole('dialog', { name: 'Text on the line' })).getByRole('textbox'));
+    await user.clear(within(screen.getByRole('dialog', { name: 'Text' })).getByRole('textbox'));
     await user.keyboard('{Enter}');
     expect(find('d1')).not.toHaveProperty('text');
   });
@@ -381,7 +528,7 @@ describe('the settings', () => {
     expect(find('d1').hidePrice).toBe(true);
     await user.click(within(dialog).getByRole('switch', { name: 'Show the price on the line' }));
     expect(find('d1')).not.toHaveProperty('hidePrice');
-    await user.type(within(dialog).getByRole('textbox', { name: 'Text on the line' }), 'Target{Enter}');
+    await user.type(within(dialog).getByRole('textbox', { name: 'Text' }), 'Target{Enter}');
     expect(find('d1').text).toBe('Target');
   });
 

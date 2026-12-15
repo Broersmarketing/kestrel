@@ -174,7 +174,7 @@ export const DRAWING_TOOL_META: Record<DrawingType, DrawingToolMeta> = {
   schiffPitchfork: { type: 'schiffPitchfork', group: 'lines', section: 'Pitchforks', label: 'Schiff pitchfork', hint: 'Pick the pivot, then the high and low of the swing.', points: 3 },
   modifiedSchiffPitchfork: { type: 'modifiedSchiffPitchfork', group: 'lines', section: 'Pitchforks', label: 'Modified Schiff pitchfork', hint: 'Pick the pivot, then the high and low of the swing.', points: 3 },
   insidePitchfork: { type: 'insidePitchfork', group: 'lines', section: 'Pitchforks', label: 'Inside pitchfork', hint: 'Pick the pivot, then the high and low of the swing.', points: 3 },
-  fib: { type: 'fib', group: 'fib', section: 'Fibonacci', label: 'Fibonacci retracement', hint: 'Pick the start and end of a move.', points: 2 },
+  fib: { type: 'fib', group: 'fib', section: 'Fibonacci', label: 'Fib retracement', hint: 'Pick the start and end of a move.', points: 2 },
   fibExtension: { type: 'fibExtension', group: 'fib', section: 'Fibonacci', label: 'Trend-based Fib extension', hint: 'Pick the start and end of a move, then the end of the pullback.', points: 3 },
   fibChannel: { type: 'fibChannel', group: 'fib', section: 'Fibonacci', label: 'Fib channel', hint: 'Pick two points for the base line, then a third for the channel width.', points: 3 },
   fibTimeZone: { type: 'fibTimeZone', group: 'fib', section: 'Fibonacci', label: 'Fib time zone', hint: 'Pick two points one time unit apart.', points: 2 },
@@ -300,12 +300,26 @@ export type LineStyle = 'solid' | 'dashed' | 'dotted';
 export type TextAlign = 'left' | 'center' | 'right';
 export const TEXT_ALIGNS: readonly TextAlign[] = ['left', 'center', 'right'];
 
-/** The tools whose line carries a label of its own and a price: they get the level toolbar. */
+/** The horizontal levels: their line shows its price (which can be left off), and they sit at a price rounded to the tick. */
 export const LEVEL_TYPES: readonly DrawingType[] = ['hline', 'hray'];
 
-/** Whether drawings of `type` are a horizontal level (they can carry text on the line and show their price). */
+/** Whether drawings of `type` are a horizontal level (see `LEVEL_TYPES`). */
 export function isLevelType(type: DrawingType): boolean {
   return LEVEL_TYPES.includes(type);
+}
+
+/** Whether what a drawing of `type` shows is its text (a text, note, table, post, idea, emoji…), typed in the toolbar. */
+export function isTextTool(type: DrawingType): boolean {
+  return DRAWING_TOOL_META[type].text !== undefined;
+}
+
+/**
+ * Whether a drawing of `type` can carry a label: text on its line or by its shape, in a colour and
+ * a place of its own. Every drawing can, but the text tools (their text is what they show), a
+ * picture and the view tools.
+ */
+export function takesLabel(type: DrawingType): boolean {
+  return !isTextTool(type) && type !== 'image' && DRAWING_TOOL_META[type].transient !== true;
 }
 
 /** Whether the chart shows `drawing` while it is on `interval`: not hidden, and not limited to other intervals. */
@@ -328,14 +342,15 @@ export interface Drawing {
   /** Locked drawings render but cannot be moved or reshaped (they can still be selected and deleted). */
   locked?: boolean;
   /**
-   * Text of a text tool (text, note, callout, emoji…). At most MAX_DRAWING_TEXT characters.
-   * Lines are separated by `\n`; a table's cells by tabs. A post keeps its author on the first
-   * line and what it says on the rest; an idea its title on the first line.
+   * Text of a text tool (text, note, callout, emoji…), or the label of any other drawing that takes
+   * one (see `takesLabel`). At most MAX_DRAWING_TEXT characters. Lines are separated by `\n`; a
+   * table's cells by tabs. A post keeps its author on the first line and what it says on the rest;
+   * an idea its title on the first line.
    */
   text?: string;
   /**
-   * Horizontal level and ray: a label drawn on the line (at most MAX_DRAWING_TEXT characters),
-   * its colour (the chart's text colour when absent) and where along the line it sits (left when absent).
+   * A label's colour (the chart's text colour when absent) and where it sits (left when absent):
+   * along the line of a level or a line, and above the shape of anything else.
    */
   textColor?: string;
   textAlign?: TextAlign;

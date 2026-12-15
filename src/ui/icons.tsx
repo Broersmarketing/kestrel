@@ -333,7 +333,13 @@ export const ICON_SHAPES: Record<IconName, ReactNode> = {
       <circle cx="19" cy="17" r="1.8" />
     </>
   ),
-  fib: <path d="M4 5h16M4 9.5h16M4 13h16M4 19h16M6.5 19L17.5 5" />,
+  fib: (
+    <>
+      <circle cx="4.5" cy="5" r="1.8" />
+      <circle cx="19.5" cy="19" r="1.8" />
+      <path d="M6.3 5H21M3 12h18M3 19h14.7" />
+    </>
+  ),
   'tool-infoLine': <><circle cx="5" cy="18" r="2" /><circle cx="19" cy="9" r="2" /><path d="M6.7 16.9l10.6-6.8" /><rect x="3" y="3.5" width="9" height="5.5" rx="1" /></>,
   'tool-extendedLine': <><circle cx="8.5" cy="15" r="2" /><circle cx="15.5" cy="9" r="2" /><path d="M3 19.7l4-3.4M10 13.7l4-3.4M17 7.7l4-3.4" /></>,
   'tool-trendAngle': <path d="M4 19h16M4 19L17 6M11 19a7 7 0 00-2-5" />,

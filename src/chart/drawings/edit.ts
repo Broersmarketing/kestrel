@@ -81,8 +81,8 @@ export function pointsEqual(a: readonly DrawingPoint[], b: readonly DrawingPoint
 
 /**
  * True when the points cannot form a meaningful drawing of this type, so it must not be created:
- * too few points; a trendline / ray / rect whose two points coincide; a fib whose two prices are
- * equal (every level would collapse onto one row); a tool that spans a range of bars (bars
+ * too few points; a trendline / ray / rect whose two points coincide; a fib whose two prices or
+ * two times are equal (its levels would collapse onto one row, or have no length); a tool that spans a range of bars (bars
  * pattern, fixed range volume profile, zoom) whose two times are equal. One-point tools are never
  * degenerate.
  */
@@ -92,7 +92,7 @@ export function isDegenerate(type: DrawingType, points: readonly DrawingPoint[])
   if (points.length < count) return true;
   if (count === 1) return false;
   const [a, b] = points;
-  if (type === 'fib') return a.price === b.price;
+  if (type === 'fib') return a.price === b.price || a.time === b.time;
   if (TIME_RANGE_TOOLS.has(type)) return a.time === b.time;
   if (count === 2 || meta.freehand) return points.every((p) => p.time === a.time && p.price === a.price);
   // Several points: no two in a row may coincide.

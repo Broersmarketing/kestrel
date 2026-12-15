@@ -18,6 +18,7 @@ import {
   MIN_IMAGE_SIZE,
   TEXT_ALIGNS,
   isLevelType,
+  takesLabel,
   maxPoints,
   requiredPoints,
 } from '../chart/drawings/types';
@@ -139,9 +140,9 @@ function sanitizePatternBars(raw: unknown): number[] | null {
  * A valid drawing built from untrusted input, or null when it cannot be salvaged: missing id,
  * unknown type, a view tool (measure, zoom: never stored), or fewer valid anchor points than the
  * tool needs. Surplus points are dropped, style fields fall back to DEFAULT_DRAWING_STYLE, and
- * `locked` is kept only when it is `true`. The fields only some tools have (text, a picture and
- * its size, a post's link, a pattern's bars) are kept for those tools when valid and dropped
- * otherwise.
+ * `locked` is kept only when it is `true`. The fields only some tools have (text, a label and its
+ * colour and place, a level's hidden price, a picture and its size, a post's link, a pattern's
+ * bars) are kept for those tools when valid and dropped otherwise.
  */
 export function sanitizeDrawing(raw: unknown): Drawing | null {
   if (!isRecord(raw)) return null;
@@ -161,12 +162,12 @@ export function sanitizeDrawing(raw: unknown): Drawing | null {
   const drawing: Drawing = { id: raw.id, type, points, ...style };
   if (raw.locked === true) drawing.locked = true;
   if (DRAWING_TOOL_META[type].text !== undefined && typeof raw.text === 'string') drawing.text = raw.text.slice(0, MAX_DRAWING_TEXT);
-  if (isLevelType(type)) {
+  if (takesLabel(type)) {
     if (typeof raw.text === 'string' && raw.text !== '') drawing.text = raw.text.slice(0, MAX_DRAWING_TEXT);
     if (isCssColor(raw.textColor)) drawing.textColor = raw.textColor.trim();
     if (raw.textAlign === 'center' || raw.textAlign === 'right') drawing.textAlign = oneOf(raw.textAlign, TEXT_ALIGNS, 'left');
-    if (raw.hidePrice === true) drawing.hidePrice = true;
   }
+  if (isLevelType(type) && raw.hidePrice === true) drawing.hidePrice = true;
   if (raw.hidden === true) drawing.hidden = true;
   const intervals = sanitizeIntervals(raw.intervals);
   if (intervals) drawing.intervals = intervals;

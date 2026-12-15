@@ -1,14 +1,12 @@
 import { useRef, useState } from 'react';
 import type { CSSProperties, KeyboardEvent } from 'react';
-import { DRAWING_TOOL_META, MAX_DRAWING_TEXT, isDrawingShown, isLevelType } from '../../chart/drawings/types';
-import type { Drawing, DrawingStyle } from '../../chart/drawings/types';
+import { DRAWING_TOOL_META, MAX_DRAWING_TEXT, isDrawingShown, isTextTool } from '../../chart/drawings/types';
+import type { Drawing } from '../../chart/drawings/types';
 import { selectSelectedDrawing, useChartStore, useToolsStore } from '../../store';
-import { ColorSwatchPicker, Icon, IconButton, Popover, SegmentedControl, Tooltip, colorName } from '../../ui';
+import { Icon, Popover } from '../../ui';
 import { IdeaEditor, ImageEditor, PostEditor, TableEditor } from './DrawingEditors';
+import { DrawingToolbarBody } from './DrawingToolbar';
 import { useDraggableBar } from './hooks/useDraggableBar';
-import { LevelInspectorBody } from './LevelInspector';
-import { TOOL_ICONS } from './lib/drawingCommands';
-import { STYLE_OPTIONS, WIDTH_OPTIONS } from './strokeOptions';
 import { useChartView } from './viewStore';
 import './DrawingInspector.css';
 
@@ -46,6 +44,56 @@ function TextEditor({ drawing, symbol }: { drawing: Drawing; symbol: string }) {
   );
 }
 
+/**
+ * The editor of what a text tool or a picture shows: its text, emoji, cells, idea, post or picture.
+ * Null for any other drawing.
+ */
+function ContentEditor({ drawing, symbol }: { drawing: Drawing; symbol: string }) {
+  switch (drawing.type) {
+    case 'emoji':
+      return (
+        <Popover
+          aria-label="Choose an emoji"
+          placement="bottom"
+          trigger={
+            <button type="button" className="k-inspector__emoji" aria-label={`Emoji: ${drawing.text ?? ''}`}>
+              {drawing.text}
+            </button>
+          }
+        >
+          {(api) => (
+            <div className="k-inspector__emoji-grid">
+              {EMOJI.map((emoji) => (
+                <button
+                  key={emoji}
+                  type="button"
+                  className="k-inspector__emoji"
+                  aria-pressed={drawing.text === emoji}
+                  onClick={() => {
+                    useChartStore.getState().updateDrawing(symbol, drawing.id, { text: emoji });
+                    api.close();
+                  }}
+                >
+                  {emoji}
+                </button>
+              ))}
+            </div>
+          )}
+        </Popover>
+      );
+    case 'table':
+      return <TableEditor drawing={drawing} symbol={symbol} />;
+    case 'idea':
+      return <IdeaEditor drawing={drawing} symbol={symbol} />;
+    case 'post':
+      return <PostEditor key={`${drawing.id}:${drawing.link ?? ''}`} drawing={drawing} symbol={symbol} />;
+    case 'image':
+      return <ImageEditor drawing={drawing} symbol={symbol} />;
+    default:
+      return isTextTool(drawing.type) ? <TextEditor key={`${drawing.id}:${drawing.text ?? ''}`} drawing={drawing} symbol={symbol} /> : null;
+  }
+}
+
 /** Props for {@link DrawingInspector}. */
 export interface DrawingInspectorProps {
   /**
@@ -58,9 +106,8 @@ export interface DrawingInspectorProps {
 }
 
 /**
- * Small toolbar for the selected drawing. A horizontal level or ray gets its own (see
- * `LevelInspectorBody`); every other drawing gets its text or content (a table's cells, an idea, a
- * post's link, an image's picture), colour, line width (1-4 px), line style, lock and delete.
+ * Small toolbar for the selected drawing, the same for every tool (see `DrawingToolbarBody`): a text
+ * tool or a picture also edits what it shows there. Floating, it can be dragged by its grip.
  * Rendered only while a drawing is selected and drawings are visible. Style changes also become
  * the style of the next new drawing, and every edit is undoable.
  */
@@ -84,12 +131,6 @@ export function DrawingInspector({ variant, dock = 'top' }: DrawingInspectorProp
 
   const symbol = useChartStore.getState().symbol;
   const typeLabel = DRAWING_TOOL_META[drawing.type].label;
-  const locked = drawing.locked === true;
-
-  /** The selected drawing's own style plus `patch`, so untouched properties are not reset to the defaults. */
-  const restyle = (patch: Partial<DrawingStyle>): void => {
-    useChartStore.getState().setDrawingStyle({ color: drawing.color, lineWidth: drawing.lineWidth, lineStyle: drawing.lineStyle, ...patch });
-  };
 
   const pricePane = layout?.panes[0];
   // Physical offsets on purpose: they mirror the canvas geometry (price axis on the right).
@@ -137,97 +178,7 @@ export function DrawingInspector({ variant, dock = 'top' }: DrawingInspectorProp
           <Icon name="grip" size={16} />
         </button>
       ) : null}
-      {isLevelType(drawing.type) ? (
-        <LevelInspectorBody key={drawing.id} drawing={drawing} symbol={symbol} />
-      ) : (
-        <>
-          <span className="k-inspector__type">
-            <Icon name={TOOL_ICONS[drawing.type]} size={14} />
-            <span className="k-inspector__type-label">{typeLabel}</span>
-          </span>
-          {drawing.type === 'emoji' ? (
-            <Popover
-              aria-label="Choose an emoji"
-              placement="bottom"
-              trigger={
-                <button type="button" className="k-inspector__emoji" aria-label={`Emoji: ${drawing.text ?? ''}`}>
-                  {drawing.text}
-                </button>
-              }
-            >
-              {(api) => (
-                <div className="k-inspector__emoji-grid">
-                  {EMOJI.map((emoji) => (
-                    <button
-                      key={emoji}
-                      type="button"
-                      className="k-inspector__emoji"
-                      aria-pressed={drawing.text === emoji}
-                      onClick={() => {
-                        useChartStore.getState().updateDrawing(symbol, drawing.id, { text: emoji });
-                        api.close();
-                      }}
-                    >
-                      {emoji}
-                    </button>
-                  ))}
-                </div>
-              )}
-            </Popover>
-          ) : drawing.type === 'table' ? (
-            <TableEditor drawing={drawing} symbol={symbol} />
-          ) : drawing.type === 'idea' ? (
-            <IdeaEditor drawing={drawing} symbol={symbol} />
-          ) : drawing.type === 'post' ? (
-            <PostEditor key={`${drawing.id}:${drawing.link ?? ''}`} drawing={drawing} symbol={symbol} />
-          ) : drawing.type === 'image' ? (
-            <ImageEditor drawing={drawing} symbol={symbol} />
-          ) : DRAWING_TOOL_META[drawing.type].text !== undefined ? (
-            <TextEditor key={`${drawing.id}:${drawing.text ?? ''}`} drawing={drawing} symbol={symbol} />
-          ) : null}
-          {/* A picture has no colour or line of its own. */}
-          {drawing.type === 'image' ? null : (
-            <>
-              <Popover
-                aria-label="Drawing colour"
-                placement="bottom"
-                trigger={
-                  <Tooltip content={`Colour: ${colorName(drawing.color)}`} describeChild={false}>
-                    <button type="button" className="k-inspector__color" aria-label={`Colour: ${colorName(drawing.color)}`}>
-                      <span className="k-inspector__swatch" style={{ '--k-swatch': drawing.color } as CSSProperties} aria-hidden="true" />
-                    </button>
-                  </Tooltip>
-                }
-              >
-                <div className="k-inspector__palette">
-                  <ColorSwatchPicker value={drawing.color} onChange={(color) => restyle({ color })} aria-label="Drawing colour" />
-                </div>
-              </Popover>
-              <SegmentedControl
-                size="sm"
-                aria-label="Line width"
-                options={WIDTH_OPTIONS}
-                value={String(drawing.lineWidth)}
-                onChange={(value) => restyle({ lineWidth: Number(value) })}
-              />
-              <SegmentedControl
-                size="sm"
-                aria-label="Line style"
-                options={STYLE_OPTIONS}
-                value={drawing.lineStyle}
-                onChange={(lineStyle) => restyle({ lineStyle })}
-              />
-            </>
-          )}
-          <IconButton
-            icon={locked ? 'lock' : 'unlock'}
-            label="Lock position"
-            pressed={locked}
-            onClick={() => useChartStore.getState().updateDrawing(symbol, drawing.id, { locked: !locked })}
-          />
-          <IconButton icon="trash" label={`Delete ${typeLabel.toLowerCase()}`} onClick={() => useChartStore.getState().removeDrawing(symbol, drawing.id)} />
-        </>
-      )}
+      <DrawingToolbarBody key={drawing.id} drawing={drawing} symbol={symbol} content={<ContentEditor drawing={drawing} symbol={symbol} />} />
     </div>
   );
 }

@@ -77,7 +77,7 @@ export const SHORTCUT_GROUPS: readonly ShortcutGroup[] = [
       { label: 'Vertical line', combos: ['alt+v'] },
       { label: 'Cross line', combos: ['alt+c'] },
       { label: 'Rectangle', combos: ['alt+r'] },
-      { label: 'Fibonacci retracement', combos: ['alt+f'] },
+      { label: 'Fib retracement', combos: ['alt+f'] },
       { label: 'Move the crosshair price while a tool is armed', combos: ['arrowup', 'arrowdown'] },
       { label: 'Place a point at the crosshair', combos: ['enter', 'space'] },
       { label: 'Cancel the tool or deselect', combos: ['escape'] },

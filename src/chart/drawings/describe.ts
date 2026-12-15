@@ -25,7 +25,7 @@ function count(n: number, noun: string): string {
  *  - "Ray from Dec 3, 15:30 at 228.10 through Dec 9, 17:00 at 236.75"
  *  - "Rectangle from Dec 3, 15:30 to Dec 9, 17:00, between 228.10 and 236.75" (earlier time and
  *    lower price first, whatever the corner order)
- *  - "Fibonacci retracement from Dec 3, 15:30 at 228.10 to Dec 9, 17:00 at 236.75"
+ *  - "Fib retracement from Dec 3, 15:30 at 228.10 to Dec 9, 17:00 at 236.75"
  *  - "Note "Earnings" at Dec 3, 15:30 at 228.10" (text tools: the first line of their text)
  *  - "Table with 4 rows and 2 columns at Dec 3, 15:30 at 228.10"
  *  - "Post by jack (@jack) at Dec 3, 15:30 at 228.10"

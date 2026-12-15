@@ -638,7 +638,7 @@ describe('ChartArea: drawings', () => {
     act(() => buttons[0].focus());
     // Cursor, its styles chevron, the lines group and its chevron, the Fibonacci group.
     await user.keyboard('{ArrowDown}{ArrowDown}{ArrowDown}{ArrowDown}');
-    expect(within(rail()).getByRole('button', { name: 'Fibonacci retracement' })).toHaveFocus();
+    expect(within(rail()).getByRole('button', { name: 'Fib retracement' })).toHaveFocus();
     await user.keyboard('{End}');
     expect(buttons[buttons.length - 1]).toHaveFocus();
     await user.keyboard('{Home}{ArrowRight}{ArrowRight}');
@@ -702,9 +702,11 @@ describe('ChartArea: drawings', () => {
     emit(() => chart.emit('drawingSelect', 'd1'));
     const inspector = screen.getByRole('toolbar', { name: 'Selected drawing: Trend line' });
 
-    await user.click(within(within(inspector).getByRole('radiogroup', { name: 'Line style' })).getByRole('radio', { name: 'Dashed' }));
+    await user.click(within(inspector).getByRole('button', { name: 'Line style: Solid' }));
+    await user.click(screen.getByRole('menuitemradio', { name: 'Dashed' }));
     expect(selectDrawings(store())[0]).toMatchObject({ lineStyle: 'dashed', lineWidth: 2, color: drawing.color });
-    await user.click(within(within(inspector).getByRole('radiogroup', { name: 'Line width' })).getByRole('radio', { name: /4/ }));
+    await user.click(within(inspector).getByRole('button', { name: 'Line width: 2 px' }));
+    await user.click(screen.getByRole('menuitemradio', { name: '4px' }));
     expect(selectDrawings(store())[0]).toMatchObject({ lineStyle: 'dashed', lineWidth: 4 });
 
     await user.click(within(inspector).getByRole('button', { name: 'Lock position' }));
@@ -800,6 +802,18 @@ describe('ChartArea: drawings', () => {
     const notes = screen.getByRole('dialog', { name: 'Text and notes' });
     expect(within(notes).getByText('Content')).toBeInTheDocument();
     for (const tool of ['Pin', 'Table', 'Image', 'Post', 'Idea']) expect(within(notes).getByRole('button', { name: tool })).toBeInTheDocument();
+  });
+
+  it('shows the keyboard shortcut of a tool in its menu', async () => {
+    const user = userEvent.setup();
+    await renderLoaded();
+    await user.click(within(rail()).getByRole('button', { name: 'More fibonacci and gann' }));
+    const menu = screen.getByRole('dialog', { name: 'Fibonacci and Gann' });
+    const fib = within(menu).getByRole('button', { name: 'Fib retracement' });
+    expect(fib).toHaveAttribute('aria-keyshortcuts', 'Alt+F');
+    expect(fib).toHaveTextContent(/Fib retracement(⌥F|Alt\+F)$/);
+    // A tool without a shortcut shows none.
+    expect(within(menu).getByRole('button', { name: 'Fib channel' })).toHaveTextContent(/^Fib channel$/);
   });
 
   it('measures and zooms from the rail, also while drawings are hidden', async () => {

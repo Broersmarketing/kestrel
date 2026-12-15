@@ -1,5 +1,5 @@
-/* Toolbar of a horizontal level or ray, and its settings dialog. */
-.k-level__btn {
+/* The buttons and panels of the drawing toolbar, and the drawing settings dialog. */
+.k-drawbar__btn {
   position: relative;
   display: inline-flex;
   align-items: center;
@@ -17,27 +17,27 @@
   font-size: var(--text-xs);
   cursor: pointer;
 }
-.k-level__btn::before {
+.k-drawbar__btn::before {
   content: '';
   position: absolute;
   inset: min(0px, calc((100% - var(--hit-min)) / 2));
 }
-.k-level__btn:hover,
-.k-level__btn[aria-expanded='true'] {
+.k-drawbar__btn:hover,
+.k-drawbar__btn[aria-expanded='true'] {
   background: var(--bg-hover);
 }
-.k-level__btn:focus-visible {
+.k-drawbar__btn:focus-visible {
   outline: 2px solid var(--focus-ring);
   outline-offset: 1px;
 }
-.k-level__btn--wide {
+.k-drawbar__btn--wide {
   padding-inline: var(--space-2);
 }
-.k-level__btn[data-active] {
+.k-drawbar__btn[data-active] {
   color: var(--accent);
 }
 /* The colour of the pen or the text, under its icon. */
-.k-level__bar {
+.k-drawbar__bar {
   position: absolute;
   inset-inline: 5px;
   inset-block-end: 2px;
@@ -46,48 +46,48 @@
   background: var(--k-bar);
   box-shadow: 0 0 0 1px var(--border);
 }
-.k-level__btn:has(.k-level__bar) {
+.k-drawbar__btn:has(.k-drawbar__bar) {
   padding-block-end: 4px;
 }
 
-.k-level__panel {
+.k-drawbar__panel {
   display: flex;
   flex-direction: column;
   gap: var(--space-3);
   inline-size: min(280px, calc(100vw - 32px));
   padding: var(--space-3);
 }
-.k-level__heading {
+.k-drawbar__heading {
   margin: 0;
   color: var(--text);
   font-size: var(--text-sm);
   font-weight: var(--weight-medium);
 }
-.k-level__note {
+.k-drawbar__note {
   margin: 0;
   color: var(--text-muted);
   font-size: var(--text-xs);
   line-height: var(--leading-normal);
 }
-.k-level__error {
+.k-drawbar__error {
   margin: 0;
   color: var(--danger);
   font-size: var(--text-xs);
 }
-.k-level__label {
+.k-drawbar__label {
   color: var(--text-muted);
   font-size: var(--text-xs);
 }
-.k-level__field {
+.k-drawbar__field {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: var(--space-2);
 }
-.k-level__field > .k-level__label {
+.k-drawbar__field > .k-drawbar__label {
   min-inline-size: 64px;
 }
-.k-level__list {
+.k-drawbar__list {
   display: flex;
   flex-direction: column;
   gap: 2px;
@@ -95,12 +95,12 @@
   padding: 0;
   list-style: none;
 }
-.k-level__row {
+.k-drawbar__row {
   display: flex;
   align-items: center;
   gap: var(--space-1);
 }
-.k-level__apply {
+.k-drawbar__apply {
   display: flex;
   flex: 1;
   align-items: center;
@@ -117,21 +117,21 @@
   text-align: start;
   cursor: pointer;
 }
-.k-level__apply:hover {
+.k-drawbar__apply:hover {
   background: var(--bg-hover);
 }
-.k-level__apply:focus-visible {
+.k-drawbar__apply:focus-visible {
   outline: 2px solid var(--focus-ring);
   outline-offset: -2px;
 }
-.k-level__name {
+.k-drawbar__name {
   flex: 1;
   min-inline-size: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.k-level__sample {
+.k-drawbar__sample {
   flex: none;
   inline-size: 14px;
   block-size: 14px;
@@ -139,33 +139,33 @@
   background: var(--k-swatch);
   box-shadow: 0 0 0 1px var(--border-strong);
 }
-.k-level__form {
+.k-drawbar__form {
   display: flex;
   flex-direction: column;
   gap: var(--space-2);
 }
-.k-level__choice {
+.k-drawbar__choice {
   display: inline-flex;
   align-items: center;
   gap: var(--space-3);
 }
-.k-level__choice .k-inspector__stroke {
+.k-drawbar__choice .k-inspector__stroke {
   inline-size: 28px;
 }
-.k-level__btn .k-inspector__stroke {
+.k-drawbar__btn .k-inspector__stroke {
   inline-size: 20px;
 }
 
-.k-level-dialog__section {
+.k-drawing-dialog__section {
   display: flex;
   flex-direction: column;
   gap: var(--space-3);
   padding-block: var(--space-3);
 }
-.k-level-dialog__section + .k-level-dialog__section {
+.k-drawing-dialog__section + .k-drawing-dialog__section {
   border-block-start: 1px solid var(--border);
 }
-.k-level-dialog__intervals {
+.k-drawing-dialog__intervals {
   margin: 0;
   padding-inline: 0;
   border: 0;

@@ -26,8 +26,11 @@ export interface PixelRect {
   bottom: number;
 }
 
-/** Retracement ratios drawn by the fib tool, in ascending order. 0 is the end of the move, 1 its start. */
-export const FIB_LEVELS: readonly number[] = [0, 0.236, 0.382, 0.5, 0.618, 0.786, 1];
+/**
+ * Retracement ratios drawn by the fib tool, in ascending order: the end of the move (0), halfway
+ * back (0.5) and its start (1).
+ */
+export const FIB_LEVELS: readonly number[] = [0, 0.5, 1];
 
 /** Radius in CSS px of the round selection handles. */
 export const HANDLE_RADIUS = 5;
@@ -57,7 +60,7 @@ export interface FibLevelLine extends FibLevelPrice {
  *  - `hray`: row `a.y` from `a.x` to the right edge (`width`).
  *  - `rect`: normalised rectangle.
  *  - `fib`: anchors `a` (start of the move, ratio 1) and `b` (end of the move, ratio 0); level
- *    lines run from `left` to `right`.
+ *    lines run from `left` to `right`, the anchors' columns.
  *  - `prims`: a catalogue tool (tools.ts), as primitives.
  */
 export type DrawingShape =
@@ -162,8 +165,8 @@ export function rayEnd(origin: Pt, through: Pt, width: number, height: number): 
 
 /**
  * Prices of the retracement levels for a move from `startPrice` (first anchor) to `endPrice`
- * (second anchor). Ratio 0 sits at the end of the move and ratio 1 at its start, so 0.618 is the
- * price after giving back 61.8% of the move. Returned in FIB_LEVELS order.
+ * (second anchor). Ratio 0 sits at the end of the move and ratio 1 at its start, so 0.5 is the
+ * price after giving back half of the move. Returned in FIB_LEVELS order.
  */
 export function fibLevels(startPrice: number, endPrice: number): FibLevelPrice[] {
   return FIB_LEVELS.map((ratio) => ({ ratio, price: endPrice + (startPrice - endPrice) * ratio }));
@@ -208,9 +211,7 @@ export function drawingShape(drawing: Drawing, coords: CoordSpace): DrawingShape
         if (!Number.isFinite(y)) return null;
         levels.push({ ...level, y });
       }
-      const left = Math.min(a.x, b.x);
-      const right = Math.max(coords.width, a.x, b.x);
-      return { kind: 'fib', a, b, left, right, levels };
+      return { kind: 'fib', a, b, left: Math.min(a.x, b.x), right: Math.max(a.x, b.x), levels };
     }
     default:
       return null;
@@ -315,11 +316,9 @@ function hitsBody(shape: DrawingShape, p: Pt, tolerance: number): boolean {
       return Math.abs(p.y - shape.a.y) <= tolerance && p.x >= shape.a.x - tolerance;
     case 'rect':
       return pointInRect(p, shape.rect, tolerance);
-    case 'fib': {
-      if (distanceToSegment(p, shape.a, shape.b) <= tolerance) return true;
+    case 'fib':
       if (p.x < shape.left - tolerance || p.x > shape.right + tolerance) return false;
       return shape.levels.some((level) => Math.abs(p.y - level.y) <= tolerance);
-    }
     case 'prims':
       return shape.prims.some((prim) => hitPrim(prim, p, tolerance, MEASURE_THEME));
   }
@@ -331,8 +330,8 @@ function hitsBody(shape: DrawingShape, p: Pt, tolerance: number): boolean {
  * Handles win over the body and are reported by index (see `handlePositions`); they are grabbable
  * within `max(tolerance, HANDLE_RADIUS) + 2` px. The body is hit within `tolerance` px of:
  * the segment (trendline), the ray up to the plot edge, the full-width / full-height line
- * (hline / vline), the outline OR the filled interior (rect), any level line or the anchor
- * connector (fib). Returns null on a miss or for a drawing that cannot be resolved.
+ * (hline / vline), the outline OR the filled interior (rect), any level line between the two
+ * points (fib). Returns null on a miss or for a drawing that cannot be resolved.
  */
 export function hitTestDrawing(drawing: Drawing, coords: CoordSpace, x: number, y: number, tolerance: number): DrawingHit {
   const shape = drawingShape(drawing, coords);

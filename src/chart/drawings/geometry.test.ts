@@ -101,24 +101,19 @@ describe('rayEnd', () => {
 });
 
 describe('fib levels', () => {
-  it('exposes the standard ratios in ascending order', () => {
-    expect(FIB_LEVELS).toEqual([0, 0.236, 0.382, 0.5, 0.618, 0.786, 1]);
+  it('draws three levels, in ascending order: 0, 0.5 and 1', () => {
+    expect(FIB_LEVELS).toEqual([0, 0.5, 1]);
   });
 
-  it('puts ratio 0 at the end of the move and ratio 1 at its start', () => {
+  it('puts ratio 0 at the end of the move, 0.5 halfway back and ratio 1 at its start', () => {
     const levels = fibLevels(100, 200);
     expect(levels.map((l) => l.ratio)).toEqual([...FIB_LEVELS]);
-    expect(levels[0].price).toBe(200);
-    expect(levels[3].price).toBe(150);
-    expect(levels[4].price).toBeCloseTo(138.2, 10);
-    expect(levels[6].price).toBe(100);
+    expect(levels.map((l) => l.price)).toEqual([200, 150, 100]);
   });
 
   it('works for a falling move', () => {
     const levels = fibLevels(200, 100);
-    expect(levels[0].price).toBe(100);
-    expect(levels[1].price).toBeCloseTo(123.6, 10);
-    expect(levels[6].price).toBe(200);
+    expect(levels.map((l) => l.price)).toEqual([100, 150, 200]);
   });
 });
 
@@ -150,16 +145,16 @@ describe('drawingShape', () => {
     });
   });
 
-  it('resolves a fib to level rows spanning from the left anchor to the right edge', () => {
+  it('resolves a fib to level rows spanning from one anchor to the other', () => {
     const shape = drawingShape(drawingAt('fib', [[300, 300], [100, 100]]), coords);
     if (!shape || shape.kind !== 'fib') throw new Error('expected a fib shape');
     expect(shape.left).toBe(100);
-    expect(shape.right).toBe(800);
-    expect(shape.levels).toHaveLength(7);
+    expect(shape.right).toBe(300);
+    expect(shape.levels).toHaveLength(3);
     expect(shape.levels[0].y).toBeCloseTo(100, 8); // ratio 0 = second anchor
-    expect(shape.levels[3].y).toBeCloseTo(200, 8);
-    expect(shape.levels[6].y).toBeCloseTo(300, 8); // ratio 1 = first anchor
-    expect(shape.levels[4].price).toBeCloseTo(priceAt(100) + (priceAt(300) - priceAt(100)) * 0.618, 8);
+    expect(shape.levels[1].y).toBeCloseTo(200, 8);
+    expect(shape.levels[2].y).toBeCloseTo(300, 8); // ratio 1 = first anchor
+    expect(shape.levels[1].price).toBeCloseTo((priceAt(100) + priceAt(300)) / 2, 8);
   });
 
   it('returns null for malformed drawings and non-finite coordinates', () => {
@@ -198,8 +193,9 @@ describe('visibility', () => {
     expect(visible(drawingAt('ray', [[-200, 100], [-300, 110]]))).toBe(false);
   });
 
-  it('treats a fib as visible while its levels are on screen, even with both anchors scrolled off to the left', () => {
-    expect(visible(drawingAt('fib', [[-400, 100], [-300, 300]]))).toBe(true);
+  it('treats a fib as visible while its levels, which end at its anchors, are on screen', () => {
+    expect(visible(drawingAt('fib', [[-400, 100], [30, 300]]))).toBe(true);
+    expect(visible(drawingAt('fib', [[-400, 100], [-300, 300]]))).toBe(false);
     expect(visible(drawingAt('fib', [[100, -400], [200, -300]]))).toBe(false);
     expect(visible(drawingAt('fib', [[900, 100], [950, 300]]))).toBe(false);
   });
@@ -297,13 +293,15 @@ describe('hitTestDrawing', () => {
     expect(hitTestDrawing(d, coords, 100, 200, TOL)).toEqual({ handle: 3 });
   });
 
-  it('hits fib level lines from the left anchor to the right edge, and the anchor connector', () => {
+  it('hits fib level lines between its anchors, and nothing between the lines', () => {
     const d = drawingAt('fib', [[100, 300], [200, 100]]);
-    expect(hitTestDrawing(d, coords, 600, 200, TOL)).toBe('body'); // 0.5 level, far right
-    expect(hitTestDrawing(d, coords, 600, 100 + 200 * 0.618 + 3, TOL)).toBe('body');
-    expect(hitTestDrawing(d, coords, 600, 215, TOL)).toBeNull(); // between levels
+    expect(hitTestDrawing(d, coords, 150, 200, TOL)).toBe('body'); // 0.5 level
+    expect(hitTestDrawing(d, coords, 150, 100 + 3, TOL)).toBe('body'); // 0 level
+    expect(hitTestDrawing(d, coords, 150, 215, TOL)).toBeNull(); // between levels
+    expect(hitTestDrawing(d, coords, 150, 100 + 200 * 0.618, TOL)).toBeNull(); // no 0.618 level
     expect(hitTestDrawing(d, coords, 50, 200, TOL)).toBeNull(); // left of the anchors
-    expect(hitTestDrawing(d, coords, 126, 250, TOL)).toBe('body'); // on the connector, between levels
+    expect(hitTestDrawing(d, coords, 600, 200, TOL)).toBeNull(); // right of the anchors
+    expect(hitTestDrawing(d, coords, 126, 250, TOL)).toBeNull(); // where a connector would be
     expect(hitTestDrawing(d, coords, 100, 300, TOL)).toEqual({ handle: 0 });
     expect(hitTestDrawing(d, coords, 200, 100, TOL)).toEqual({ handle: 1 });
   });
