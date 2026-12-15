@@ -491,6 +491,70 @@ describe('drawings', () => {
   });
 });
 
+describe('adding and stacking drawings', () => {
+  it('adds a drawing on top under a new id and selects it', () => {
+    const a = line();
+    store().setDrawings('AAPL', [a]);
+    const result = store().addDrawing('AAPL', line({ id: 'mine' }));
+    expect(result.ok).toBe(true);
+    const list = selectDrawings(store());
+    expect(list).toHaveLength(2);
+    expect(list[0]).toBe(a);
+    expect(list[1].id).not.toBe('mine');
+    expect(store().selectedDrawingId).toBe(list[1].id);
+    expect(result.ok && result.id).toBe(list[1].id);
+    store().undoDrawings();
+    expect(selectDrawings(store())).toEqual([a]);
+  });
+
+  it('does not select it when it is added to a symbol that is not charted', () => {
+    store().addDrawing('MSFT', line());
+    expect(store().drawingsBySymbol.MSFT).toHaveLength(1);
+    expect(store().selectedDrawingId).toBeNull();
+  });
+
+  it('refuses an unknown symbol, an invalid drawing and a full chart', () => {
+    expect(store().addDrawing('NOPE', line())).toMatchObject({ ok: false });
+    expect(store().addDrawing('AAPL', line({ points: [] }))).toMatchObject({ ok: false });
+    store().setDrawings('AAPL', Array.from({ length: MAX_DRAWINGS_PER_SYMBOL }, () => line()));
+    expect(store().addDrawing('AAPL', line())).toMatchObject({ ok: false });
+    expect(selectDrawings(store())).toHaveLength(MAX_DRAWINGS_PER_SYMBOL);
+  });
+
+  it('moves a drawing in the stacking order, as one undo step', () => {
+    const [a, b, c] = [line({ id: 'a' }), line({ id: 'b' }), line({ id: 'c' })];
+    store().setDrawings('AAPL', [a, b, c]);
+    store().moveDrawing('AAPL', 'a', 'front');
+    expect(selectDrawings(store()).map((d) => d.id)).toEqual(['b', 'c', 'a']);
+    store().moveDrawing('AAPL', 'a', 'backward');
+    expect(selectDrawings(store()).map((d) => d.id)).toEqual(['b', 'a', 'c']);
+    store().undoDrawings();
+    expect(selectDrawings(store()).map((d) => d.id)).toEqual(['b', 'c', 'a']);
+  });
+
+  it('passes a drawing that is hidden on the charted interval, and does nothing at the end of the stack', () => {
+    const [a, b, c] = [line({ id: 'a' }), line({ id: 'b', hidden: true }), line({ id: 'c', intervals: ['5m'] })];
+    store().setDrawings('AAPL', [a, b, c]);
+    store().setInterval('1D');
+    const before = store();
+    store().moveDrawing('AAPL', 'a', 'forward');
+    expect(store()).toBe(before);
+    store().moveDrawing('AAPL', 'zzz', 'front');
+    expect(store()).toBe(before);
+  });
+
+  it('keeps hidden drawings and the intervals of a drawing when it is patched', () => {
+    store().setDrawings('AAPL', [line({ id: 'a', type: 'hray', points: [{ time: 5, price: 6 }] })]);
+    store().updateDrawing('AAPL', 'a', { hidden: true, intervals: ['5m', '1D'], text: 'Target', textAlign: 'center' });
+    expect(selectDrawings(store())[0]).toMatchObject({ hidden: true, intervals: ['5m', '1D'], text: 'Target', textAlign: 'center' });
+    store().updateDrawing('AAPL', 'a', { hidden: undefined, intervals: undefined, text: '' });
+    const clean = selectDrawings(store())[0];
+    expect(clean).not.toHaveProperty('hidden');
+    expect(clean).not.toHaveProperty('intervals');
+    expect(clean).not.toHaveProperty('text');
+  });
+});
+
 describe('undo and redo', () => {
   it('walks back and forth through drawing edits', () => {
     const a = line();

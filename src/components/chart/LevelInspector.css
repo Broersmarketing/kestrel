@@ -1,0 +1,172 @@
+/* Toolbar of a horizontal level or ray, and its settings dialog. */
+.k-level__btn {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-1);
+  flex: none;
+  min-inline-size: var(--control-h);
+  block-size: var(--control-h);
+  padding: 0 var(--space-1);
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: var(--text-xs);
+  cursor: pointer;
+}
+.k-level__btn::before {
+  content: '';
+  position: absolute;
+  inset: min(0px, calc((100% - var(--hit-min)) / 2));
+}
+.k-level__btn:hover,
+.k-level__btn[aria-expanded='true'] {
+  background: var(--bg-hover);
+}
+.k-level__btn:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 1px;
+}
+.k-level__btn--wide {
+  padding-inline: var(--space-2);
+}
+.k-level__btn[data-active] {
+  color: var(--accent);
+}
+/* The colour of the pen or the text, under its icon. */
+.k-level__bar {
+  position: absolute;
+  inset-inline: 5px;
+  inset-block-end: 2px;
+  block-size: 3px;
+  border-radius: var(--radius-pill);
+  background: var(--k-bar);
+  box-shadow: 0 0 0 1px var(--border);
+}
+.k-level__btn:has(.k-level__bar) {
+  padding-block-end: 4px;
+}
+
+.k-level__panel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  inline-size: min(280px, calc(100vw - 32px));
+  padding: var(--space-3);
+}
+.k-level__heading {
+  margin: 0;
+  color: var(--text);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-medium);
+}
+.k-level__note {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+  line-height: var(--leading-normal);
+}
+.k-level__error {
+  margin: 0;
+  color: var(--danger);
+  font-size: var(--text-xs);
+}
+.k-level__label {
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+}
+.k-level__field {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+.k-level__field > .k-level__label {
+  min-inline-size: 64px;
+}
+.k-level__list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.k-level__row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+.k-level__apply {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: var(--space-2);
+  min-inline-size: 0;
+  min-block-size: var(--control-h);
+  padding: 0 var(--space-2);
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: var(--text-xs);
+  text-align: start;
+  cursor: pointer;
+}
+.k-level__apply:hover {
+  background: var(--bg-hover);
+}
+.k-level__apply:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: -2px;
+}
+.k-level__name {
+  flex: 1;
+  min-inline-size: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.k-level__sample {
+  flex: none;
+  inline-size: 14px;
+  block-size: 14px;
+  border-radius: var(--radius-pill);
+  background: var(--k-swatch);
+  box-shadow: 0 0 0 1px var(--border-strong);
+}
+.k-level__form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+.k-level__choice {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+.k-level__choice .k-inspector__stroke {
+  inline-size: 28px;
+}
+.k-level__btn .k-inspector__stroke {
+  inline-size: 20px;
+}
+
+.k-level-dialog__section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding-block: var(--space-3);
+}
+.k-level-dialog__section + .k-level-dialog__section {
+  border-block-start: 1px solid var(--border);
+}
+.k-level-dialog__intervals {
+  margin: 0;
+  padding-inline: 0;
+  border: 0;
+}

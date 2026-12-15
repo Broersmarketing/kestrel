@@ -72,8 +72,9 @@ function drawLabel(
   text: string,
   x: number,
   y: number,
-  align: 'left' | 'right',
+  align: 'left' | 'center' | 'right',
   theme: DrawingLayerTheme,
+  color: string = theme.text,
 ): void {
   ctx.save();
   ctx.font = theme.font;
@@ -83,12 +84,12 @@ function drawLabel(
   const measured = ctx.measureText(text);
   const textWidth = measured && Number.isFinite(measured.width) ? measured.width : text.length * 6;
   const height = fontPx(theme.font) + 4;
-  const left = align === 'left' ? x - LABEL_PAD_X : x - textWidth - LABEL_PAD_X;
+  const left = align === 'left' ? x - LABEL_PAD_X : align === 'center' ? x - textWidth / 2 - LABEL_PAD_X : x - textWidth - LABEL_PAD_X;
   ctx.globalAlpha = LABEL_BACKGROUND_ALPHA;
   ctx.fillStyle = theme.background;
   ctx.fillRect(Math.round(left), Math.round(y - height / 2), Math.ceil(textWidth + LABEL_PAD_X * 2), height);
   ctx.globalAlpha = 1;
-  ctx.fillStyle = theme.text;
+  ctx.fillStyle = color;
   ctx.fillText(text, x, y);
   ctx.restore();
 }
@@ -127,20 +128,39 @@ function traceLine(ctx: CanvasRenderingContext2D, a: Pt, b: Pt, lineWidth: numbe
   }
 }
 
-/** Price label at the right end of a horizontal line: above it, or below when it hugs the top edge. */
-function drawPriceLabel(
+/** Whether a level's own text sits at the right end of its line, where its price label would be. */
+function textAtRightEnd(drawing: Drawing): boolean {
+  return drawing.text !== undefined && drawing.text !== '' && drawing.textAlign === 'right';
+}
+
+/**
+ * Labels of a horizontal line: its price at the right end (unless the drawing leaves it off), above
+ * the line or below it when it hugs the top edge or shares the right end with the line's text, and
+ * the line's text above it, from `left` to `right` (where the line is on screen).
+ */
+function drawLevelLabels(
   ctx: CanvasRenderingContext2D,
   y: number,
-  width: number,
+  left: number,
+  right: number,
   drawing: Drawing,
   theme: DrawingLayerTheme,
   formatPrice: PriceFormatter,
   lineWidth: number,
+  showPrice: boolean,
 ): void {
   const labelHeight = fontPx(theme.font) + 4;
   const offset = labelHeight / 2 + lineWidth / 2 + 2;
-  const labelY = y - offset - labelHeight / 2 < 0 ? y + offset : y - offset;
-  drawLabel(ctx, formatPrice(drawing.points[0].price), width - LABEL_EDGE_GAP, labelY, 'right', theme);
+  const above = y - offset - labelHeight / 2 >= 0;
+  if (showPrice) {
+    const below = !above || textAtRightEnd(drawing);
+    drawLabel(ctx, formatPrice(drawing.points[0].price), right - LABEL_EDGE_GAP, below ? y + offset : y - offset, 'right', theme);
+  }
+  const text = drawing.text;
+  if (text === undefined || text === '') return;
+  const align = drawing.textAlign ?? 'left';
+  const x = align === 'left' ? left + LABEL_EDGE_GAP : align === 'right' ? right - LABEL_EDGE_GAP : (left + right) / 2;
+  drawLabel(ctx, text, x, above ? y - offset : y + offset, align, theme, drawing.textColor ?? theme.text);
 }
 
 function paintShape(
@@ -171,7 +191,7 @@ function paintShape(
         lineWidth,
         halo,
       );
-      drawPriceLabel(ctx, y, shape.width, drawing, theme, formatPrice, lineWidth);
+      drawLevelLabels(ctx, y, 0, shape.width, drawing, theme, formatPrice, lineWidth, drawing.hidePrice !== true);
       return;
     }
     case 'hray': {
@@ -186,7 +206,10 @@ function paintShape(
         lineWidth,
         halo,
       );
-      if (shape.a.x < shape.width - LABEL_EDGE_GAP) drawPriceLabel(ctx, y, shape.width, drawing, theme, formatPrice, lineWidth);
+      // The labels need room: a ray that starts at the right edge has none.
+      if (shape.a.x < shape.width - LABEL_EDGE_GAP) {
+        drawLevelLabels(ctx, y, Math.max(shape.a.x, 0), shape.width, drawing, theme, formatPrice, lineWidth, drawing.hidePrice !== true);
+      }
       return;
     }
     case 'vline': {

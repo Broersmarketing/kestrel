@@ -16,6 +16,8 @@ import {
   MAX_IMAGE_SIZE,
   MAX_PATTERN_BARS,
   MIN_IMAGE_SIZE,
+  TEXT_ALIGNS,
+  isLevelType,
   maxPoints,
   requiredPoints,
 } from '../chart/drawings/types';
@@ -88,6 +90,16 @@ export function defaultSymbol(): string {
   return findSymbol(DEFAULT_SYMBOL)?.symbol ?? symbolUniverse()[0]?.symbol ?? DEFAULT_SYMBOL;
 }
 
+/**
+ * The intervals a drawing is limited to, in interval order. Anything else (not a list, no valid
+ * interval, or every interval) means "all of them" and gives null.
+ */
+export function sanitizeIntervals(raw: unknown): Interval[] | null {
+  if (!Array.isArray(raw)) return null;
+  const kept = INTERVALS.filter((interval) => raw.includes(interval));
+  return kept.length === 0 || kept.length === INTERVALS.length ? null : kept;
+}
+
 /** A complete drawing style from untrusted input; each invalid field takes its value from `fallback`. */
 export function sanitizeDrawingStyle(raw: unknown, fallback: DrawingStyle = DEFAULT_DRAWING_STYLE): DrawingStyle {
   const source = isRecord(raw) ? raw : {};
@@ -149,6 +161,15 @@ export function sanitizeDrawing(raw: unknown): Drawing | null {
   const drawing: Drawing = { id: raw.id, type, points, ...style };
   if (raw.locked === true) drawing.locked = true;
   if (DRAWING_TOOL_META[type].text !== undefined && typeof raw.text === 'string') drawing.text = raw.text.slice(0, MAX_DRAWING_TEXT);
+  if (isLevelType(type)) {
+    if (typeof raw.text === 'string' && raw.text !== '') drawing.text = raw.text.slice(0, MAX_DRAWING_TEXT);
+    if (isCssColor(raw.textColor)) drawing.textColor = raw.textColor.trim();
+    if (raw.textAlign === 'center' || raw.textAlign === 'right') drawing.textAlign = oneOf(raw.textAlign, TEXT_ALIGNS, 'left');
+    if (raw.hidePrice === true) drawing.hidePrice = true;
+  }
+  if (raw.hidden === true) drawing.hidden = true;
+  const intervals = sanitizeIntervals(raw.intervals);
+  if (intervals) drawing.intervals = intervals;
   if (type === 'image') {
     if (isPictureId(raw.image)) drawing.image = raw.image;
     if (typeof raw.size === 'number' && Number.isFinite(raw.size)) drawing.size = clamp(Math.round(raw.size), MIN_IMAGE_SIZE, MAX_IMAGE_SIZE);

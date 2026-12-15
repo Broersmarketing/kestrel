@@ -42,6 +42,11 @@ interface ToolsPreferences {
   favoritesBarOpen: boolean;
   /** Null until the bar is dragged: it then sits at its default spot (top centre). */
   favoritesBarPosition: BarPosition | null;
+  /**
+   * Null until the toolbar of the selected drawing is dragged: it then stays at that spot for
+   * every drawing, instead of its default spot (top right, moving out of the way while drawing).
+   */
+  drawingToolbarPosition: BarPosition | null;
   /** The tool each rail group shows: the one last used from that group. */
   groupTools: Record<DrawingToolGroup, DrawingType>;
   /** Stay in drawing mode: a finished drawing leaves its tool armed for the next one. */
@@ -59,6 +64,8 @@ export interface ToolsState extends ToolsPreferences {
   toggleFavoritesBar(): void;
   /** Null puts the bar back at its default spot. Non-finite values are ignored. */
   setFavoritesBarPosition(position: BarPosition | null): void;
+  /** Null puts the drawing toolbar back at its default spot. Non-finite values are ignored. */
+  setDrawingToolbarPosition(position: BarPosition | null): void;
   /** Makes `type` the tool its rail group shows. View tools belong to no group and are ignored. */
   rememberGroupTool(type: DrawingType): void;
   toggleKeepDrawing(): void;
@@ -79,6 +86,7 @@ const DEFAULT_PREFERENCES: ToolsPreferences = {
   favorites: [...DEFAULT_FAVORITES],
   favoritesBarOpen: true,
   favoritesBarPosition: null,
+  drawingToolbarPosition: null,
   groupTools: { ...DEFAULT_GROUP_TOOLS },
   keepDrawing: false,
   lockAllDrawings: false,
@@ -115,6 +123,7 @@ export function sanitizeToolsPreferences(raw: unknown, fallback: ToolsPreference
     favorites: Array.isArray(source.favorites) ? orderFavorites(source.favorites) : [...fallback.favorites],
     favoritesBarOpen: asBoolean(source.favoritesBarOpen, fallback.favoritesBarOpen),
     favoritesBarPosition: source.favoritesBarPosition === undefined ? fallback.favoritesBarPosition : sanitizePosition(source.favoritesBarPosition),
+    drawingToolbarPosition: source.drawingToolbarPosition === undefined ? fallback.drawingToolbarPosition : sanitizePosition(source.drawingToolbarPosition),
     groupTools: sanitizeGroupTools(source.groupTools, fallback.groupTools),
     keepDrawing: asBoolean(source.keepDrawing, fallback.keepDrawing),
     lockAllDrawings: asBoolean(source.lockAllDrawings, fallback.lockAllDrawings),
@@ -151,6 +160,14 @@ export const useToolsStore = create<ToolsState>()(
         const clean = sanitizePosition(position);
         if (clean) set({ favoritesBarPosition: clean });
       },
+      setDrawingToolbarPosition(position) {
+        if (position === null) {
+          if (get().drawingToolbarPosition !== null) set({ drawingToolbarPosition: null });
+          return;
+        }
+        const clean = sanitizePosition(position);
+        if (clean) set({ drawingToolbarPosition: clean });
+      },
       rememberGroupTool(type) {
         const group = DRAWING_TOOL_META[type]?.group;
         if (!group || get().groupTools[group] === type) return;
@@ -172,6 +189,7 @@ export const useToolsStore = create<ToolsState>()(
         favorites: state.favorites,
         favoritesBarOpen: state.favoritesBarOpen,
         favoritesBarPosition: state.favoritesBarPosition,
+        drawingToolbarPosition: state.drawingToolbarPosition,
         groupTools: state.groupTools,
         keepDrawing: state.keepDrawing,
         lockAllDrawings: state.lockAllDrawings,

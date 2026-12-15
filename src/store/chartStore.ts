@@ -10,7 +10,10 @@ import { persist } from 'zustand/middleware';
 import type { ChartType } from '../chart/types';
 import { CHART_TYPES } from '../chart/types';
 import type { Drawing, DrawingStyle, DrawingTool } from '../chart/drawings/types';
+import type { StackMove } from '../chart/drawings/edit';
+import { moveInStack } from '../chart/drawings/edit';
 import { DRAWING_TYPES } from '../chart/drawings/types';
+import { uid } from '../lib/id';
 import type { IndicatorInstance, IndicatorParamValue, IndicatorType } from '../indicators/types';
 import type { Interval, RangePreset } from '../types';
 import { INTERVALS } from '../types';
@@ -139,6 +142,18 @@ export interface ChartState extends ChartData {
   /** Patches one drawing. The result is validated (line width clamped to 1..4, points checked). */
   updateDrawing(symbol: string, id: string, patch: DrawingPatch): ActionResult;
   removeDrawing(symbol: string, id: string): void;
+  /**
+   * Adds `drawing` on top of the others on `symbol`, under a new id (the drawing's own is not
+   * used, so a copy never repeats one). On the charted symbol the new drawing becomes the
+   * selection. Fails for an unknown symbol, an invalid drawing, or when the symbol is full.
+   */
+  addDrawing(symbol: string, drawing: Drawing): ActionResult<{ id: string }>;
+  /**
+   * Moves a drawing in the stacking order (the last drawing of the list is on top). 'forward'
+   * and 'backward' pass the next drawing shown on the current interval. Does nothing, and adds
+   * no undo step, when the drawing is already as far as it can go.
+   */
+  moveDrawing(symbol: string, id: string, move: StackMove): void;
   /** Removes every drawing on `symbol`. */
   clearDrawings(symbol: string): void;
   /** Updates the style for new drawings and also restyles the selected drawing, if there is one. */
@@ -463,6 +478,32 @@ export const useChartStore = create<ChartState>()(
             withDrawings(state.drawingsBySymbol, info.symbol, current.filter((drawing) => drawing.id !== id)),
             state.selectedDrawingId === id ? { selectedDrawingId: null } : {},
           );
+        },
+
+        addDrawing(symbol, drawing) {
+          const info = findSymbol(symbol);
+          if (!info) return fail('Drawings can only be saved for a known symbol.');
+          const state = get();
+          const current = state.drawingsBySymbol[info.symbol] ?? NO_DRAWINGS;
+          if (current.length >= MAX_DRAWINGS_PER_SYMBOL) {
+            return fail(`A chart can hold up to ${MAX_DRAWINGS_PER_SYMBOL} drawings per symbol. Remove some to add more.`);
+          }
+          const clean = sanitizeDrawing({ ...drawing, id: uid('drw') });
+          if (!clean) return fail('That drawing is not valid.');
+          commitDrawings(
+            withDrawings(state.drawingsBySymbol, info.symbol, [...current, clean]),
+            info.symbol === state.symbol ? { selectedDrawingId: clean.id } : {},
+          );
+          return ok({ id: clean.id });
+        },
+
+        moveDrawing(symbol, id, move) {
+          const info = findSymbol(symbol);
+          const state = get();
+          const current = info ? state.drawingsBySymbol[info.symbol] : undefined;
+          if (!info || !current) return;
+          const next = moveInStack(current, id, move, state.interval);
+          if (next) commitDrawings(withDrawings(state.drawingsBySymbol, info.symbol, next));
         },
 
         clearDrawings(symbol) {

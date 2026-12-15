@@ -1,5 +1,5 @@
-import { cloneElement, createContext, useContext, useMemo, useRef } from 'react';
-import type { HTMLAttributes, KeyboardEvent, MouseEvent, PointerEvent as ReactPointerEvent, ReactElement, ReactNode } from 'react';
+import { cloneElement, createContext, useContext, useMemo, useRef, useState } from 'react';
+import type { HTMLAttributes, KeyboardEvent, MouseEvent, PointerEvent as ReactPointerEvent, ReactElement, ReactNode, Ref } from 'react';
 import { cx } from './cx';
 import { composeHandlers, focusAndReveal, focusElement, mergeRefs } from './dom';
 import { ariaKeyShortcut, formatHotkey, isApplePlatform } from './hooks/hotkeys';
@@ -76,7 +76,8 @@ export function Menu({ trigger, anchor, label, open: openProp, defaultOpen = fal
 
   const handleKeyDown = (event: KeyboardEvent<HTMLDivElement>): void => {
     const menu = menuRef.current;
-    if (!menu) return;
+    // Keys pressed in a submenu bubble here through the portal; they are the submenu's own.
+    if (!menu || !(event.target instanceof Node) || !menu.contains(event.target)) return;
     const items = enabledItems(menu);
     const current = items.indexOf(document.activeElement as HTMLElement);
     const move = (index: number): void => {
@@ -196,9 +197,10 @@ interface MenuItemBaseProps extends Omit<HTMLAttributes<HTMLDivElement>, 'onSele
   inset?: boolean;
   closeOnSelect: boolean;
   onSelect?: () => void;
+  ref?: Ref<HTMLDivElement>;
 }
 
-function MenuItemBase({ role, checked, icon, shortcut, destructive, disabled, inset, closeOnSelect, onSelect, className, children, onClick, onPointerMove, ...rest }: MenuItemBaseProps) {
+function MenuItemBase({ ref, role, checked, icon, shortcut, destructive, disabled, inset, closeOnSelect, onSelect, className, children, onClick, onPointerMove, ...rest }: MenuItemBaseProps) {
   const menu = useContext(MenuContext);
   const checkable = role !== 'menuitem';
 
@@ -223,6 +225,7 @@ function MenuItemBase({ role, checked, icon, shortcut, destructive, disabled, in
 
   return (
     <div
+      ref={ref}
       role={role}
       tabIndex={-1}
       aria-checked={checkable ? Boolean(checked) : undefined}
@@ -326,4 +329,70 @@ export function MenuGroup({ label, className, children, ...rest }: MenuGroupProp
 /** A hairline between sections of a menu (`role="separator"`). */
 export function MenuSeparator({ className, ...rest }: HTMLAttributes<HTMLDivElement>) {
   return <div role="separator" className={cx('k-menu__separator', className)} {...rest} />;
+}
+
+/** Props for {@link MenuSubmenu}. */
+export interface MenuSubmenuProps {
+  /** Text of the item, and the accessible name of the submenu it opens. */
+  label: string;
+  /** Leading icon. */
+  icon?: IconName;
+  disabled?: boolean;
+  /** MenuItem, MenuRadioItem, MenuCheckboxItem, MenuGroup and MenuSeparator elements. */
+  children: ReactNode;
+}
+
+/**
+ * An item that opens another menu beside it (`aria-haspopup="menu"`): on click, Enter, Space or
+ * ArrowRight. ArrowLeft or Escape closes the submenu and returns to the item. Choosing an item of
+ * the submenu closes the whole menu, unless that item keeps menus open (a checkbox item does).
+ */
+export function MenuSubmenu({ label, icon, disabled, children }: MenuSubmenuProps) {
+  const parent = useContext(MenuContext);
+  const [open, setOpen] = useState(false);
+  const itemRef = useRef<HTMLDivElement | null>(null);
+
+  return (
+    <>
+      <MenuItemBase
+        ref={itemRef}
+        role="menuitem"
+        aria-haspopup="menu"
+        aria-expanded={open}
+        icon={icon}
+        inset={!icon}
+        disabled={disabled}
+        closeOnSelect={false}
+        onSelect={() => setOpen(true)}
+        onKeyDown={(event) => {
+          if (event.key !== 'ArrowRight' || disabled) return;
+          event.preventDefault();
+          setOpen(true);
+        }}
+      >
+        {label}
+        <Icon name="chevron-right" size={14} className="k-menu__submenu-icon" />
+      </MenuItemBase>
+      {open ? (
+        <Menu
+          anchor={itemRef}
+          open
+          onOpenChange={setOpen}
+          label={label}
+          placement="right-start"
+          className="k-menu--submenu"
+        >
+          {/* Items close the menu they are in, which is this one unless they are told otherwise. */}
+          <MenuContext.Provider value={parent}>
+            <div role="presentation" onKeyDown={(event) => {
+              if (event.key !== 'ArrowLeft') return;
+              event.preventDefault();
+              event.stopPropagation();
+              setOpen(false);
+            }}>{children}</div>
+          </MenuContext.Provider>
+        </Menu>
+      ) : null}
+    </>
+  );
 }

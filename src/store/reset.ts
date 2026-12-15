@@ -4,6 +4,7 @@
 import { resetAlertsStore } from './alertsStore';
 import { resetChartPrefsStore } from './chartPrefsStore';
 import { resetChartStore } from './chartStore';
+import { resetDrawingTemplatesStore } from './drawingTemplatesStore';
 import { resetLayoutStore } from './layoutStore';
 import { forgetKeptListings } from './market';
 import { resetPictureStore } from './pictureStore';
@@ -30,6 +31,7 @@ export function resetAllData(): void {
   resetToolsStore();
   resetChartPrefsStore();
   resetAlertsStore();
+  resetDrawingTemplatesStore();
   resetPictureStore();
   // Last: resetting the stores re-persists their defaults, which this then removes.
   clearPersistedData();

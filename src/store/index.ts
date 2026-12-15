@@ -70,6 +70,19 @@ export {
 } from './chartPrefsStore';
 export type { ChartPrefsState } from './chartPrefsStore';
 
+/* Drawing templates */
+export {
+  MAX_DRAWING_TEMPLATES,
+  MAX_TEMPLATE_NAME,
+  lookOf,
+  lookPatch,
+  resetDrawingTemplatesStore,
+  sanitizeTemplates,
+  templatesOf,
+  useDrawingTemplatesStore,
+} from './drawingTemplatesStore';
+export type { DrawingLook, DrawingTemplate, DrawingTemplatesState } from './drawingTemplatesStore';
+
 /* Price alerts */
 export {
   ALERT_CONDITIONS,

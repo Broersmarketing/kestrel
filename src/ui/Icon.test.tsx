@@ -12,6 +12,7 @@ const REQUIRED = [
   'tool-crossLine', 'tool-gannSquareFixed', 'tool-barsPattern', 'tool-ghostFeed', 'tool-sector', 'tool-fixedRangeVolumeProfile',
   'tool-anchoredVolumeProfile', 'tool-arrowMarker', 'tool-pin', 'tool-table', 'tool-image', 'tool-post', 'tool-idea', 'tool-measure',
   'tool-zoomArea', 'pencil-lock',
+  'templates', 'pencil', 'text-t', 'hex-settings', 'alarm-plus', 'layers', 'clone',
 ];
 
 describe('Icon', () => {

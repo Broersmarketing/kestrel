@@ -171,6 +171,13 @@ export const ICON_NAMES = [
   'fullscreen-exit',
   'camera',
   'download',
+  'templates',
+  'pencil',
+  'text-t',
+  'hex-settings',
+  'alarm-plus',
+  'layers',
+  'clone',
 ] as const;
 
 /** Name of an icon in the Kestrel set. */
@@ -485,6 +492,40 @@ export const ICON_SHAPES: Record<IconName, ReactNode> = {
     </>
   ),
   bell: <path d="M6.5 16.5V11a5.5 5.5 0 0111 0v5.5l1.5 2H5zM10 20.5a2.2 2.2 0 004 0" />,
+  templates: (
+    <>
+      <rect x="4" y="4" width="6.5" height="6.5" rx="1.5" />
+      <rect x="13.5" y="4" width="6.5" height="6.5" rx="1.5" />
+      <rect x="4" y="13.5" width="6.5" height="6.5" rx="1.5" />
+      <path d="M16.75 13.5v6.5M13.5 16.75H20" />
+    </>
+  ),
+  pencil: <path d="M4.5 19.5l1.2-4.2L15.8 5.2a2.1 2.1 0 013 3L8.7 18.3zM13.5 7.5l3 3" />,
+  'text-t': <path d="M6 5.5h12M12 5.5V19M9.5 19h5" />,
+  'hex-settings': (
+    <>
+      <path d="M8 4h8l4.5 8-4.5 8H8L3.5 12z" />
+      <circle cx="12" cy="12" r="2.8" />
+    </>
+  ),
+  'alarm-plus': (
+    <>
+      <circle cx="11" cy="13" r="7" />
+      <path d="M11 9.5V13l2.4 1.6M4 5.2l3-2.2M18 5.2L15 3M19 15.5v5M16.5 18H21.5" />
+    </>
+  ),
+  layers: (
+    <>
+      <path d="M12 4l8.5 4.5L12 13 3.5 8.5z" />
+      <path d="M3.5 12.5L12 17l8.5-4.5M3.5 16L12 20.5 20.5 16" />
+    </>
+  ),
+  clone: (
+    <>
+      <rect x="9" y="9" width="11" height="11" rx="2" />
+      <path d="M15 9V6.5A1.5 1.5 0 0013.5 5h-7A1.5 1.5 0 005 6.5v7A1.5 1.5 0 006.5 15H9" />
+    </>
+  ),
   external: <path d="M13.5 4.5h6v6M19.5 4.5L11 13M17.5 14v4A1.5 1.5 0 0116 19.5H6A1.5 1.5 0 014.5 18V8A1.5 1.5 0 016 6.5h4" />,
   compare: (
     <>

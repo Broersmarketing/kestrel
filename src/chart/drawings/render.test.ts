@@ -126,6 +126,53 @@ describe('renderDrawing', () => {
     expect(Number(text?.args[2])).toBeGreaterThan(3);
   });
 
+  it('writes the text of a level above its line, at the left end, in its own colour', () => {
+    const fake = makeCtx();
+    renderDrawing(fake.ctx, fixture('hline', { lineWidth: 1, text: 'Support', textColor: '#00ff00' }), coords, TEST_THEME, fmt);
+    const texts = fake.calls.filter((c) => c.name === 'fillText');
+    const label = texts.find((c) => c.args[0] === 'Support');
+    expect(label?.args[1]).toBe(6);
+    expect(Number(label?.args[2])).toBeLessThan(120);
+    expect(fake.assigned('fillStyle')).toContain('#00ff00');
+    expect(texts.find((c) => c.args[0] === '170.00')?.args[1]).toBe(794);
+  });
+
+  it('puts the text of a level in the middle or at the right end, and the price below it when they would meet', () => {
+    const middle = makeCtx();
+    renderDrawing(middle.ctx, fixture('hline', { text: 'Mid', textAlign: 'center' }), coords, TEST_THEME, fmt);
+    expect(middle.calls.find((c) => c.name === 'fillText' && c.args[0] === 'Mid')?.args[1]).toBe(400);
+    expect(middle.assigned('textAlign')).toContain('center');
+
+    const right = makeCtx();
+    renderDrawing(right.ctx, fixture('hline', { text: 'Right', textAlign: 'right' }), coords, TEST_THEME, fmt);
+    const text = right.calls.find((c) => c.name === 'fillText' && c.args[0] === 'Right');
+    const price = right.calls.find((c) => c.name === 'fillText' && c.args[0] === '170.00');
+    expect(text?.args[1]).toBe(794);
+    expect(Number(price?.args[2])).toBeGreaterThan(120);
+    expect(Number(text?.args[2])).toBeLessThan(120);
+  });
+
+  it('leaves the price off when the drawing says so, but still writes the text', () => {
+    const fake = makeCtx();
+    renderDrawing(fake.ctx, fixture('hline', { hidePrice: true, text: 'Only text' }), coords, TEST_THEME, fmt);
+    expect(fake.calls.filter((c) => c.name === 'fillText').map((c) => c.args[0])).toEqual(['Only text']);
+    const bare = makeCtx();
+    renderDrawing(bare.ctx, fixture('hline', { hidePrice: true }), coords, TEST_THEME, fmt);
+    expect(bare.count('fillText')).toBe(0);
+  });
+
+  it('writes the text of a ray from where it starts', () => {
+    const fake = makeCtx();
+    renderDrawing(fake.ctx, fixture('hray', { text: 'From here' }), coords, TEST_THEME, fmt);
+    expect(fake.calls.find((c) => c.name === 'fillText' && c.args[0] === 'From here')?.args[1]).toBe(156);
+  });
+
+  it('writes no text on a drawing that is not a level', () => {
+    const fake = makeCtx();
+    renderDrawing(fake.ctx, fixture('trendline', { text: 'Nope' }), coords, TEST_THEME, fmt);
+    expect(fake.calls.some((c) => c.name === 'fillText' && c.args[0] === 'Nope')).toBe(false);
+  });
+
   it('aligns a vertical line and spans the full height', () => {
     const fake = makeCtx();
     renderDrawing(fake.ctx, fixture('vline', { lineWidth: 1 }), coords, TEST_THEME, fmt);

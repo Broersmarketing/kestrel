@@ -12,7 +12,8 @@ export {
   SNAP_RADIUS_TOUCH,
 } from './layer';
 export { describeDrawing } from './describe';
-export { createDrawing, isDegenerate, nudgeDrawing, roundToTick, tickDecimals } from './edit';
+export { canMoveInStack, copyDrawing, createDrawing, isDegenerate, moveInStack, nudgeDrawing, roundToTick, tickDecimals, withHiddenDrawings } from './edit';
+export type { StackMove } from './edit';
 export { FIB_LEVELS, HANDLE_RADIUS, fibLevels, handlePositions, hitTestDrawing } from './geometry';
 export type { DrawingHit, FibLevelPrice, Pt } from './geometry';
 export { dashPattern, fibLabel, renderDrawing, renderHandles } from './render';

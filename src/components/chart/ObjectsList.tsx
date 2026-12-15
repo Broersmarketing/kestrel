@@ -1,10 +1,11 @@
 import { useEffect, useRef } from 'react';
 import { describeDrawing } from '../../chart/drawings';
-import { DRAWING_TOOL_META } from '../../chart/drawings/types';
+import { DRAWING_TOOL_META, isDrawingShown } from '../../chart/drawings/types';
 import { getSymbol } from '../../data';
 import { formatBarTime, formatPrice } from '../../lib/format';
 import { selectDrawings, useChartStore } from '../../store';
 import { Button, EmptyState, Icon, IconButton } from '../../ui';
+import { setDrawingHidden } from './lib/drawingActions';
 import { TOOL_ICONS, showDrawings } from './lib/drawingCommands';
 
 /** Props for {@link ObjectsList}. */
@@ -93,10 +94,11 @@ export function ObjectsList({ onClose, onDraw }: ObjectsListProps) {
           {drawings.map((drawing, index) => {
             const selected = drawing.id === selectedId;
             const locked = drawing.locked === true;
+            const hidden = drawing.hidden === true;
             const description = describe(drawing);
             const typeLabel = DRAWING_TOOL_META[drawing.type].label;
             return (
-              <li key={drawing.id} className="k-objects__row" data-selected={selected ? '' : undefined}>
+              <li key={drawing.id} className="k-objects__row" data-selected={selected ? '' : undefined} data-hidden={hidden || !isDrawingShown(drawing, interval) ? '' : undefined}>
                 <button
                   type="button"
                   className="k-objects__select"
@@ -106,6 +108,13 @@ export function ObjectsList({ onClose, onDraw }: ObjectsListProps) {
                   <Icon name={TOOL_ICONS[drawing.type]} size={16} />
                   <span className="k-objects__text">{description}</span>
                 </button>
+                <IconButton
+                  size="sm"
+                  icon={hidden ? 'eye-off' : 'eye'}
+                  label={`Hide ${typeLabel.toLowerCase()}`}
+                  pressed={hidden}
+                  onClick={() => setDrawingHidden(drawing, !hidden)}
+                />
                 <IconButton
                   size="sm"
                   icon={locked ? 'lock' : 'unlock'}

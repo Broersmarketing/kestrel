@@ -296,6 +296,24 @@ export interface DrawingPoint {
 
 export type LineStyle = 'solid' | 'dashed' | 'dotted';
 
+/** Where a label sits along its line. */
+export type TextAlign = 'left' | 'center' | 'right';
+export const TEXT_ALIGNS: readonly TextAlign[] = ['left', 'center', 'right'];
+
+/** The tools whose line carries a label of its own and a price: they get the level toolbar. */
+export const LEVEL_TYPES: readonly DrawingType[] = ['hline', 'hray'];
+
+/** Whether drawings of `type` are a horizontal level (they can carry text on the line and show their price). */
+export function isLevelType(type: DrawingType): boolean {
+  return LEVEL_TYPES.includes(type);
+}
+
+/** Whether the chart shows `drawing` while it is on `interval`: not hidden, and not limited to other intervals. */
+export function isDrawingShown(drawing: Pick<Drawing, 'hidden' | 'intervals'>, interval: string): boolean {
+  if (drawing.hidden === true) return false;
+  return drawing.intervals === undefined || drawing.intervals.includes(interval);
+}
+
 /** Serialisable. Stored per symbol in chart state and in saved layouts. */
 export interface Drawing {
   id: string;
@@ -315,6 +333,21 @@ export interface Drawing {
    * line and what it says on the rest; an idea its title on the first line.
    */
   text?: string;
+  /**
+   * Horizontal level and ray: a label drawn on the line (at most MAX_DRAWING_TEXT characters),
+   * its colour (the chart's text colour when absent) and where along the line it sits (left when absent).
+   */
+  textColor?: string;
+  textAlign?: TextAlign;
+  /** Horizontal level and ray: leave the price label off the line. */
+  hidePrice?: boolean;
+  /** Kept but not shown on the chart, until it is shown again. */
+  hidden?: boolean;
+  /**
+   * The intervals it is shown on (see `INTERVALS`), in interval order. Absent: shown on all of them.
+   * It is never empty, and never lists every interval.
+   */
+  intervals?: string[];
   /** Image tool: the id of its picture (see `pictureId`). The picture itself is kept by the app's picture store. */
   image?: string;
   /** Image tool: width on screen in CSS px (MIN_IMAGE_SIZE..MAX_IMAGE_SIZE). */

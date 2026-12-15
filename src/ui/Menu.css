@@ -87,3 +87,13 @@
 .k-popover--sheet .k-menu__item {
   min-block-size: var(--row-h);
 }
+.k-menu__submenu-icon {
+  flex: none;
+  margin-inline-start: auto;
+  color: var(--text-muted);
+}
+.k-menu__item:has(.k-menu__submenu-icon) .k-menu__label {
+  display: flex;
+  align-items: center;
+  flex: 1;
+}

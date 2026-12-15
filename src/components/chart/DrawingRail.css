@@ -260,3 +260,7 @@
   font-size: var(--text-xs);
   font-weight: var(--weight-bold);
 }
+/* A drawing that is hidden, or not shown on this interval, is listed but dimmed. */
+.k-objects__row[data-hidden] .k-objects__select {
+  color: var(--text-faint);
+}

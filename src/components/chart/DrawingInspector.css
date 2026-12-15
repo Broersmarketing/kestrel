@@ -215,3 +215,31 @@
   outline: 2px solid var(--focus-ring);
   outline-offset: 0;
 }
+
+/* The grip at the start of the floating toolbar: drag it to move the toolbar. */
+.k-inspector__grip {
+  display: grid;
+  flex: none;
+  place-items: center;
+  inline-size: 18px;
+  block-size: var(--control-h);
+  margin-inline-start: calc(var(--space-1) * -1);
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-muted);
+  cursor: grab;
+  touch-action: none;
+}
+.k-inspector__grip:hover {
+  background: var(--bg-hover);
+  color: var(--text);
+}
+.k-inspector__grip:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: -2px;
+}
+.k-inspector[data-dragging] .k-inspector__grip {
+  cursor: grabbing;
+}

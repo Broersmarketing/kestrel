@@ -35,6 +35,18 @@ describe('toolsStore', () => {
     expect(state().favoritesBarPosition).toEqual({ x: 10, y: 21 });
   });
 
+  it('remembers where the drawing toolbar was moved to, and forgets it on request', () => {
+    expect(state().drawingToolbarPosition).toBeNull();
+    state().setDrawingToolbarPosition({ x: Number.POSITIVE_INFINITY, y: 4 });
+    expect(state().drawingToolbarPosition).toBeNull();
+    state().setDrawingToolbarPosition({ x: 40.2, y: 60.7 });
+    expect(state().drawingToolbarPosition).toEqual({ x: 40, y: 61 });
+    expect(JSON.parse(localStorage.getItem('kestrel:tools') ?? '{}').state.drawingToolbarPosition).toEqual({ x: 40, y: 61 });
+    expect(sanitizeToolsPreferences({ drawingToolbarPosition: { x: 'a', y: 1 } }).drawingToolbarPosition).toBeNull();
+    state().setDrawingToolbarPosition(null);
+    expect(state().drawingToolbarPosition).toBeNull();
+  });
+
   it('remembers staying in drawing mode and locking all drawings', () => {
     expect(state().keepDrawing).toBe(false);
     expect(state().lockAllDrawings).toBe(false);

@@ -5,7 +5,7 @@
  */
 import { uid } from '../../lib/id';
 import type { CoordSpace, Drawing, DrawingPoint, DrawingStyle, DrawingType } from './types';
-import { DRAWING_TOOL_META, MAX_DRAWING_TEXT, maxPoints } from './types';
+import { DRAWING_TOOL_META, MAX_DRAWING_TEXT, isDrawingShown, maxPoints } from './types';
 
 /** Horizontal arrow-key step in px when the host does not supply `CoordSpace.barStep`. */
 export const FALLBACK_NUDGE_PX = 8;
@@ -235,4 +235,81 @@ export function nudgeDrawing(drawing: Drawing, coords: CoordSpace, bars: number,
   });
   if (pointsEqual(points, drawing.points)) return drawing;
   return { ...drawing, points };
+}
+
+/** How far a copy is moved from its original so it can be told apart, as a share of its prices. */
+export const COPY_PRICE_OFFSET = 0.005;
+
+/**
+ * A copy of `drawing` under a new id, moved up by half a percent so that it does not hide its
+ * original (a copied horizontal level would otherwise lie exactly on the first). It is not
+ * locked or hidden, and keeps every other property.
+ */
+export function copyDrawing(drawing: Drawing): Drawing {
+  const copy: Drawing = {
+    ...drawing,
+    id: uid('drw'),
+    points: drawing.points.map((point) => ({ time: point.time, price: point.price + Math.abs(point.price) * COPY_PRICE_OFFSET })),
+  };
+  delete copy.locked;
+  delete copy.hidden;
+  return copy;
+}
+
+/**
+ * The list the store keeps after the chart reported `edited`, the list of the drawings it was
+ * given. The chart is only given the drawings shown on `interval`, so the ones left out are put
+ * back where they were: after the drawing that came before them.
+ */
+export function withHiddenDrawings(stored: readonly Drawing[], edited: readonly Drawing[], interval: string): Drawing[] {
+  const out = [...edited];
+  stored.forEach((drawing, index) => {
+    if (isDrawingShown(drawing, interval)) return;
+    let at = 0;
+    for (let before = index - 1; before >= 0; before -= 1) {
+      const found = out.findIndex((entry) => entry.id === stored[before].id);
+      if (found !== -1) {
+        at = found + 1;
+        break;
+      }
+    }
+    out.splice(at, 0, drawing);
+  });
+  return out;
+}
+
+/** Where a drawing goes in the stacking order, which is the order of the list: the last is on top. */
+export type StackMove = 'front' | 'back' | 'forward' | 'backward';
+
+/**
+ * The list with the drawing `id` moved in the stacking order. 'forward' and 'backward' pass the
+ * next drawing that is shown on `interval` (one that is not shown cannot be in the way). Returns
+ * null when there is nothing to move: the drawing is missing, or already as far as it can go.
+ */
+export function moveInStack(drawings: readonly Drawing[], id: string, move: StackMove, interval: string): Drawing[] | null {
+  const from = drawings.findIndex((drawing) => drawing.id === id);
+  if (from === -1) return null;
+  const shown = (index: number): boolean => index === from || isDrawingShown(drawings[index], interval);
+  let to = from;
+  if (move === 'front') to = drawings.length - 1;
+  else if (move === 'back') to = 0;
+  else {
+    const step = move === 'forward' ? 1 : -1;
+    for (let index = from + step; index >= 0 && index < drawings.length; index += step) {
+      if (shown(index)) {
+        to = index;
+        break;
+      }
+    }
+  }
+  if (to === from) return null;
+  const next = [...drawings];
+  const [moved] = next.splice(from, 1);
+  next.splice(to, 0, moved);
+  return next;
+}
+
+/** Whether `moveInStack` would move the drawing. */
+export function canMoveInStack(drawings: readonly Drawing[], id: string, move: StackMove, interval: string): boolean {
+  return moveInStack(drawings, id, move, interval) !== null;
 }

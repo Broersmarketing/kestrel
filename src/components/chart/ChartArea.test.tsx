@@ -715,6 +715,35 @@ describe('ChartArea: drawings', () => {
     expect(screen.queryByRole('toolbar', { name: /Selected drawing/ })).not.toBeInTheDocument();
   });
 
+  it('keeps a hidden drawing, or one shown on other intervals only, away from the engine without losing it', async () => {
+    const user = userEvent.setup();
+    const chart = await renderLoaded();
+    const first = trendline('d1', dataLoads(chart)[0][0]);
+    const second = trendline('d2', dataLoads(chart)[0][0]);
+    const third = trendline('d3', dataLoads(chart)[0][0]);
+    emit(() => chart.emit('drawingsChange', [first, second, third], { kind: 'add', id: 'd3' }));
+
+    act(() => store().updateDrawing('AAPL', 'd2', { hidden: true }));
+    const hidden = selectDrawings(store())[1];
+    expect(chart.lastCall('setDrawings')).toEqual([[first, third]]);
+
+    // The engine only knows the two it was given; the hidden one keeps its place in the store.
+    emit(() => chart.emit('drawingsChange', [first], { kind: 'remove', id: 'd3' }));
+    expect(selectDrawings(store())).toEqual([first, hidden]);
+
+    // Limited to another interval: left out here too.
+    act(() => store().updateDrawing('AAPL', 'd1', { intervals: store().interval === '5m' ? ['1D'] : ['5m'] }));
+    expect(chart.lastCall('setDrawings')).toEqual([[]]);
+
+    // The drawings list still has both, and shows the hidden one again.
+    await user.click(within(rail()).getByRole('button', { name: 'Drawings list' }));
+    const list = await screen.findByRole('dialog', { name: 'Drawings on AAPL' });
+    expect(within(list).getAllByRole('listitem')).toHaveLength(2);
+    await user.click(within(list).getAllByRole('button', { name: /^Hide / })[1]);
+    expect(selectDrawings(store())[1]).not.toHaveProperty('hidden');
+    expect(chart.lastCall('setDrawings')).toEqual([[selectDrawings(store())[1]]]);
+  });
+
   it('hides drawings without losing them and makes the tools unavailable meanwhile', async () => {
     const user = userEvent.setup();
     const chart = await renderLoaded();

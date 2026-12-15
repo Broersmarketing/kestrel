@@ -1,5 +1,5 @@
 import { pictureId } from '../chart/drawings/images';
-import { MAX_IMAGE_SIZE, MAX_PATTERN_BARS, MIN_IMAGE_SIZE } from '../chart/drawings/types';
+import { MAX_DRAWING_TEXT, MAX_IMAGE_SIZE, MAX_PATTERN_BARS, MIN_IMAGE_SIZE } from '../chart/drawings/types';
 import { sanitizeDrawing } from './sanitize';
 
 vi.mock('../data', async () => (await import('./testing/fakeData')).fakeDataModule);
@@ -57,5 +57,51 @@ describe('sanitizeDrawing: the fields of the newer tools', () => {
     expect(table?.text).toBe('Level\tPrice\nEntry\t1');
     expect(sanitizeDrawing({ id: 'p', type: 'pin', points: ONE, ...STYLE, text: '' })?.text).toBe('');
     expect(sanitizeDrawing({ id: 'c', type: 'crossLine', points: ONE, ...STYLE, text: 'x' })).not.toHaveProperty('text');
+  });
+});
+
+describe('sanitizeDrawing: levels, hiding and intervals', () => {
+  const level = { id: 'h', type: 'hray', points: ONE, ...STYLE };
+
+  it('keeps the text, its colour and position and the price switch of a horizontal level or ray', () => {
+    const clean = sanitizeDrawing({ ...level, text: 'Support', textColor: '#00ff00', textAlign: 'right', hidePrice: true });
+    expect(clean).toMatchObject({ text: 'Support', textColor: '#00ff00', textAlign: 'right', hidePrice: true });
+    expect(sanitizeDrawing({ ...level, type: 'hline', text: 'Target' })).toMatchObject({ text: 'Target' });
+  });
+
+  it('drops what is not valid, and the default position', () => {
+    const clean = sanitizeDrawing({ ...level, text: '', textColor: 'not a colour', textAlign: 'left', hidePrice: false });
+    expect(clean).not.toHaveProperty('text');
+    expect(clean).not.toHaveProperty('textColor');
+    expect(clean).not.toHaveProperty('textAlign');
+    expect(clean).not.toHaveProperty('hidePrice');
+    expect(sanitizeDrawing({ ...level, textAlign: 'diagonal' })).not.toHaveProperty('textAlign');
+  });
+
+  it('keeps no label on a drawing that is not a level', () => {
+    const clean = sanitizeDrawing({ id: 't', type: 'trendline', points: TWO, ...STYLE, text: 'x', textColor: '#fff', hidePrice: true });
+    expect(clean).not.toHaveProperty('text');
+    expect(clean).not.toHaveProperty('textColor');
+    expect(clean).not.toHaveProperty('hidePrice');
+  });
+
+  it('cuts a long label', () => {
+    expect(sanitizeDrawing({ ...level, text: 'x'.repeat(900) })?.text).toHaveLength(MAX_DRAWING_TEXT);
+  });
+
+  it('keeps hidden, on any drawing', () => {
+    expect(sanitizeDrawing({ id: 't', type: 'trendline', points: TWO, ...STYLE, hidden: true })).toMatchObject({ hidden: true });
+    expect(sanitizeDrawing({ id: 't', type: 'trendline', points: TWO, ...STYLE, hidden: 'yes' })).not.toHaveProperty('hidden');
+  });
+
+  it('keeps the intervals in interval order, once each, and drops the rest', () => {
+    expect(sanitizeDrawing({ ...level, intervals: ['1D', '5m', '5m', 'nope', 7] })?.intervals).toEqual(['5m', '1D']);
+  });
+
+  it('treats no valid interval, or every interval, as all of them', () => {
+    expect(sanitizeDrawing({ ...level, intervals: [] })).not.toHaveProperty('intervals');
+    expect(sanitizeDrawing({ ...level, intervals: ['nope'] })).not.toHaveProperty('intervals');
+    expect(sanitizeDrawing({ ...level, intervals: ['1m', '5m', '15m', '1h', '4h', '1D', '1W'] })).not.toHaveProperty('intervals');
+    expect(sanitizeDrawing({ ...level, intervals: 'all' })).not.toHaveProperty('intervals');
   });
 });

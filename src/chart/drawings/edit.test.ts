@@ -1,17 +1,22 @@
 import {
+  COPY_PRICE_OFFSET,
   FALLBACK_NUDGE_PX,
   barPixelWidth,
+  canMoveInStack,
   clampLineWidth,
   constrainHorizontal,
+  copyDrawing,
   createDrawing,
   isDegenerate,
   moveHandle,
+  moveInStack,
   normalizePoint,
   nudgeDrawing,
   pointsEqual,
   roundToTick,
   tickDecimals,
   translateDrawing,
+  withHiddenDrawings,
 } from './edit';
 import { BAR_MS, BAR_PX, T0, dataAt, drawingAt, makeCoords, priceAt, timeAt } from './test-utils';
 import type { CoordSpace, Drawing } from './types';
@@ -281,5 +286,87 @@ describe('nudgeDrawing', () => {
     expect(nudgeDrawing(v, gapped, 1, 0).points[0].time).toBe(firstAfterGap);
     const back: Drawing = { ...v, points: [{ time: firstAfterGap, price: 150 }] };
     expect(nudgeDrawing(back, gapped, -1, 0).points[0].time).toBe(lastBeforeGap);
+  });
+});
+
+describe('copyDrawing', () => {
+  it('gives the copy a new id and moves it up, so it does not lie on its original', () => {
+    const original = drawingAt('hline', [[100, 100]], { locked: true, hidden: true, text: 'Support' });
+    const copy = copyDrawing(original);
+    expect(copy.id).not.toBe(original.id);
+    expect(copy.points[0].time).toBe(original.points[0].time);
+    expect(copy.points[0].price).toBeCloseTo(original.points[0].price * (1 + COPY_PRICE_OFFSET), 10);
+    expect(copy.text).toBe('Support');
+    expect(copy).not.toHaveProperty('locked');
+    expect(copy).not.toHaveProperty('hidden');
+    expect(original.locked).toBe(true);
+  });
+});
+
+describe('withHiddenDrawings', () => {
+  const at = (id: string, extra: Partial<Drawing> = {}): Drawing => ({ ...drawingAt('hline', [[10, 10]], extra), id });
+  const ids = (list: Drawing[]): string[] => list.map((drawing) => drawing.id);
+
+  it('is the edited list while every drawing was shown', () => {
+    const a = at('a');
+    expect(withHiddenDrawings([a], [a, at('b')], '1D')).toHaveLength(2);
+  });
+
+  it('puts hidden drawings back after the drawing that came before them', () => {
+    const [a, b, c, d] = [at('a'), at('b', { hidden: true }), at('c'), at('d', { intervals: ['5m'] })];
+    expect(ids(withHiddenDrawings([a, b, c, d], [a, c], '1D'))).toEqual(['a', 'b', 'c', 'd']);
+    // The chart reordered, removed and added: the hidden ones keep their place relative to what is still there.
+    const e = at('e');
+    expect(ids(withHiddenDrawings([a, b, c, d], [c, e], '1D'))).toEqual(['b', 'c', 'd', 'e']);
+    expect(ids(withHiddenDrawings([a, b, c, d], [], '1D'))).toEqual(['b', 'd']);
+  });
+
+  it('keeps the order of several hidden drawings at the start', () => {
+    const [a, b, c] = [at('a', { hidden: true }), at('b', { hidden: true }), at('c')];
+    expect(ids(withHiddenDrawings([a, b, c], [c], '1D'))).toEqual(['a', 'b', 'c']);
+  });
+
+  it('counts a drawing as shown on the intervals it is limited to', () => {
+    const limited = at('l', { intervals: ['5m'] });
+    expect(ids(withHiddenDrawings([limited], [], '5m'))).toEqual([]);
+    expect(ids(withHiddenDrawings([limited], [], '1D'))).toEqual(['l']);
+  });
+});
+
+describe('moveInStack', () => {
+  const at = (id: string, extra: Partial<Drawing> = {}): Drawing => ({ ...drawingAt('hline', [[10, 10]], extra), id });
+  const ids = (list: Drawing[] | null): string[] | null => (list ? list.map((drawing) => drawing.id) : null);
+  const [a, b, c, d] = [at('a'), at('b'), at('c'), at('d')];
+  const all = [a, b, c, d];
+
+  it('moves to the front and to the back', () => {
+    expect(ids(moveInStack(all, 'b', 'front', '1D'))).toEqual(['a', 'c', 'd', 'b']);
+    expect(ids(moveInStack(all, 'c', 'back', '1D'))).toEqual(['c', 'a', 'b', 'd']);
+  });
+
+  it('moves one step forward and backward', () => {
+    expect(ids(moveInStack(all, 'b', 'forward', '1D'))).toEqual(['a', 'c', 'b', 'd']);
+    expect(ids(moveInStack(all, 'c', 'backward', '1D'))).toEqual(['a', 'c', 'b', 'd']);
+  });
+
+  it('passes drawings that are not shown, which cannot be in the way', () => {
+    const hidden = at('x', { hidden: true });
+    expect(ids(moveInStack([a, hidden, c], 'a', 'forward', '1D'))).toEqual(['x', 'c', 'a']);
+    expect(ids(moveInStack([a, hidden, c], 'c', 'backward', '1D'))).toEqual(['c', 'a', 'x']);
+  });
+
+  it('is null when there is nothing to move', () => {
+    expect(moveInStack(all, 'd', 'front', '1D')).toBeNull();
+    expect(moveInStack(all, 'd', 'forward', '1D')).toBeNull();
+    expect(moveInStack(all, 'a', 'back', '1D')).toBeNull();
+    expect(moveInStack(all, 'a', 'backward', '1D')).toBeNull();
+    expect(moveInStack(all, 'zzz', 'front', '1D')).toBeNull();
+    expect(moveInStack([a, at('x', { hidden: true })], 'a', 'forward', '1D')).toBeNull();
+    expect(canMoveInStack(all, 'b', 'front', '1D')).toBe(true);
+  });
+
+  it('does not change the list it was given', () => {
+    moveInStack(all, 'a', 'front', '1D');
+    expect(ids(all)).toEqual(['a', 'b', 'c', 'd']);
   });
 });
