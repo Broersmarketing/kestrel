@@ -1,6 +1,7 @@
 {
   "name": "kestrel-charts",
   "private": true,
+  "license": "MIT",
   "version": "0.1.0",
   "type": "module",
   "description": "Kestrel — an original market-analysis workspace with real market data: US stocks and ETFs, exchanges abroad, forex and Binance crypto, each labelled with its source and delay.",
