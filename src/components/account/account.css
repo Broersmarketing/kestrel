@@ -1,0 +1,369 @@
+/*
+ * Sign-up and log-in (.k-auth), the preference fields (.k-prefs), the questions after signing up
+ * (.k-setup), the account page (.k-account) and the privacy note (.k-prose).
+ */
+
+/* ---------- Sign-up and log-in ---------- */
+.k-auth {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: var(--space-3);
+  padding-block-start: clamp(8px, 4vh, 48px);
+}
+.k-auth > .k-btn {
+  align-self: flex-start;
+  margin-block-start: var(--space-4);
+}
+.k-auth__form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+  margin-block-start: var(--space-5);
+}
+/* Forms are filled in on phones too: 16px keeps iOS from zooming into a focused field. */
+.k-auth .k-input__control,
+.k-account .k-input__control {
+  font-size: 1rem;
+}
+.k-auth .k-input,
+.k-account .k-input {
+  --control-h: 40px;
+}
+.k-auth__password {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+.k-auth__form .k-btn--lg {
+  --k-btn-h: 44px;
+}
+.k-auth__error {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  border: 1px solid color-mix(in srgb, var(--danger) 45%, transparent);
+  border-radius: var(--radius-md);
+  background: var(--down-soft);
+  color: var(--text);
+}
+.k-auth__error .k-icon {
+  flex: none;
+  margin-block-start: 2px;
+  color: var(--danger);
+}
+.k-auth__switch {
+  margin-block-start: var(--space-4);
+}
+.k-auth__small {
+  color: var(--text-faint);
+  font-size: var(--text-sm);
+}
+
+.k-page__waiting {
+  display: grid;
+  min-block-size: 40vh;
+  place-items: center;
+}
+
+/* ---------- Preference fields ---------- */
+.k-prefs__stack {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-5);
+}
+.k-prefs__field {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-2);
+  inline-size: 100%;
+  min-inline-size: 0;
+}
+/* Seven timeframes do not fit a narrow phone on one line: the row scrolls sideways instead of being cut off. */
+.k-prefs__field > .k-segmented {
+  max-inline-size: 100%;
+  overflow-x: auto;
+}
+.k-prefs__label {
+  padding: 0;
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-medium);
+}
+.k-prefs__choices {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-2);
+  inline-size: 100%;
+  min-inline-size: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.k-prefs__choices > legend {
+  margin-block-end: var(--space-2);
+}
+@media (min-width: 560px) {
+  .k-prefs__choices--grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+.k-prefs__choice {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--bg-surface);
+  cursor: pointer;
+  transition: border-color var(--dur-fast) var(--ease-out), background-color var(--dur-fast) var(--ease-out);
+}
+.k-prefs__choice:hover {
+  border-color: var(--border-strong);
+}
+.k-prefs__choice:has(input:checked) {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+.k-prefs__choice:has(input:focus-visible) {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+.k-prefs__choice input {
+  flex: none;
+  inline-size: 16px;
+  block-size: 16px;
+  margin: 3px 0 0;
+  accent-color: var(--accent);
+  outline: none;
+}
+.k-prefs__choice-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-inline-size: 0;
+}
+.k-prefs__choice-text strong {
+  font-weight: var(--weight-bold);
+}
+.k-prefs__choice-text span {
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+}
+.k-prefs__choice-text .k-prefs__tickers {
+  margin-block-start: var(--space-1);
+  color: var(--text-faint);
+  font-size: var(--text-xs);
+}
+
+.k-prefs__symbol {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  inline-size: min(100%, 420px);
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--bg-surface);
+  text-align: start;
+  cursor: pointer;
+  transition: border-color var(--dur-fast) var(--ease-out), background-color var(--dur-fast) var(--ease-out);
+}
+.k-prefs__symbol:hover {
+  border-color: var(--border-strong);
+  background: var(--bg-hover);
+}
+.k-prefs__symbol-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-inline-size: 0;
+  line-height: var(--leading-tight);
+}
+.k-prefs__symbol-text strong {
+  font-weight: var(--weight-bold);
+}
+.k-prefs__symbol-text span {
+  overflow: hidden;
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.k-prefs__symbol-change {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-1);
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+}
+
+.k-prefs__preview {
+  inline-size: 100%;
+  margin: 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--bg-surface);
+  overflow: hidden;
+}
+.k-prefs__preview figcaption {
+  padding: var(--space-3) var(--space-4);
+  border-block-end: 1px solid var(--border);
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+}
+.k-prefs__preview figcaption strong {
+  margin-inline-end: var(--space-1);
+  color: var(--text);
+}
+.k-prefs__preview-chart {
+  position: relative;
+  block-size: clamp(220px, 36vh, 340px);
+}
+.k-prefs__preview-missing {
+  padding: var(--space-4);
+  border: 1px dashed var(--border-strong);
+  border-radius: var(--radius-md);
+  color: var(--text-muted);
+}
+
+/* ---------- The questions after signing up ---------- */
+.k-setup__head {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin-block-end: clamp(32px, 5vw, 56px);
+}
+.k-setup__body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+  gap: var(--space-8) clamp(32px, 5vw, 72px);
+}
+@media (min-width: 1040px) {
+  .k-setup__body {
+    grid-template-columns: minmax(0, 6fr) minmax(0, 5fr);
+  }
+  .k-setup__preview {
+    position: sticky;
+    inset-block-start: calc(56px + var(--space-6));
+  }
+}
+.k-setup__questions {
+  display: flex;
+  flex-direction: column;
+  gap: clamp(40px, 6vw, 64px);
+}
+.k-setup__question > p {
+  margin-block: var(--space-2) var(--space-5);
+  color: var(--text-muted);
+}
+.k-setup__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+  margin-block-start: clamp(40px, 6vw, 64px);
+  padding-block-start: var(--space-6);
+  border-block-start: 1px solid var(--border);
+}
+.k-setup__actions .k-auth__error {
+  flex-basis: 100%;
+}
+.k-setup__actions .k-btn--lg {
+  --k-btn-h: 44px;
+  padding-inline: var(--space-5);
+}
+
+/* ---------- Account page ---------- */
+.k-account__section {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-5) clamp(32px, 6vw, 80px);
+  margin-block-start: clamp(32px, 5vw, 56px);
+  padding-block-start: clamp(24px, 4vw, 40px);
+  border-block-start: 1px solid var(--border);
+}
+@media (min-width: 860px) {
+  .k-account__section {
+    grid-template-columns: minmax(0, 4fr) minmax(0, 7fr);
+  }
+}
+.k-account__intro p {
+  max-inline-size: 40ch;
+  margin-block-start: var(--space-2);
+  color: var(--text-muted);
+}
+.k-account__body {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: var(--space-5);
+  max-inline-size: 420px;
+  min-inline-size: 0;
+}
+.k-account__body--wide {
+  max-inline-size: 640px;
+}
+.k-account__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+}
+.k-account__actions--end {
+  justify-content: flex-end;
+}
+.k-account__pending {
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+}
+.k-account__delete-trigger {
+  --k-btn-fg: var(--danger);
+}
+.k-account__delete {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+}
+
+/* ---------- Privacy note ---------- */
+.k-prose {
+  font-size: var(--page-body);
+  line-height: 1.6;
+}
+.k-prose h2 {
+  margin-block: var(--space-8) var(--space-3);
+}
+.k-prose > .k-page__lede {
+  margin-block-start: var(--space-3);
+}
+.k-prose p,
+.k-prose ul {
+  max-inline-size: 68ch;
+  color: var(--text-muted);
+}
+.k-prose p + p,
+.k-prose ul + p {
+  margin-block-start: var(--space-3);
+}
+.k-prose ul {
+  margin: 0;
+  padding-inline-start: 1.2em;
+}
+.k-prose li + li {
+  margin-block-start: var(--space-2);
+}
+.k-prose code {
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: var(--bg-raised);
+  color: var(--text);
+  font-family: var(--font-mono);
+  font-size: 0.9em;
+}

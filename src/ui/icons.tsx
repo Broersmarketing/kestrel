@@ -171,6 +171,10 @@ export const ICON_NAMES = [
   'fullscreen-exit',
   'camera',
   'download',
+  'user',
+  'home',
+  'arrow-right',
+  'log-out',
   'templates',
   'pencil',
   'text-t',
@@ -553,4 +557,13 @@ export const ICON_SHAPES: Record<IconName, ReactNode> = {
     </>
   ),
   download: <path d="M12 4.5v10.5M7.5 10.5L12 15l4.5-4.5M5 19.5h14" />,
+  user: (
+    <>
+      <circle cx="12" cy="8.5" r="3.5" />
+      <path d="M5 19.5c.7-3.4 3.5-5.5 7-5.5s6.3 2.1 7 5.5" />
+    </>
+  ),
+  home: <path d="M4.5 11L12 4.5l7.5 6.5M6.5 9.5v9.5h4v-5.5h3V19h4V9.5" />,
+  'arrow-right': <path d="M4.5 12h14.5M13.5 6.5L19 12l-5.5 5.5" />,
+  'log-out': <path d="M14 5H6.5A1.5 1.5 0 005 6.5v11A1.5 1.5 0 006.5 19H14M10.5 12h9M16 8l4 4-4 4" />,
 };

@@ -13,6 +13,7 @@ const REQUIRED = [
   'tool-anchoredVolumeProfile', 'tool-arrowMarker', 'tool-pin', 'tool-table', 'tool-image', 'tool-post', 'tool-idea', 'tool-measure',
   'tool-zoomArea', 'pencil-lock',
   'templates', 'pencil', 'text-t', 'hex-settings', 'alarm-plus', 'layers', 'clone',
+  'user', 'home', 'arrow-right', 'log-out',
 ];
 
 describe('Icon', () => {

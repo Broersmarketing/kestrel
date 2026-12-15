@@ -1,4 +1,12 @@
 import { useEffect } from 'react';
+import { startAccount } from './account';
+import { useRoute } from './app/router';
+import { AccountPage } from './components/account/AccountPage';
+import { LogInPage } from './components/account/LogInPage';
+import { OnboardingPage } from './components/account/OnboardingPage';
+import { PrivacyPage } from './components/account/PrivacyPage';
+import { SignUpPage } from './components/account/SignUpPage';
+import { HomePage } from './components/home/HomePage';
 import { AlertToasts } from './components/alerts/AlertToasts';
 import { AlertsDialog } from './components/alerts/AlertsDialog';
 import { CompareDialog } from './components/chart/CompareDialog';
@@ -38,12 +46,8 @@ function CrashScreen() {
   );
 }
 
-/** The workspace: shell, app-wide dialogs, hotkeys, trade notifications and background services. */
+/** The workspace ('/charts'): shell, app-wide dialogs, hotkeys and the browser tab's live title. */
 function Workspace() {
-  // Theme sync, order matching and price alerts. `startServices` is idempotent and returns its own stop
-  // function, so the double invocation of effects in StrictMode starts them exactly once.
-  useEffect(() => startServices(), []);
-
   return (
     <>
       <ErrorBoundary fallback={() => <CrashScreen />}>
@@ -59,20 +63,62 @@ function Workspace() {
         <ResetDataDialog />
         <GlobalHotkeys />
       </ErrorBoundary>
+      <DocumentTitle />
+    </>
+  );
+}
+
+/** The page of the current address (see app/router). */
+function Page() {
+  const route = useRoute();
+  switch (route) {
+    case 'charts':
+      return <Workspace />;
+    case 'signup':
+      return <SignUpPage />;
+    case 'login':
+      return <LogInPage />;
+    case 'welcome':
+      return <OnboardingPage />;
+    case 'account':
+      return <AccountPage />;
+    case 'privacy':
+      return <PrivacyPage />;
+    default:
+      return <HomePage />;
+  }
+}
+
+/**
+ * Kestrel itself: the current page, plus what runs on every page. Paper orders are matched, price
+ * alerts fire and their notices appear wherever someone is, not only on the charts.
+ */
+function Kestrel() {
+  // Theme sync, order matching and price alerts; and the account (who is signed in, saving the
+  // look). Both starters are idempotent and return their own stop function, so the double
+  // invocation of effects in StrictMode starts each exactly once.
+  useEffect(() => startServices(), []);
+  useEffect(() => startAccount(), []);
+
+  return (
+    <>
+      <ErrorBoundary fallback={() => <CrashScreen />}>
+        <Page />
+      </ErrorBoundary>
       <TradeToasts />
       <AlertToasts />
-      <DocumentTitle />
       <Toaster />
     </>
   );
 }
 
 /**
- * Root of Kestrel. Renders the workspace, or the UI kit gallery when the URL has `?gallery`.
+ * Root of Kestrel. Renders the page of the current address (the home page, the workspace at
+ * '/charts', the account pages), or the UI kit gallery when the URL has `?gallery`.
  * Prices come from Yahoo Finance (US markets streamed in real time while its stream delivers them,
  * polled otherwise; exchanges abroad delayed) and from Binance for its spot pairs and perpetuals.
  * Each is labelled with its source and how fresh it is (see src/data/sources.ts).
  */
 export function App() {
-  return wantsGallery() ? <UiGallery /> : <Workspace />;
+  return wantsGallery() ? <UiGallery /> : <Kestrel />;
 }

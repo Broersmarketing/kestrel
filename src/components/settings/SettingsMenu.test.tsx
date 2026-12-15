@@ -1,6 +1,10 @@
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { loadAccount, signUp, useAccountStore } from '../../account';
+import { installFakeAccounts } from '../../account/testing';
+import type { FakeAccounts } from '../../account/testing';
 import { useLayoutStore, useUiStore, useWatchlistStore } from '../../store';
+import { Toaster } from '../../ui';
 import { DataBadge } from '../common/DataBadge';
 import { useShellStore } from '../common/shellStore';
 import { resetApp } from '../common/testing/resetApp';
@@ -26,6 +30,7 @@ function setup(variant: 'settings' | 'overflow' = 'settings') {
       <ResetDataDialog />
       <LayoutDialogs />
       <GlobalHotkeys />
+      <Toaster />
     </>,
   );
   return { user };
@@ -130,5 +135,53 @@ describe('SettingsMenu', () => {
     expect(within(menu).getByRole('group', { name: 'Chart layout' })).toBeInTheDocument();
     await user.click(within(menu).getByRole('menuitem', { name: 'Save layout' }));
     expect(screen.getByRole('dialog', { name: 'Save layout as' })).toBeInTheDocument();
+  });
+
+  describe('the account', () => {
+    let accounts: FakeAccounts;
+
+    beforeEach(() => {
+      accounts = installFakeAccounts();
+      window.history.replaceState(null, '', '/charts');
+    });
+
+    afterEach(() => {
+      accounts.uninstall();
+    });
+
+    it('offers a visitor the home page, signing up and logging in', async () => {
+      await loadAccount();
+      const { user } = setup();
+      await user.click(screen.getByRole('button', { name: 'Settings' }));
+      const group = within(screen.getByRole('menu', { name: 'Settings' })).getByRole('group', { name: 'Kestrel' });
+      expect(within(group).getAllByRole('menuitem').map((item) => item.textContent)).toEqual(['Home', 'Sign up', 'Log in']);
+      await user.click(within(group).getByRole('menuitem', { name: 'Sign up' }));
+      expect(window.location.pathname).toBe('/signup');
+    });
+
+    it('offers only the home page on a site without an account database', async () => {
+      accounts.uninstall();
+      accounts = installFakeAccounts({ configured: false });
+      await loadAccount();
+      const { user } = setup();
+      await user.click(screen.getByRole('button', { name: 'Settings' }));
+      const group = within(screen.getByRole('menu', { name: 'Settings' })).getByRole('group', { name: 'Kestrel' });
+      expect(within(group).getAllByRole('menuitem').map((item) => item.textContent)).toEqual(['Home']);
+      await user.click(within(group).getByRole('menuitem', { name: 'Home' }));
+      expect(window.location.pathname).toBe('/');
+    });
+
+    it('shows who is signed in, leads to their preferences and logs out without leaving the charts', async () => {
+      await signUp({ name: 'Robin', email: 'robin@example.com', password: 'correct horse battery' });
+      const { user } = setup();
+      await user.click(screen.getByRole('button', { name: 'Settings' }));
+      const group = within(screen.getByRole('menu', { name: 'Settings' })).getByRole('group', { name: 'Robin' });
+      expect(within(group).getAllByRole('menuitem').map((item) => item.textContent)).toEqual(['Home', 'Preferences and account', 'Log out']);
+
+      await user.click(within(group).getByRole('menuitem', { name: 'Log out' }));
+      expect(await screen.findByText('You are logged out')).toBeInTheDocument();
+      expect(useAccountStore.getState().status).toBe('guest');
+      expect(window.location.pathname).toBe('/charts');
+    });
   });
 });

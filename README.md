@@ -17,14 +17,17 @@ npm run build      # production build in dist/
 npm run preview    # serves dist/ with the same data proxy as the dev server
 ```
 
-Requires Node 20 or newer and an internet connection for market data. Open `/?gallery` on the dev server to see every UI-kit component in isolation (the values there are demo values).
+Requires Node 20 or newer and an internet connection for market data. Accounts work on the dev and preview servers without a database: they are kept in `.tmp/dev-accounts.json` (not in git; delete the file to start over). Open `/?gallery` on the dev server to see every UI-kit component in isolation (the values there are demo values).
 
 ## Online
 
 Kestrel is hosted on Vercel at https://kestrel-sigma-rosy.vercel.app (project `kestrel`, Hobby plan). The project is connected to this GitHub repository: every push to `main` deploys to that address, and other branches get preview deployments behind Vercel's login. Vercel runs `npm ci` and `npm run build` and serves `dist/`, plus the Yahoo Finance proxy described under "Where it comes from". To deploy from this machine without pushing, run `npx vercel deploy --prod`.
 
+Accounts need a database: an Upstash Redis store from the Vercel Marketplace, connected to the project so that `KV_REST_API_URL` and `KV_REST_API_TOKEN` (or `UPSTASH_REDIS_REST_URL` and `UPSTASH_REDIS_REST_TOKEN`) are set for Production and Preview. Without them the site still works: `/api/account/*` answers 503 "not-configured", the sign-up and log-in offers disappear and everyone uses Kestrel as a visitor. See "Accounts".
+
 ## What it does
 
+- **Home page and accounts**: `/` welcomes a visitor with a chart of real prices and offers an account or the charts without one; someone signed in gets a personal start page (greeting, the chart they left off at, their watchlist with prices, the paper account). Signing up asks for a name, an email address and a password, then three questions: look, markets and starting chart. An account is optional; see "Accounts".
 - **Chart**: candles, hollow candles, OHLC bars, line and area; volume; intervals from 1 minute to 1 week; range presets (1D to All); wheel, drag, pinch and keyboard zoom/pan; crosshair with a per-bar legend; older bars load as you scroll back.
 - **Indicators**: SMA, EMA, WMA, Bollinger Bands, VWAP as overlays; RSI, MACD, Stochastic and ATR in their own panes. Each has editable parameters and colours.
 - **Drawing tools**: 88 tools in six groups: lines, channels and pitchforks; Fibonacci and Gann; chart patterns, Elliott waves and cycles; forecasting, volume profiles and measurers; brushes, arrows and shapes; text, notes, tables, pictures and posts. The rail also has a measure tool, a zoom-to-range tool, "stay in drawing mode" and "lock all drawings". Drawings are anchored to time and price, kept per symbol, and support magnet snapping, restyling, locking and undo/redo. They can be placed with the keyboard alone. Pictures are scaled down and kept in this browser (about 900 kB in total); the post tool reads what a post says from X's public embed service, sending only the post's link.
@@ -39,7 +42,7 @@ Kestrel is hosted on Vercel at https://kestrel-sigma-rosy.vercel.app (project `k
 - **Paper trading**: market, limit and stop orders, positions, working orders, fill history and an account summary. Positions and working orders are drawn on the chart.
 - **Responsive**: desktop (chart, sidebar, trading dock), tablet (sidebar in a drawer) and phone (one view at a time with bottom navigation). Dark and light themes and a colour-blind-safe up/down palette.
 
-Everything is kept in `localStorage` under `kestrel:*` keys. *Settings → Reset all data* clears it.
+Watchlists, layouts, drawings, alerts and the paper account are kept in `localStorage` under `kestrel:*` keys. *Settings → Reset all data* clears them. Only an account's name, email address and preferences are stored on the server.
 
 ## Source map
 
@@ -52,6 +55,10 @@ Everything is kept in `localStorage` under `kestrel:*` keys. *Settings → Reset
 | `src/store/` | Zustand stores (watchlists, chart, layouts, trading, UI), persistence, the quotes ticker, and the pure paper-trading engine in `trading/` |
 | `src/ui/` | UI kit: buttons, menus, dialogs, tabs, fields, toasts, icons, hooks |
 | `src/components/` | Screens: `layout/` (app shell), `chart/`, `watchlist/`, `details/`, `trading/`, `search/`, `layouts/`, `settings/` |
+| `src/components/pages/`, `home/`, `account/` | The pages outside the workspace: their shared frame, the two home pages, and sign-up, log-in, the questions, preferences and the privacy note |
+| `src/app/router.tsx` | The pages' addresses (`/`, `/charts`, `/signup`, `/login`, `/welcome`, `/account`, `/privacy`) on the History API; `vercel.json` rewrites them to `index.html` |
+| `src/account/` | The account in the browser: preferences, the client of `/api/account`, the store of who is signed in, and applying preferences to the workspace; `testing.ts` runs the real service in tests |
+| `api/` | Vercel Functions: `yahoo.js` (the Yahoo Finance proxy) and `account.js` (accounts), with their logic and tests in `api/_lib/` |
 | `src/lib/`, `src/palette.ts` | Formatting helpers, ids, series colours |
 | `src/styles/tokens.css` | Design tokens. Components and the canvas chart take every colour and size from here |
 
@@ -133,6 +140,17 @@ Exchange holidays are not in that calendar. Whether a market is open right now c
 
 The app reads market data only through `src/data/index.ts`. Each provider has a pure module for request paths and parsing (`yahoo.ts`, `binance.ts`); `transport.ts` routes a request to its provider, and `quotes.ts`, `series.ts` and `stats.ts` branch on the instrument's `source`. To add or swap a provider, follow that pattern and describe it in `src/data/sources.ts` so the label stays true: `kind: 'delayed'` for data that lags the exchange, `'polled'` for current data fetched at intervals, and `'live'` only for a streaming real-time feed, and only while it is connected and delivering (see how `sources.ts` switches each Binance market's description with `isStreamLive(source)` from `stream.ts`).
 
+## Accounts
+
+An account is optional and keeps three things: the look (theme and up/down colours), the markets someone follows and their starting chart (symbol, timeframe, chart type). Watchlists, drawings, layouts, alerts and paper trades stay in the browser they were made in.
+
+- **Where the preferences go.** The look is applied whenever a profile arrives and saved as it changes. The starting chart and a "My markets" watchlist (a few symbols of each chosen market) are applied when the questions or the preferences page are saved, and the first time an account is used in a browser; after that the chart someone moved to is left alone.
+- **Service.** `api/account.js` is one Vercel Function behind the rewrite `/api/account/*`: `signup`, `login`, `logout`, `me`, `profile`, `password` and `delete`. Its logic is in `api/_lib/account/` and talks to Upstash Redis over REST, without a client library. Keys are prefixed `kestrel:<environment>:`, so Preview and Production do not share accounts.
+- **Passwords and sessions.** Passwords are hashed with scrypt (N=2^17, a salt per password). Logging in sets one cookie, `kestrel_session` (HttpOnly, SameSite=Lax, Secure, 30 days, renewed while in use); the database holds only a SHA-256 of its random token. Requests that change something must be JSON from the site's own origin. Sign-up and log-in attempts are limited per IP address and per email address, and a wrong email address and a wrong password give the same answer.
+- **No email.** Kestrel sends none, so an address is not verified and a forgotten password cannot be reset. Both would need an email service.
+- **Locally.** `npm run dev` and `npm run preview` mount the same service on a file-backed store (`.tmp/dev-accounts.json`) with cheap password hashing; never use that file's hashes as real ones.
+- **Privacy note.** `/privacy` says what is stored and who else sees a request. `DATA_CONTACT` in `src/components/account/PrivacyPage.tsx` is empty: fill in who runs the site and how to reach them before inviting people from the EU. The note states facts about the code; it is not legal advice.
+
 ## Paper-trading rules
 
 Market orders fill at the last price received (current while the symbol's stream is connected, otherwise up to 15 seconds old for Yahoo Finance and a few seconds for Binance; delayed for listings abroad). Limit and stop orders rest until a received price reaches them, so a level that is touched briefly between two updates, or while the tab is hidden, can be missed. Orders fill only while the symbol's market is open and stay working until cancelled. Positions net per symbol and can be short. There is no spread, no fees and no leverage: an order that would push exposure past the account's buying power is rejected. Every instrument is treated as priced in US dollars, one to one (including perpetuals quoted in USDT), so listings abroad that trade in another currency are view-only; where the same company is also listed in the US, the order ticket offers that listing instead. Perpetuals are paper-traded like any other symbol: no leverage, no funding payments, no liquidation, so results on a real futures account would differ. Indices are view-only. The panel's info button lists the full rules.
@@ -155,7 +173,8 @@ Press `?` in the app for the full list.
 
 - Market data depends on unofficial Yahoo Finance services and the proxy described above, and on Binance being reachable from your network; see "Limits of these sources".
 - Prices are real-time only while their stream is connected (the label says so); otherwise they are polled. Exchanges outside the US are always delayed. Paper trading perpetuals ignores leverage, funding and liquidation.
-- No accounts or server-side storage: watchlists, layouts and the paper account live in one browser.
+- An account carries only the look, the markets and the starting chart to another browser: watchlists, layouts, drawings, alerts and the paper account live in one browser.
+- Accounts have no email verification and no password reset.
 - Working orders are matched against the prices the app receives, and only while the tab is visible.
 - Two tabs open at once do not sync; the last one to write wins.
 - Watchlist rows reorder by keyboard and menu, not by drag and drop.

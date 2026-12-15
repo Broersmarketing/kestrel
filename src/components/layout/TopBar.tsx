@@ -1,3 +1,4 @@
+import { Link } from '../../app/router';
 import { useUiStore } from '../../store';
 import { Button, Divider, ErrorBoundary, IconButton, Menu, MenuItem, Tooltip } from '../../ui';
 import type { Breakpoint } from '../../ui';
@@ -79,10 +80,10 @@ export function TopBar({ breakpoint }: TopBarProps) {
   if (breakpoint === 'phone') {
     return (
       <header className="k-topbar k-topbar--phone">
-        <div className="k-brand">
+        <Link to="home" className="k-brand" aria-label="Kestrel home">
           <BrandMark className="k-brand__mark" />
           <h1 className="k-brand__name k-brand__name--hidden">Kestrel</h1>
-        </div>
+        </Link>
         <SymbolButton fill />
         <DataBadge short />
         <SettingsMenu variant="overflow" />
@@ -93,10 +94,10 @@ export function TopBar({ breakpoint }: TopBarProps) {
   const tablet = breakpoint === 'tablet';
   return (
     <header className="k-topbar" data-breakpoint={breakpoint}>
-      <div className="k-brand">
+      <Link to="home" className="k-brand" aria-label="Kestrel home">
         <BrandMark className="k-brand__mark" />
         <h1 className="k-brand__name">Kestrel</h1>
-      </div>
+      </Link>
       <SymbolButton />
       <Divider orientation="vertical" className="k-topbar__divider" />
       <div className="k-topbar__tools">

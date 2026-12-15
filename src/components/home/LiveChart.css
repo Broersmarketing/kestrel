@@ -1,0 +1,39 @@
+.k-live-chart {
+  position: relative;
+  inline-size: 100%;
+  block-size: 100%;
+  min-block-size: 0;
+  background: var(--chart-bg);
+}
+.k-live-chart__host {
+  position: absolute;
+  inset: 0;
+}
+/* On a touch screen a swipe over the chart scrolls the page: the chart takes no gestures. */
+@media (pointer: coarse) {
+  .k-live-chart__host {
+    pointer-events: none;
+  }
+}
+.k-live-chart[data-status='loading'] .k-live-chart__host,
+.k-live-chart[data-status='empty'] .k-live-chart__host,
+.k-live-chart[data-status='error'] .k-live-chart__host {
+  visibility: hidden;
+}
+.k-live-chart__state {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-3);
+  padding: var(--space-6);
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+  text-align: center;
+}
+.k-live-chart__state p {
+  max-inline-size: 40ch;
+  margin: 0;
+}

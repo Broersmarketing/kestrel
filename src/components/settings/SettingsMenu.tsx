@@ -1,6 +1,8 @@
+import { logOut, useAccountStore } from '../../account';
+import { navigate } from '../../app/router';
 import { useUiStore } from '../../store';
 import type { PaletteId, ThemePreference } from '../../store';
-import { IconButton, Menu, MenuGroup, MenuItem, MenuRadioItem, MenuSeparator } from '../../ui';
+import { IconButton, Menu, MenuGroup, MenuItem, MenuRadioItem, MenuSeparator, toast } from '../../ui';
 import type { IconName } from '../../ui';
 import { copySnapshot, downloadSnapshot } from '../chart/lib/snapshot';
 import { useShellStore } from '../common/shellStore';
@@ -28,9 +30,52 @@ const PALETTES: readonly { value: PaletteId; label: string }[] = [
   { value: 'cb', label: 'Colour-blind safe: blue up, orange down' },
 ];
 
+/** Logs out without leaving the charts: the workspace belongs to the browser, not the account. */
+async function logOutHere(): Promise<void> {
+  await logOut();
+  toast({ title: 'You are logged out', description: 'Your watchlists, drawings and paper trades are still in this browser.' });
+}
+
 /**
- * App settings as a menu: theme, direction colours, the keyboard-shortcuts list, the explanation
- * of the market data and "Reset all data". The dialogs it opens are rendered by the app shell.
+ * The account's part of the menu: the home page, and preferences and logging out for someone
+ * signed in, or logging in and signing up for a visitor (left out on a site without accounts).
+ */
+function AccountItems() {
+  const status = useAccountStore((state) => state.status);
+  const user = useAccountStore((state) => state.user);
+  const available = useAccountStore((state) => state.available);
+  return (
+    <MenuGroup label={user ? user.name : 'Kestrel'}>
+      <MenuItem icon="home" onSelect={() => navigate('home')}>
+        Home
+      </MenuItem>
+      {user ? (
+        <>
+          <MenuItem icon="user" onSelect={() => navigate('account')}>
+            Preferences and account
+          </MenuItem>
+          <MenuItem icon="log-out" onSelect={() => void logOutHere()}>
+            Log out
+          </MenuItem>
+        </>
+      ) : status === 'guest' && available ? (
+        <>
+          <MenuItem icon="user" onSelect={() => navigate('signup')}>
+            Sign up
+          </MenuItem>
+          <MenuItem icon="arrow-right" onSelect={() => navigate('login')}>
+            Log in
+          </MenuItem>
+        </>
+      ) : null}
+    </MenuGroup>
+  );
+}
+
+/**
+ * App settings as a menu: the account, theme, direction colours, the keyboard-shortcuts list, the
+ * explanation of the market data and "Reset all data". The dialogs it opens are rendered by the
+ * app shell.
  */
 export function SettingsMenu({ variant = 'settings' }: SettingsMenuProps) {
   const theme = useUiStore((state) => state.theme);
@@ -79,6 +124,8 @@ export function SettingsMenu({ variant = 'settings' }: SettingsMenuProps) {
           <MenuSeparator />
         </>
       ) : null}
+      <AccountItems />
+      <MenuSeparator />
       <MenuGroup label="Theme">
         {THEMES.map((option) => (
           <MenuRadioItem key={option.value} checked={theme === option.value} icon={option.icon} closeOnSelect={false} onSelect={() => setTheme(option.value)}>
