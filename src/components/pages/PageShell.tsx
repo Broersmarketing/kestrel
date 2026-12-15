@@ -105,6 +105,8 @@ export function PageShell({ title, nav = 'full', width = 'wide', className, chil
   const expectedName = useAccountStore((state) => state.expectedName);
   const available = useAccountStore((state) => state.available);
   const mainRef = useRef<HTMLElement | null>(null);
+  const headerRef = useRef<HTMLElement | null>(null);
+  const topRef = useRef<HTMLDivElement | null>(null);
   usePageTitle(title ? `${title} – Kestrel` : 'Kestrel – market workspace');
 
   // Moving to another page puts keyboard and screen-reader focus at its start, as a page load
@@ -114,10 +116,24 @@ export function PageShell({ title, nav = 'full', width = 'wide', className, chil
     if (shellsShown > 1) mainRef.current?.focus({ preventScroll: true });
   }, []);
 
+  // The header's edge appears once the page has scrolled under it: an observer on a marker at the
+  // top of the page, not a scroll listener.
+  useEffect(() => {
+    const header = headerRef.current;
+    const top = topRef.current;
+    if (!header || !top || typeof IntersectionObserver !== 'function') return;
+    const observer = new IntersectionObserver(([entry]) => {
+      header.dataset.scrolled = String(!entry.isIntersecting);
+    }, { root: header.parentElement });
+    observer.observe(top);
+    return () => observer.disconnect();
+  }, []);
+
   const member = status === 'signedIn' || (status === 'checking' && expectedName !== null);
   return (
     <div className={cx('k-page', className)}>
-      <header className="k-page__header">
+      <div ref={topRef} className="k-page__top" aria-hidden="true" />
+      <header ref={headerRef} className="k-page__header">
         <Link to="home" className="k-page__brand" aria-label="Kestrel home">
           <BrandMark className="k-page__mark" />
           <span className="k-page__wordmark">Kestrel</span>
@@ -135,7 +151,7 @@ export function PageShell({ title, nav = 'full', width = 'wide', className, chil
                   Log in
                 </LinkButton>
                 <LinkButton to="signup" variant="primary">
-                  Sign up
+                  Create account
                 </LinkButton>
               </>
             )}

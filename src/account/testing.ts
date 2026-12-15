@@ -5,6 +5,8 @@
  */
 import { memoryKv } from '../../api/_lib/account/kv.js';
 import type { AccountKv } from '../../api/_lib/account/kv.js';
+import { memoryMailer } from '../../api/_lib/account/mail.js';
+import type { MailMessage } from '../../api/_lib/account/mail.js';
 import { SESSION_COOKIE, accountsNotConfigured, createAccountService } from '../../api/_lib/account/service.js';
 import { resetAccountStore } from './accountStore';
 
@@ -14,6 +16,12 @@ export interface FakeAccounts {
   kv: AccountKv;
   /** Paths requested so far, e.g. 'POST /signup'. */
   requests: string[];
+  /** The emails "sent" so far, newest last. Nothing leaves the test. */
+  mails: MailMessage[];
+  /** The token of the newest reset link, as the page at '/reset#token=...' reads it. */
+  resetToken(): string;
+  /** The token of the newest link that confirms an email address ('/verify#token=...'). */
+  verifyToken(): string;
   /** Whether this "browser" holds a session cookie. */
   hasSession(): boolean;
   /** Drops the session cookie, as if it expired or was ended from another browser. */
@@ -26,11 +34,16 @@ export interface FakeAccounts {
 
 /**
  * Replaces `fetch` for '/api/account/*'. With `configured: false` the service answers like a site
- * without an account database. Passwords are hashed with settings far too cheap for real use.
+ * without an account database; with `mail: false` like one that cannot send email. Passwords are
+ * hashed with settings far too cheap for real use.
  */
-export function installFakeAccounts(options: { configured?: boolean } = {}): FakeAccounts {
+export function installFakeAccounts(options: { configured?: boolean; mail?: boolean } = {}): FakeAccounts {
   const kv = memoryKv();
-  const service = options.configured === false ? async () => accountsNotConfigured() : createAccountService({ kv, cost: { N: 16, r: 1, p: 1 } });
+  const mailer = memoryMailer();
+  const service =
+    options.configured === false
+      ? async () => accountsNotConfigured()
+      : createAccountService({ kv, cost: { N: 16, r: 1, p: 1 }, mailer: options.mail === false ? null : mailer });
   const requests: string[] = [];
   let cookie: string | null = null;
   let offline = false;
@@ -53,10 +66,20 @@ export function installFakeAccounts(options: { configured?: boolean } = {}): Fak
     return response;
   }) as typeof fetch;
 
+  const newestToken = (page: 'reset' | 'verify'): string => {
+    const pattern = new RegExp(`/${page}#token=([\\w-]+)`);
+    const token = mailer.sent.map((mail) => mail.text.match(pattern)?.[1]).findLast((found) => found !== undefined);
+    if (!token) throw new Error(`No ${page} link has been sent.`);
+    return token;
+  };
+
   resetAccountStore();
   return {
     kv,
     requests,
+    mails: mailer.sent,
+    resetToken: () => newestToken('reset'),
+    verifyToken: () => newestToken('verify'),
     hasSession: () => cookie !== null,
     dropSession: () => {
       cookie = null;

@@ -1,10 +1,11 @@
-import { act, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { saveProfile, signUp, useAccountStore } from './account';
+import { logOut, saveProfile, sendConfirmationLink, sendResetLink, signUp, useAccountStore } from './account';
 import { MY_MARKETS_LIST } from './account/apply';
 import { installFakeAccounts } from './account/testing';
 import type { FakeAccounts } from './account/testing';
 import { App } from './App';
+import { tokenFromHash } from './components/account/ResetPasswordPage';
 import { greeting } from './components/home/MemberHome';
 import { resetApp } from './components/common/testing/resetApp';
 import { resetFakeCharts } from './components/chart/testing/fakeChart';
@@ -62,21 +63,42 @@ describe('the home page', () => {
   it('welcomes a visitor and offers an account or the charts without one', async () => {
     const user = await open('/');
     expect(screen.getByRole('heading', { level: 1, name: 'Every price on this page is real.' })).toBeInTheDocument();
-    expect(screen.getAllByRole('link', { name: 'Create your account' })[0]).toHaveAttribute('href', '/signup');
+    expect(screen.getAllByRole('link', { name: 'Create account' })[0]).toHaveAttribute('href', '/signup');
     expect(screen.getAllByRole('link', { name: 'Log in' })[0]).toHaveAttribute('href', '/login');
     expect(document.title).toBe('Kestrel – market workspace');
 
-    await user.click(screen.getByRole('link', { name: 'Try it without an account' }));
+    await user.click(screen.getAllByRole('link', { name: 'Try without an account' })[0]);
     expect(path()).toBe('/charts');
     expect(screen.getByRole('main', { name: 'Workspace' })).toBeInTheDocument();
+  });
+
+  it('shows real prices on a tape, a chart to restyle and the look controls to try', async () => {
+    const user = await open('/');
+    const tape = screen.getByRole('region', { name: 'Prices right now' });
+    // One copy of the tape is for people; the copy that closes the loop is hidden from them.
+    expect(within(tape).getAllByRole('button').map((button) => button.textContent?.match(/^[A-Z-]+/)?.[0])).toContain('BTC-PERP');
+    expect(within(tape).getAllByRole('button', { name: /^AAPL/ })).toHaveLength(1);
+
+    expect(screen.getByRole('heading', { name: '5 chart types, 7 timeframes' })).toBeInTheDocument();
+    await user.click(screen.getByRole('radio', { name: 'Candles' }));
+    await user.click(screen.getByRole('radio', { name: '1 hour' }));
+    expect(screen.getByText(/S&P 500.*1 hour bars/)).toBeInTheDocument();
+
+    const pitch = screen.getByRole('region', { name: 'An account remembers how you like it' });
+    await user.click(within(pitch).getByRole('radio', { name: 'Light' }));
+    expect(useUiStore.getState().theme).toBe('light');
+
+    await user.click(within(tape).getByRole('button', { name: /^NVDA/ }));
+    expect(path()).toBe('/charts');
+    expect(useChartStore.getState().symbol).toBe('NVDA');
   });
 
   it('leaves the account offers out on a site without an account database', async () => {
     accounts.uninstall();
     accounts = installFakeAccounts({ configured: false });
     await open('/');
-    await waitFor(() => expect(screen.queryByRole('link', { name: 'Create your account' })).not.toBeInTheDocument());
-    expect(screen.queryByRole('link', { name: 'Sign up' })).not.toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByRole('link', { name: 'Create account' })).not.toBeInTheDocument());
+    expect(screen.queryByRole('heading', { name: 'An account remembers how you like it' })).not.toBeInTheDocument();
     expect(screen.getAllByRole('link', { name: 'Open the charts' })[0]).toHaveAttribute('href', '/charts');
     expect(screen.getByRole('heading', { name: 'Where the prices come from' })).toBeInTheDocument();
   });
@@ -218,6 +240,194 @@ describe('logging in', () => {
     expect(password).toHaveAttribute('type', 'password');
     await user.click(screen.getByRole('checkbox', { name: 'Show password' }));
     expect(password).toHaveAttribute('type', 'text');
+  });
+});
+
+describe('a forgotten password', () => {
+  /** An account that exists, in a browser that is not signed in to it. */
+  async function forgotten(): Promise<void> {
+    await signedIn();
+    accounts.dropSession();
+    useAccountStore.setState({ status: 'guest', user: null });
+  }
+
+  it('is offered on the log-in page, and emails a link without saying whether the address is known', async () => {
+    await forgotten();
+    const user = await open('/login');
+    await user.click(await screen.findByRole('link', { name: 'Forgot your password?' }));
+    expect(path()).toBe('/forgot');
+
+    await user.click(screen.getByRole('button', { name: 'Email me a link' }));
+    expect(screen.getByText('Enter your email address.')).toBeInTheDocument();
+    // The one email so far confirms the address: it was sent when the account was made.
+    expect(accounts.mails).toHaveLength(1);
+
+    await user.type(screen.getByLabelText('Email address'), 'nobody@example.com');
+    await user.click(screen.getByRole('button', { name: 'Email me a link' }));
+    expect(await screen.findByRole('heading', { level: 1, name: 'Check your email' })).toBeInTheDocument();
+    expect(document.body).toHaveTextContent('If an account uses nobody@example.com, a link to choose a new password is on its way.');
+    expect(accounts.mails).toHaveLength(1);
+
+    await user.click(screen.getByRole('button', { name: 'try again' }));
+    const email = screen.getByLabelText('Email address');
+    await user.clear(email);
+    await user.type(email, ROBIN.email);
+    await user.click(screen.getByRole('button', { name: 'Email me a link' }));
+    expect(await screen.findByText(ROBIN.email)).toBeInTheDocument();
+    expect(accounts.mails).toHaveLength(2);
+  });
+
+  it('is replaced through the emailed link, which leaves the address bar at once', async () => {
+    await forgotten();
+    await sendResetLink(ROBIN.email);
+    const user = await open(`/reset#token=${accounts.resetToken()}`);
+    expect(screen.getByRole('heading', { level: 1, name: 'Choose a new password' })).toBeInTheDocument();
+    expect(window.location.hash).toBe('');
+    expect(window.location.pathname).toBe('/reset');
+
+    await user.type(screen.getByLabelText('New password'), 'short');
+    await user.click(screen.getByRole('button', { name: 'Save new password' }));
+    expect(screen.getByText('Use at least 8 characters.')).toBeInTheDocument();
+
+    await user.clear(screen.getByLabelText('New password'));
+    await user.type(screen.getByLabelText('New password'), 'a brand new password');
+    await user.click(screen.getByRole('button', { name: 'Save new password' }));
+    expect(await screen.findByText('Password changed')).toBeInTheDocument();
+    expect(path()).toBe('/login');
+
+    await user.type(screen.getByLabelText('Email address'), ROBIN.email);
+    await user.type(screen.getByLabelText('Password'), 'a brand new password');
+    await user.click(screen.getByRole('button', { name: 'Log in' }));
+    expect(await screen.findByRole('heading', { level: 1, name: `${greeting(Date.now())}, Robin` })).toBeInTheDocument();
+  });
+
+  it('says so when the link was used or is missing, and offers a new one', async () => {
+    await forgotten();
+    await sendResetLink(ROBIN.email);
+    const token = accounts.resetToken();
+    await sendResetLink(ROBIN.email); // asking again cancels the first link
+    const user = await open(`/reset#token=${token}`);
+    await user.type(screen.getByLabelText('New password'), 'a brand new password');
+    await user.click(screen.getByRole('button', { name: 'Save new password' }));
+    expect(await screen.findByRole('heading', { level: 1, name: 'This link no longer works' })).toBeInTheDocument();
+    await user.click(screen.getByRole('link', { name: 'Email me a new link' }));
+    expect(path()).toBe('/forgot');
+  });
+
+  it('asks for the link when the page is opened without one', async () => {
+    await open('/reset');
+    expect(screen.getByRole('heading', { level: 1, name: 'Open the link from your email' })).toBeInTheDocument();
+    expect(screen.queryByLabelText('New password')).not.toBeInTheDocument();
+    expect(tokenFromHash('#token=short')).toBeNull();
+    expect(tokenFromHash('#token=' + 'a'.repeat(43))).toBe('a'.repeat(43));
+    expect(tokenFromHash('#other=1')).toBeNull();
+  });
+
+  it('is not offered on a site that cannot send email, and the pages say why', async () => {
+    accounts.uninstall();
+    accounts = installFakeAccounts({ mail: false });
+    await open('/login');
+    expect(screen.queryByRole('link', { name: 'Forgot your password?' })).not.toBeInTheDocument();
+    expect(screen.getByText(/a forgotten password cannot be reset/)).toBeInTheDocument();
+    cleanup();
+
+    await open('/forgot');
+    expect(screen.getByRole('heading', { level: 1, name: 'Passwords cannot be reset on this site' })).toBeInTheDocument();
+    cleanup();
+
+    await open('/privacy');
+    expect(document.body).toHaveTextContent('Kestrel never sends you email.');
+    expect(document.body).not.toHaveTextContent('Resend');
+  });
+
+  it('is described in the privacy note on a site that can send email', async () => {
+    await open('/privacy');
+    expect(document.body).toHaveTextContent('Kestrel emails you for two reasons only');
+    expect(document.body).toHaveTextContent('sent through Resend');
+    expect(screen.getByRole('link', { name: 'robin@broersmarketing.com' })).toHaveAttribute('href', 'mailto:robin@broersmarketing.com');
+  });
+});
+
+describe('confirming an email address', () => {
+  it('is asked for on the start page, and the email can be sent again', async () => {
+    await signedIn();
+    const user = await open('/');
+    const notice = await screen.findByRole('complementary', { name: 'Confirm your email address' });
+    expect(notice).toHaveTextContent(`Kestrel emailed a link to ${ROBIN.email}.`);
+    expect(accounts.mails).toHaveLength(1);
+
+    await user.click(within(notice).getByRole('button', { name: 'Send the email again' }));
+    expect(await within(notice).findByText('Sent. It can take a minute to arrive.')).toBeInTheDocument();
+    expect(accounts.mails).toHaveLength(2);
+    expect(accounts.mails[1].subject).toBe('Confirm your email address for Kestrel');
+  });
+
+  it('happens by opening the emailed link, which leaves the address bar at once', async () => {
+    await signedIn();
+    await open(`/verify#token=${accounts.verifyToken()}`);
+    expect(await screen.findByRole('heading', { level: 1, name: 'Your email address is confirmed' })).toBeInTheDocument();
+    expect(window.location.hash).toBe('');
+    expect(path()).toBe('/verify');
+    await waitFor(() => expect(useAccountStore.getState().user?.emailVerified).toBe(true));
+    cleanup();
+
+    await open('/');
+    expect(screen.queryByRole('complementary', { name: 'Confirm your email address' })).not.toBeInTheDocument();
+    cleanup();
+    await open('/account');
+    expect(await screen.findByText('Confirmed. You log in with this address, and it cannot be changed.')).toBeInTheDocument();
+  });
+
+  it('works in a browser that is not signed in, and then offers to log in', async () => {
+    await signedIn();
+    const token = accounts.verifyToken();
+    await logOut();
+    await open(`/verify#token=${token}`);
+    expect(await screen.findByRole('heading', { level: 1, name: 'Your email address is confirmed' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Log in' })).toHaveAttribute('href', '/login');
+  });
+
+  it('says so when the link was used or replaced, and emails a new one', async () => {
+    await signedIn();
+    const token = accounts.verifyToken();
+    await sendConfirmationLink(); // asking again cancels the first link
+    const user = await open(`/verify#token=${token}`);
+    expect(await screen.findByRole('heading', { level: 1, name: 'This link no longer works' })).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Email me a new link' }));
+    expect(await screen.findByText('Sent. It can take a minute to arrive.')).toBeInTheDocument();
+    expect(accounts.mails).toHaveLength(3);
+    cleanup();
+
+    // Opened a second time after it worked: the address is confirmed, which is all there is to say.
+    const fresh = accounts.verifyToken();
+    await open(`/verify#token=${fresh}`);
+    expect(await screen.findByRole('heading', { level: 1, name: 'Your email address is confirmed' })).toBeInTheDocument();
+    cleanup();
+    await open(`/verify#token=${fresh}`);
+    expect(await screen.findByRole('heading', { level: 1, name: 'Your email address is confirmed' })).toBeInTheDocument();
+  });
+
+  it('asks for the link when the page is opened without one, and takes one opened while it shows', async () => {
+    await signedIn();
+    await open('/verify');
+    expect(screen.getByRole('heading', { level: 1, name: 'Open the link from your email' })).toBeInTheDocument();
+
+    // A link opened in the same tab changes only what follows '#': the page is not loaded again.
+    act(() => {
+      window.location.hash = `token=${accounts.verifyToken()}`;
+      window.dispatchEvent(new HashChangeEvent('hashchange'));
+    });
+    expect(await screen.findByRole('heading', { level: 1, name: 'Your email address is confirmed' })).toBeInTheDocument();
+    expect(window.location.hash).toBe('');
+  });
+
+  it('is not asked for on a site that cannot send email', async () => {
+    accounts.uninstall();
+    accounts = installFakeAccounts({ mail: false });
+    await signedIn();
+    await open('/');
+    expect(await screen.findByRole('heading', { level: 1, name: `${greeting(Date.now())}, Robin` })).toBeInTheDocument();
+    expect(screen.queryByRole('complementary', { name: 'Confirm your email address' })).not.toBeInTheDocument();
   });
 });
 

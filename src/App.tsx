@@ -2,10 +2,13 @@ import { useEffect } from 'react';
 import { startAccount } from './account';
 import { useRoute } from './app/router';
 import { AccountPage } from './components/account/AccountPage';
+import { ForgotPasswordPage } from './components/account/ForgotPasswordPage';
 import { LogInPage } from './components/account/LogInPage';
 import { OnboardingPage } from './components/account/OnboardingPage';
 import { PrivacyPage } from './components/account/PrivacyPage';
+import { ResetPasswordPage } from './components/account/ResetPasswordPage';
 import { SignUpPage } from './components/account/SignUpPage';
+import { VerifyEmailPage } from './components/account/VerifyEmailPage';
 import { HomePage } from './components/home/HomePage';
 import { AlertToasts } from './components/alerts/AlertToasts';
 import { AlertsDialog } from './components/alerts/AlertsDialog';
@@ -82,6 +85,12 @@ function Page() {
       return <OnboardingPage />;
     case 'account':
       return <AccountPage />;
+    case 'forgot':
+      return <ForgotPasswordPage />;
+    case 'reset':
+      return <ResetPasswordPage />;
+    case 'verify':
+      return <VerifyEmailPage />;
     case 'privacy':
       return <PrivacyPage />;
     default:

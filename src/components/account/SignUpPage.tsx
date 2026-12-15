@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import { signUp, useAccountStore } from '../../account';
 import { Link, navigate } from '../../app/router';
-import { Button, Checkbox, Icon, TextField } from '../../ui';
+import { Button, Checkbox, Icon, TextField, toast } from '../../ui';
 import { LinkButton, PageShell } from '../pages/PageShell';
 import { MAX_NAME_LENGTH, MIN_PASSWORD_LENGTH, emailError, failureErrors, nameError, newPasswordError } from './forms';
 import type { FormErrors } from './forms';
@@ -31,6 +31,8 @@ export function AccountsUnavailable() {
 export function SignUpPage() {
   const status = useAccountStore((state) => state.status);
   const available = useAccountStore((state) => state.available);
+  const canReset = useAccountStore((state) => state.canReset);
+  const canVerify = useAccountStore((state) => state.canVerify);
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -66,6 +68,7 @@ export function SignUpPage() {
     submitted.current = true;
     const result = await signUp({ name: name.trim(), email: email.trim(), password });
     if (result.ok) {
+      if (canVerify && !result.value.emailVerified) toast({ title: 'Check your email', description: 'Kestrel sent you a link to confirm your address.' });
       navigate('welcome', { replace: true });
       return;
     }
@@ -106,7 +109,7 @@ export function SignUpPage() {
                 name="password"
                 type={showPassword ? 'text' : 'password'}
                 autoComplete="new-password"
-                hint={`At least ${MIN_PASSWORD_LENGTH} characters. It cannot be reset if you forget it, so keep it somewhere safe.`}
+                hint={canReset ? `At least ${MIN_PASSWORD_LENGTH} characters.` : `At least ${MIN_PASSWORD_LENGTH} characters. It cannot be reset if you forget it, so keep it somewhere safe.`}
                 value={password}
                 onValueChange={setPassword}
                 error={errors.password}
@@ -121,7 +124,9 @@ export function SignUpPage() {
             Already have an account? <Link to="login">Log in</Link>
           </p>
           <p className="k-auth__small">
-            Kestrel stores your name, your email address and your preferences, and never sends you email. The <Link to="privacy">privacy note</Link> has the details.
+            Kestrel stores your name, your email address and your preferences, and{' '}
+            {canVerify ? 'emails you only to confirm your address and when you ask to reset your password' : canReset ? 'emails you only when you ask to reset your password' : 'never sends you email'}. The{' '}
+            <Link to="privacy">privacy note</Link> has the details.
           </p>
         </div>
       ) : (

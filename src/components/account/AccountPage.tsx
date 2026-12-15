@@ -8,6 +8,7 @@ import { Button, Dialog, Icon, Spinner, TextField, toast } from '../../ui';
 import { PageShell, signOutAndGoHome } from '../pages/PageShell';
 import { MAX_NAME_LENGTH, MIN_PASSWORD_LENGTH, failureErrors, nameError, newPasswordError } from './forms';
 import type { FormErrors } from './forms';
+import { ConfirmEmailNotice } from './ConfirmEmailNotice';
 import { ChartPreview } from './OnboardingPage';
 import { ChartFields, LookFields, MarketsField } from './PreferenceFields';
 import './account.css';
@@ -26,6 +27,7 @@ function FormError({ message }: { message?: string }) {
 
 /** The name Kestrel greets with. The email address is shown, not editable: it is the login. */
 function ProfileSection({ user }: { user: AccountUser }) {
+  const canVerify = useAccountStore((state) => state.canVerify);
   const [name, setName] = useState(user.name);
   const [errors, setErrors] = useState<FormErrors<'name'>>({});
   const [busy, setBusy] = useState(false);
@@ -58,7 +60,14 @@ function ProfileSection({ user }: { user: AccountUser }) {
       <form className="k-account__body" noValidate onSubmit={(event) => void submit(event)}>
         <FormError message={errors.form} />
         <TextField label="Name" name="name" autoComplete="name" maxLength={MAX_NAME_LENGTH} value={name} onValueChange={setName} error={errors.name} />
-        <TextField label="Email address" name="email" value={user.email} readOnly hint="You log in with this address. It cannot be changed." />
+        <TextField
+          label="Email address"
+          name="email"
+          value={user.email}
+          readOnly
+          hint={canVerify && user.emailVerified ? 'Confirmed. You log in with this address, and it cannot be changed.' : 'You log in with this address. It cannot be changed.'}
+        />
+        <ConfirmEmailNotice />
         <div className="k-account__actions">
           <Button type="submit" variant="primary" loading={busy} disabled={!changed}>
             Save name

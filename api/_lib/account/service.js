@@ -1,6 +1,7 @@
 /**
  * The account service behind '/api/account/*': sign-up, log-in, the signed-in profile with its
- * preferences, password changes and account deletion.
+ * preferences, confirming the email address, password changes, password resets by email and
+ * account deletion.
  *
  *   POST /api/account/signup    { name, email, password, preferences? }  -> { user }, signs in
  *   POST /api/account/login     { email, password }                      -> { user }, signs in
@@ -9,15 +10,28 @@
  *   PUT  /api/account/profile   { name?, preferences? }                  -> { user }
  *   POST /api/account/password  { currentPassword, newPassword }         -> { user }
  *   POST /api/account/delete    { password }                             -> { ok }, signs out
+ *   POST /api/account/forgot    { email }                                -> { ok }, emails a link
+ *   POST /api/account/reset     { token, password }                      -> { ok }, signs out everywhere
+ *   POST /api/account/verify    { token }                                -> { ok }, confirms the address
+ *   POST /api/account/verify-link                                        -> { user }, emails a new link
+ *
+ * The answers of /me (signed in or not) also carry `features: { passwordReset, emailVerification }`:
+ * whether this site can send email, so the pages know whether to offer "Forgot your password?" and
+ * to ask for the address to be confirmed.
  *
  * Errors are `{ error: { code, message, field? } }` with a matching HTTP status; `message` is
  * written for the person using the form.
  *
  * What is stored (see kv.js for the store):
- *   user:<id>        the account as JSON: id, email, name, password hash, preferences, timestamps
+ *   user:<id>        the account as JSON: id, email, name, password hash, preferences, timestamps,
+ *                    and when its email address was confirmed (emailVerifiedAt), if it was
  *   email:<address>  the id of the account with that address (written with NX: one account each)
  *   session:<hash>   { userId, createdAt, refreshedAt }, expiring after SESSION_SECONDS
  *   sessions:<id>    the session hashes of an account, to end them all at once
+ *   reset:<hash>     { userId } for a reset link, expiring after RESET_SECONDS
+ *   resetOf:<id>     the hash of an account's latest reset link: asking again cancels the last
+ *   verify:<hash>    { userId } for a confirmation link, expiring after VERIFY_SECONDS
+ *   verifyOf:<id>    the hash of an account's latest confirmation link, cancelled the same way
  *   rate:<...>       attempt counters, expiring by themselves
  *
  * Signing in sets one cookie, `kestrel_session`: a random token, HttpOnly (scripts cannot read
@@ -28,10 +42,21 @@
  * (Origin), must come from this site: together with SameSite cookies that keeps other sites from
  * acting with a visitor's session.
  *
- * No email is ever sent: addresses are not verified and there is no "forgot password" link.
+ * Email, only on a site with a mailer (see mail.js). Two messages exist: the link that confirms
+ * an address, sent at sign-up and again on request, and the link to choose a new password. Each
+ * link carries a random token in its fragment ('/verify#token=...', '/reset#token=...'), which
+ * browsers do not send to servers, so it stays out of request logs; only the token's SHA-256 is
+ * stored and it works once (a confirmation for a day, a reset for an hour). Choosing a new
+ * password ends every session of the account.
+ *
+ * An unconfirmed account works like any other: confirming is asked for, not demanded, because a
+ * site without a mailer could never do it. What it buys is certainty that the reset link can
+ * reach the account's owner. A password reset confirms the address too, since its link arrived
+ * there.
  */
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { KvError } from './kv.js';
+import { MailError, resetMessage, verifyMessage } from './mail.js';
 import { DEFAULT_COST, hashPassword, verifyPassword } from './passwords.js';
 import { cleanEmail, cleanName, cleanPassword, cleanPreferences } from './validate.js';
 
@@ -41,6 +66,10 @@ export const SESSION_COOKIE = 'kestrel_session';
 export const SESSION_SECONDS = 30 * 24 * 60 * 60;
 /** A session used after this long gets its 30 days again. */
 const SESSION_REFRESH_MS = 24 * 60 * 60 * 1000;
+/** How long a reset link works: one hour. */
+export const RESET_SECONDS = 60 * 60;
+/** How long a link that confirms an email address works: one day. */
+export const VERIFY_SECONDS = 24 * 60 * 60;
 /** Largest request body read, in characters. A profile is a few hundred. */
 const MAX_BODY = 16_384;
 
@@ -51,6 +80,11 @@ const LIMITS = {
   loginIp: { max: 40, window: 15 * MINUTE },
   loginEmail: { max: 8, window: 15 * MINUTE },
   secret: { max: 10, window: 15 * MINUTE },
+  forgotIp: { max: 10, window: 60 * MINUTE },
+  forgotEmail: { max: 3, window: 60 * MINUTE },
+  resetIp: { max: 20, window: 60 * MINUTE },
+  verifyIp: { max: 30, window: 60 * MINUTE },
+  verifySend: { max: 3, window: 60 * MINUTE },
 };
 
 function json(status, body, headers = {}) {
@@ -90,7 +124,14 @@ function clientIp(request) {
 
 /** What the browser may know about an account: never the password hash. */
 function publicUser(user) {
-  return { id: user.id, email: user.email, name: user.name, preferences: user.preferences, createdAt: user.createdAt };
+  return {
+    id: user.id,
+    email: user.email,
+    emailVerified: typeof user.emailVerifiedAt === 'number',
+    name: user.name,
+    preferences: user.preferences,
+    createdAt: user.createdAt,
+  };
 }
 
 function minutes(seconds) {
@@ -101,9 +142,12 @@ function minutes(seconds) {
 /**
  * Builds the request handler. `kv` is the store; `now` the clock; `cost` the scrypt settings for
  * new passwords (tests use cheap ones); `secureCookies` is off only for the dev server, which
- * runs on plain http.
+ * runs on plain http. `mailer` sends the confirmation and reset links (see mail.js); without one,
+ * addresses are not confirmed and passwords cannot be reset. `origin` is the site's own address for that link ('https://example.com'), or a
+ * function of the request; by default the address the request was made to.
  */
-export function createAccountService({ kv, now = Date.now, cost = DEFAULT_COST, secureCookies = true }) {
+export function createAccountService({ kv, now = Date.now, cost = DEFAULT_COST, secureCookies = true, mailer = null, origin = null }) {
+  const features = { passwordReset: mailer !== null, emailVerification: mailer !== null };
   // Verified against when the address has no account, so that answer takes as long as a wrong
   // password and does not reveal which addresses are registered.
   let decoyHash = null;
@@ -186,7 +230,7 @@ export function createAccountService({ kv, now = Date.now, cost = DEFAULT_COST, 
     return { user, hash, cookie };
   }
 
-  const signedOut = () => fail(401, 'signed-out', 'You are not logged in.');
+  const signedOut = () => json(401, { error: { code: 'signed-out', message: 'You are not logged in.' }, features });
 
   async function signup(request, body) {
     const name = cleanName(body.name);
@@ -211,6 +255,9 @@ export function createAccountService({ kv, now = Date.now, cost = DEFAULT_COST, 
       await kv.del(`email:${email.value}`).catch(() => {});
       throw error;
     }
+    // The account exists from here on, so a confirmation email that cannot be sent does not undo
+    // the sign-up: the account page offers to send it again.
+    if (mailer) await sendVerification(request, user).catch(() => {});
     return json(201, { user: publicUser(user) }, { 'set-cookie': await startSession(id) });
   }
 
@@ -248,7 +295,7 @@ export function createAccountService({ kv, now = Date.now, cost = DEFAULT_COST, 
   async function me(request) {
     const session = await authenticate(request);
     if (!session) return signedOut();
-    return json(200, { user: publicUser(session.user) }, session.cookie ? { 'set-cookie': session.cookie } : {});
+    return json(200, { user: publicUser(session.user), features }, session.cookie ? { 'set-cookie': session.cookie } : {});
   }
 
   async function profile(request, body) {
@@ -293,8 +340,156 @@ export function createAccountService({ kv, now = Date.now, cost = DEFAULT_COST, 
       return fail(403, 'wrong-password', 'That is not your password.', 'password');
     }
     await endSessions(session.user.id);
+    await cancelReset(session.user.id);
+    await cancelVerification(session.user.id);
     await kv.del(`sessions:${session.user.id}`, `user:${session.user.id}`, `email:${session.user.email}`, `rate:loginEmail:${session.user.email}`);
     return json(200, { ok: true }, { 'set-cookie': sessionCookie('', 0) });
+  }
+
+  /** Makes the reset link an account still has, if any, useless. */
+  async function cancelReset(userId) {
+    const previous = await kv.get(`resetOf:${userId}`);
+    if (previous !== null) await kv.del(`reset:${previous}`, `resetOf:${userId}`);
+  }
+
+  function siteOrigin(request) {
+    const value = typeof origin === 'function' ? origin(request) : origin;
+    return (value || new URL(request.url).origin).replace(/\/+$/, '');
+  }
+
+  const resetUnavailable = () => fail(503, 'reset-unavailable', 'This site cannot send email, so a password cannot be reset here.');
+
+  /**
+   * Emails a link to choose a new password. The answer is the same whether or not the address
+   * has an account, so it does not tell which addresses are registered.
+   */
+  async function forgot(request, body) {
+    if (!mailer) return resetUnavailable();
+    const email = cleanEmail(body.email);
+    if (email.error) return fail(400, 'invalid', email.error, 'email');
+    const blocked = (await limited('forgotIp', clientIp(request))) ?? (await limited('forgotEmail', email.value));
+    if (blocked) return blocked;
+
+    const id = await kv.get(`email:${email.value}`);
+    const user = id === null ? null : await readUser(id);
+    if (user) {
+      await cancelReset(user.id);
+      const token = randomBytes(32).toString('base64url');
+      const hash = sha256(token);
+      await kv.set(`reset:${hash}`, JSON.stringify({ userId: user.id, createdAt: now() }), { ex: RESET_SECONDS });
+      await kv.set(`resetOf:${user.id}`, hash, { ex: RESET_SECONDS });
+      const site = siteOrigin(request);
+      try {
+        await mailer.send(resetMessage({ to: user.email, link: `${site}/reset#token=${token}`, site: new URL(site).host, minutes: RESET_SECONDS / 60 }));
+      } catch (error) {
+        await cancelReset(user.id);
+        if (error instanceof MailError) return fail(502, 'mail-failed', 'The email could not be sent. Try again in a moment.');
+        throw error;
+      }
+    }
+    return json(200, { ok: true });
+  }
+
+  /** Sets a new password with the token of a reset link, and ends every session of the account. */
+  async function reset(request, body) {
+    if (!mailer) return resetUnavailable();
+    const blocked = await limited('resetIp', clientIp(request));
+    if (blocked) return blocked;
+    const expired = () => fail(400, 'reset-expired', 'This link has expired or was already used. Ask for a new one.');
+    if (typeof body.token !== 'string' || !/^[\w-]{20,128}$/.test(body.token)) return expired();
+    const password = cleanPassword(body.password);
+    if (password.error) return fail(400, 'invalid', password.error, 'password');
+
+    const hash = sha256(body.token);
+    const raw = await kv.get(`reset:${hash}`);
+    if (raw === null) return expired();
+    // Used up before anything else happens: a link works once.
+    await kv.del(`reset:${hash}`);
+    let entry;
+    try {
+      entry = JSON.parse(raw);
+    } catch {
+      return expired();
+    }
+    const user = entry && typeof entry.userId === 'string' ? await readUser(entry.userId) : null;
+    if (!user) return expired();
+    await kv.del(`resetOf:${user.id}`);
+    // The link arrived at the account's address, so the address is confirmed as well.
+    const at = now();
+    await writeUser({ ...user, password: await hashPassword(password.value, cost), emailVerifiedAt: user.emailVerifiedAt ?? at, updatedAt: at });
+    await cancelVerification(user.id);
+    // Whoever was signed in with the old password is signed out, this browser included.
+    await endSessions(user.id);
+    await kv.del(`rate:loginEmail:${user.email}`);
+    return json(200, { ok: true }, { 'set-cookie': sessionCookie('', 0) });
+  }
+
+  /** Makes the confirmation link an account still has, if any, useless. */
+  async function cancelVerification(userId) {
+    const previous = await kv.get(`verifyOf:${userId}`);
+    if (previous !== null) await kv.del(`verify:${previous}`, `verifyOf:${userId}`);
+  }
+
+  /** Emails `user` a link that confirms their address, replacing any earlier one. Throws when the email cannot be sent. */
+  async function sendVerification(request, user) {
+    await cancelVerification(user.id);
+    const token = randomBytes(32).toString('base64url');
+    const hash = sha256(token);
+    await kv.set(`verify:${hash}`, JSON.stringify({ userId: user.id, createdAt: now() }), { ex: VERIFY_SECONDS });
+    await kv.set(`verifyOf:${user.id}`, hash, { ex: VERIFY_SECONDS });
+    const site = siteOrigin(request);
+    try {
+      await mailer.send(verifyMessage({ to: user.email, link: `${site}/verify#token=${token}`, site: new URL(site).host, hours: VERIFY_SECONDS / 3600 }));
+    } catch (error) {
+      await cancelVerification(user.id);
+      throw error;
+    }
+  }
+
+  /**
+   * Confirms an email address with the token of an emailed link. It needs no session: the link
+   * may be opened in another browser than the one that signed up.
+   */
+  async function verify(request, body) {
+    const blocked = await limited('verifyIp', clientIp(request));
+    if (blocked) return blocked;
+    const expired = () => fail(400, 'verify-expired', 'This link has expired or was already used.');
+    if (typeof body.token !== 'string' || !/^[\w-]{20,128}$/.test(body.token)) return expired();
+    const hash = sha256(body.token);
+    const raw = await kv.get(`verify:${hash}`);
+    if (raw === null) return expired();
+    await kv.del(`verify:${hash}`);
+    let entry;
+    try {
+      entry = JSON.parse(raw);
+    } catch {
+      return expired();
+    }
+    const user = entry && typeof entry.userId === 'string' ? await readUser(entry.userId) : null;
+    if (!user) return expired();
+    await kv.del(`verifyOf:${user.id}`);
+    if (typeof user.emailVerifiedAt !== 'number') {
+      const at = now();
+      await writeUser({ ...user, emailVerifiedAt: at, updatedAt: at });
+    }
+    return json(200, { ok: true });
+  }
+
+  /** Emails the signed-in account a new confirmation link, unless its address is confirmed already. */
+  async function verifyLink(request) {
+    const session = await authenticate(request);
+    if (!session) return signedOut();
+    if (typeof session.user.emailVerifiedAt === 'number') return json(200, { user: publicUser(session.user) });
+    if (!mailer) return fail(503, 'verify-unavailable', 'This site cannot send email, so an address cannot be confirmed here.');
+    const blocked = await limited('verifySend', session.user.id);
+    if (blocked) return blocked;
+    try {
+      await sendVerification(request, session.user);
+    } catch (error) {
+      if (error instanceof MailError) return fail(502, 'mail-failed', 'The email could not be sent. Try again in a moment.');
+      throw error;
+    }
+    return json(200, { user: publicUser(session.user) });
   }
 
   const ROUTES = {
@@ -305,6 +500,10 @@ export function createAccountService({ kv, now = Date.now, cost = DEFAULT_COST, 
     'PUT /profile': profile,
     'POST /password': changePassword,
     'POST /delete': deleteAccount,
+    'POST /forgot': forgot,
+    'POST /reset': reset,
+    'POST /verify': verify,
+    'POST /verify-link': verifyLink,
   };
 
   /** Whether a request that changes something was made by this site's own pages. */

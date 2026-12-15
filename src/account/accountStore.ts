@@ -1,6 +1,7 @@
 /**
  * Who is signed in, and the actions of an account: sign up, log in, log out, save the profile,
- * change the password, delete the account.
+ * change the password, reset a forgotten one by email, confirm the email address, delete the
+ * account.
  *
  * The session itself is a cookie the scripts cannot read; this store holds what the account
  * service says about it. Until the service has answered once the status is 'checking'. To keep
@@ -12,7 +13,19 @@
  */
 import { create } from 'zustand';
 import { readRaw, removeRaw, storageKey, writeRaw } from '../store/storage';
-import { fetchAccount, requestDeletion, requestLogIn, requestLogOut, requestPasswordChange, requestProfile, requestSignUp } from './api';
+import {
+  fetchAccount,
+  requestConfirmationLink,
+  requestDeletion,
+  requestEmailConfirmation,
+  requestLogIn,
+  requestLogOut,
+  requestPasswordChange,
+  requestPasswordReset,
+  requestProfile,
+  requestResetLink,
+  requestSignUp,
+} from './api';
 import type { AccountFailure, AccountResult, AccountUser } from './api';
 import { applyLook, applyPreferences, currentPreferences } from './apply';
 import type { Preferences } from './preferences';
@@ -28,6 +41,10 @@ export interface AccountState {
   expectedName: string | null;
   /** False once the service has said this site has no account database. */
   available: boolean;
+  /** Whether this site can email a link to reset a forgotten password. False until the service says so. */
+  canReset: boolean;
+  /** Whether this site can email a link that confirms an address. False until the service says so. */
+  canVerify: boolean;
 }
 
 const HINT_KEY = storageKey('account');
@@ -58,7 +75,7 @@ function writeHint(hint: Hint): void {
 }
 
 function initialState(): AccountState {
-  return { status: 'checking', user: null, expectedName: readHint()?.name ?? null, available: true };
+  return { status: 'checking', user: null, expectedName: readHint()?.name ?? null, available: true, canReset: false, canVerify: false };
 }
 
 /** Account store hook. Change it through the functions of this module. */
@@ -67,7 +84,7 @@ export const useAccountStore = create<AccountState>()(() => initialState());
 /** Back to "nobody known yet". Used by tests. */
 export function resetAccountStore(): void {
   loading = null;
-  useAccountStore.setState({ status: 'checking', user: null, expectedName: null, available: true });
+  useAccountStore.setState({ status: 'checking', user: null, expectedName: null, available: true, canReset: false, canVerify: false });
 }
 
 /**
@@ -104,6 +121,7 @@ let loading: Promise<void> | null = null;
 export function loadAccount(): Promise<void> {
   loading ??= fetchAccount().then((result) => {
     loading = null;
+    useAccountStore.setState({ canReset: result.passwordReset, canVerify: result.emailVerification });
     if (result.ok) {
       signedIn(result.value);
       return;
@@ -149,6 +167,56 @@ export async function saveProfile(patch: { name?: string; preferences?: Preferen
 export async function changePassword(currentPassword: string, newPassword: string): Promise<AccountResult<AccountUser>> {
   const result = await requestPasswordChange(currentPassword, newPassword);
   if (!result.ok) noteFailure(result);
+  return result;
+}
+
+/**
+ * Asks for an email with a link to choose a new password. It succeeds whether or not the address
+ * has an account: the service does not tell which addresses are registered.
+ */
+export async function sendResetLink(email: string): Promise<AccountResult<null>> {
+  const result = await requestResetLink(email);
+  if (!result.ok) {
+    if (result.code === 'reset-unavailable') useAccountStore.setState({ canReset: false });
+    else if (result.code === 'not-configured') noteFailure(result);
+  }
+  return result;
+}
+
+/**
+ * Sets a new password with the token of an emailed link. That ends every session of the account,
+ * this browser's included, so whoever was signed in here is signed out.
+ */
+export async function resetPassword(token: string, password: string): Promise<AccountResult<null>> {
+  const result = await requestPasswordReset(token, password);
+  if (result.ok) signedOut();
+  else if (result.code === 'not-configured') noteFailure(result);
+  return result;
+}
+
+/**
+ * Confirms an email address with the token of an emailed link. The link may be opened in a
+ * browser that is signed in to the account, to another one, or to none: when someone is signed
+ * in here, their profile is read again so it shows the address as confirmed.
+ */
+export async function confirmEmail(token: string): Promise<AccountResult<null>> {
+  const result = await requestEmailConfirmation(token);
+  if (!result.ok) {
+    if (result.code === 'not-configured') noteFailure(result);
+    return result;
+  }
+  // The start-up question may still be on its way, and was asked before the address was confirmed.
+  await loading;
+  if (useAccountStore.getState().status === 'signedIn') await loadAccount();
+  return result;
+}
+
+/** Emails the signed-in account a new link to confirm its address. */
+export async function sendConfirmationLink(): Promise<AccountResult<AccountUser>> {
+  const result = await requestConfirmationLink();
+  if (result.ok) signedIn(result.value);
+  else if (result.code === 'verify-unavailable') useAccountStore.setState({ canVerify: false });
+  else noteFailure(result);
   return result;
 }
 

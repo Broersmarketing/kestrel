@@ -6,10 +6,12 @@ import { formatMoney, formatMoneySigned, formatPercent, formatPrice } from '../.
 import { selectActiveList, useAccountSummary, useChartStore, useQuote, useTradingStore, useWatchlistStore } from '../../store';
 import type { SymbolInfo } from '../../types';
 import { FlashValue, PriceChange, Select, Skeleton, priceDirection } from '../../ui';
+import { Sparkline } from '../watchlist/Sparkline';
 import { useNow } from '../chart/hooks/useNow';
 import { summariseSources } from '../common/sourceLabels';
 import { SymbolAvatar } from '../common/SymbolAvatar';
 import { useStreamStates } from '../common/useDataSource';
+import { ConfirmEmailNotice } from '../account/ConfirmEmailNotice';
 import { LinkButton, PageShell } from '../pages/PageShell';
 import { ChartPanel, openInCharts } from './ChartPanel';
 import './home.css';
@@ -41,10 +43,13 @@ const WatchRow = memo(function WatchRow({ info }: { info: SymbolInfo }) {
           <span>{info.name}</span>
         </span>
         {quote ? (
-          <span className="k-watch__price">
-            <FlashValue value={formatPrice(quote.price, info.pricePrecision)} numeric={quote.price} />
-            <PriceChange percent={quote.changePct} size="sm" data-direction={priceDirection(quote.changePct)} />
-          </span>
+          <>
+            <Sparkline symbol={info.symbol} direction={priceDirection(quote.changePct)} className="k-watch__spark" />
+            <span className="k-watch__price">
+              <FlashValue value={formatPrice(quote.price, info.pricePrecision)} numeric={quote.price} />
+              <PriceChange percent={quote.changePct} size="sm" data-direction={priceDirection(quote.changePct)} />
+            </span>
+          </>
         ) : (
           <Skeleton width={72} height={16} />
         )}
@@ -64,7 +69,7 @@ function Watchlist() {
   const more = infos.length - shown.length;
 
   return (
-    <section className="k-watch" aria-labelledby="home-watchlist">
+    <section className="k-tile k-watch" aria-labelledby="home-watchlist">
       <header className="k-watch__head">
         <h2 id="home-watchlist">Watchlist</h2>
         <Select
@@ -103,7 +108,7 @@ function PaperAccount() {
   const pnl = priceDirection(summary.unrealizedPnl);
   const total = priceDirection(summary.returnPct);
   return (
-    <section className="k-paper" aria-labelledby="home-paper">
+    <section className="k-tile k-paper" aria-labelledby="home-paper">
       <header className="k-paper__head">
         <h2 id="home-paper">Paper account</h2>
         <p>Pretend money, for practice. {positions === 0 ? 'No open positions.' : positions === 1 ? 'One open position.' : `${positions} open positions.`}</p>
@@ -140,7 +145,7 @@ function FollowedMarkets() {
   if (!user) return null;
   const followed = MARKETS.filter((market) => user.preferences.markets.includes(market.id));
   return (
-    <section className="k-followed" aria-labelledby="home-markets">
+    <section className="k-tile k-followed" aria-labelledby="home-markets">
       <h2 id="home-markets">Markets you follow</h2>
       {followed.length > 0 ? (
         <ul>
@@ -173,7 +178,7 @@ export function MemberHome() {
   const tabs = [symbol, ...recent.filter((entry) => entry !== symbol)].filter((entry) => getSymbol(entry) !== undefined).slice(0, MAX_TABS);
 
   return (
-    <PageShell className="k-home">
+    <PageShell className="k-home k-home--member">
       <header className="k-member__head">
         <div>
           <h1>{name ? `${greeting(now)}, ${name}` : greeting(now)}</h1>
@@ -183,8 +188,9 @@ export function MemberHome() {
           Open the charts
         </LinkButton>
       </header>
+      <ConfirmEmailNotice className="k-member__notice" />
       <div className="k-member__grid">
-        <ChartPanel symbols={tabs.map((entry) => ({ symbol: entry }))} interval={interval} chartType={chartType} tabsLabel="Recent symbols" />
+        <ChartPanel className="k-member__chart" symbols={tabs.map((entry) => ({ symbol: entry }))} interval={interval} chartType={chartType} tabsLabel="Recent symbols" />
         <Watchlist />
       </div>
       <div className="k-member__row">

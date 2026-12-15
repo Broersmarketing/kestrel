@@ -4,10 +4,13 @@
  * instead of the database. Nothing here is deployed.
  *
  * Passwords are hashed with cheaper settings than in production so the dev server stays quick.
+ * No email leaves this computer: a confirmation or reset link is printed in the terminal that runs
+ * the server and kept, newest last, in the file next to the accounts ('.tmp/dev-mail.json').
  */
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { memoryKv } from './kv.js';
+import { memoryMailer } from './mail.js';
 import { ACCOUNT_PREFIX, createAccountService } from './service.js';
 
 const DEV_COST = { N: 16384, r: 8, p: 1 };
@@ -43,7 +46,19 @@ export function accountsDevMiddleware({ file }) {
     });
   };
   kv = memoryKv({ entries: load(file), onChange: save });
-  const handle = createAccountService({ kv, cost: DEV_COST, secureCookies: false });
+  const mailFile = file.replace(/[^/]*$/, 'dev-mail.json');
+  const mailer = memoryMailer({
+    onSend(message) {
+      console.log(`\n[accounts] Email to ${message.to}: ${message.subject}\n${message.text}\n`);
+      try {
+        mkdirSync(dirname(mailFile), { recursive: true });
+        writeFileSync(mailFile, JSON.stringify(mailer.sent.slice(-20), null, 2));
+      } catch {
+        // The terminal has it.
+      }
+    },
+  });
+  const handle = createAccountService({ kv, cost: DEV_COST, secureCookies: false, mailer });
 
   return async function accountsDev(req, res, next) {
     const path = (req.url ?? '').split('?')[0];

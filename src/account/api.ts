@@ -10,6 +10,8 @@ import type { Preferences } from './preferences';
 export interface AccountUser {
   id: string;
   email: string;
+  /** Whether the address was confirmed through an emailed link. */
+  emailVerified: boolean;
   name: string;
   preferences: Preferences;
   /** When the account was made, unix ms. */
@@ -19,7 +21,9 @@ export interface AccountUser {
 /**
  * Why a call failed. 'signed-out': no session. 'not-configured': this site has no account
  * database. 'network': the service could not be reached. Others come from the service
- * ('invalid', 'email-taken', 'wrong-credentials', 'wrong-password', 'rate-limited', 'unavailable').
+ * ('invalid', 'email-taken', 'wrong-credentials', 'wrong-password', 'rate-limited', 'unavailable',
+ * for password resets 'reset-unavailable', 'reset-expired', 'mail-failed', and for confirming an
+ * email address 'verify-unavailable', 'verify-expired', 'mail-failed').
  */
 export interface AccountFailure {
   ok: false;
@@ -42,13 +46,19 @@ function toUser(raw: unknown): AccountUser | null {
   return {
     id: raw.id,
     email: raw.email,
+    emailVerified: raw.emailVerified === true,
     name: raw.name,
     preferences: sanitizePreferences(raw.preferences),
     createdAt: typeof raw.createdAt === 'number' ? raw.createdAt : 0,
   };
 }
 
-async function send(method: 'GET' | 'POST' | 'PUT', path: string, body?: unknown): Promise<AccountResult<unknown>> {
+const BROKEN_ANSWER = 'The account service is not answering properly. Try again in a moment.';
+
+/** The `features` object of an answer: present on '/me', signed in or not. */
+type Features = { features?: Record<string, unknown> };
+
+async function send(method: 'GET' | 'POST' | 'PUT', path: string, body?: unknown): Promise<AccountResult<unknown> & Features> {
   let response: Response;
   try {
     response = await fetch(BASE + path, {
@@ -66,25 +76,27 @@ async function send(method: 'GET' | 'POST' | 'PUT', path: string, body?: unknown
   } catch {
     // Handled below: an answer without JSON is a failure whatever its status.
   }
-  if (response.ok && isRecord(payload)) return { ok: true, value: payload };
+  const features = isRecord(payload) && isRecord(payload.features) ? { features: payload.features } : {};
+  if (response.ok && isRecord(payload)) return { ok: true, value: payload, ...features };
   const error = isRecord(payload) && isRecord(payload.error) ? payload.error : {};
   return {
     ok: false,
     code: typeof error.code === 'string' ? error.code : 'unavailable',
-    message: typeof error.message === 'string' ? error.message : 'The account service is not answering properly. Try again in a moment.',
+    message: typeof error.message === 'string' ? error.message : BROKEN_ANSWER,
     ...(typeof error.field === 'string' ? { field: error.field } : {}),
+    ...features,
   };
 }
 
 async function sendForUser(method: 'GET' | 'POST' | 'PUT', path: string, body?: unknown): Promise<AccountResult<AccountUser>> {
-  const result = await send(method, path, body);
+  const { features: _features, ...result } = await send(method, path, body);
   if (!result.ok) return result;
   const user = toUser((result.value as Record<string, unknown>).user);
-  return user ? { ok: true, value: user } : { ok: false, code: 'unavailable', message: 'The account service is not answering properly. Try again in a moment.' };
+  return user ? { ok: true, value: user } : { ok: false, code: 'unavailable', message: BROKEN_ANSWER };
 }
 
 async function sendForNothing(path: string, body?: unknown): Promise<AccountResult<null>> {
-  const result = await send('POST', path, body ?? {});
+  const { features: _features, ...result } = await send('POST', path, body ?? {});
   return result.ok ? { ok: true, value: null } : result;
 }
 
@@ -96,8 +108,22 @@ export interface SignUpDetails {
   preferences: Preferences;
 }
 
+/** What the service says about a visit: who is signed in, and what this site offers. */
+export type SessionAnswer = AccountResult<AccountUser> & {
+  /** Whether this site can email a link to reset a forgotten password. */
+  passwordReset: boolean;
+  /** Whether this site can email a link that confirms an address. */
+  emailVerification: boolean;
+};
+
 /** The signed-in account, or a 'signed-out' failure. */
-export const fetchAccount = (): Promise<AccountResult<AccountUser>> => sendForUser('GET', '/me');
+export async function fetchAccount(): Promise<SessionAnswer> {
+  const { features, ...result } = await send('GET', '/me');
+  const offers = { passwordReset: features?.passwordReset === true, emailVerification: features?.emailVerification === true };
+  if (!result.ok) return { ...result, ...offers };
+  const user = toUser((result.value as Record<string, unknown>).user);
+  return user ? { ok: true, value: user, ...offers } : { ok: false, code: 'unavailable', message: BROKEN_ANSWER, ...offers };
+}
 export const requestSignUp = (details: SignUpDetails): Promise<AccountResult<AccountUser>> => sendForUser('POST', '/signup', details);
 export const requestLogIn = (email: string, password: string): Promise<AccountResult<AccountUser>> => sendForUser('POST', '/login', { email, password });
 export const requestLogOut = (): Promise<AccountResult<null>> => sendForNothing('/logout');
@@ -105,3 +131,11 @@ export const requestProfile = (patch: { name?: string; preferences?: Preferences
 export const requestPasswordChange = (currentPassword: string, newPassword: string): Promise<AccountResult<AccountUser>> =>
   sendForUser('POST', '/password', { currentPassword, newPassword });
 export const requestDeletion = (password: string): Promise<AccountResult<null>> => sendForNothing('/delete', { password });
+/** Asks for an email with a link to choose a new password. Succeeds whether or not the address has an account. */
+export const requestResetLink = (email: string): Promise<AccountResult<null>> => sendForNothing('/forgot', { email });
+/** Sets a new password with the token of an emailed link. */
+export const requestPasswordReset = (token: string, password: string): Promise<AccountResult<null>> => sendForNothing('/reset', { token, password });
+/** Confirms an email address with the token of an emailed link. Needs no session. */
+export const requestEmailConfirmation = (token: string): Promise<AccountResult<null>> => sendForNothing('/verify', { token });
+/** Asks for a new confirmation link for the signed-in account. Answers with the account, confirmed or not. */
+export const requestConfirmationLink = (): Promise<AccountResult<AccountUser>> => sendForUser('POST', '/verify-link', {});

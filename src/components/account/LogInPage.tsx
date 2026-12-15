@@ -12,10 +12,15 @@ import './account.css';
 type Field = 'email' | 'password';
 const FIELDS: readonly Field[] = ['email', 'password'];
 
-/** Log-in ('/login'). On success the account's preferences are applied and the home page opens. */
+/**
+ * Log-in ('/login'). On success the account's preferences are applied and the home page opens.
+ * On a site that can send email it links to "Forgot your password?"; elsewhere it says a
+ * forgotten password cannot be reset.
+ */
 export function LogInPage() {
   const status = useAccountStore((state) => state.status);
   const available = useAccountStore((state) => state.available);
+  const canReset = useAccountStore((state) => state.canReset);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
@@ -76,7 +81,10 @@ export function LogInPage() {
             />
             <div className="k-auth__password">
               <TextField label="Password" name="password" type={showPassword ? 'text' : 'password'} autoComplete="current-password" value={password} onValueChange={setPassword} error={errors.password} />
-              <Checkbox label="Show password" checked={showPassword} onCheckedChange={setShowPassword} />
+              <div className="k-auth__beside">
+                <Checkbox label="Show password" checked={showPassword} onCheckedChange={setShowPassword} />
+                {canReset ? <Link to="forgot">Forgot your password?</Link> : null}
+              </div>
             </div>
             <Button type="submit" variant="primary" size="lg" fullWidth loading={busy}>
               Log in
@@ -85,7 +93,7 @@ export function LogInPage() {
           <p className="k-auth__switch">
             New to Kestrel? <Link to="signup">Create an account</Link>
           </p>
-          <p className="k-auth__small">Kestrel sends no email, so a forgotten password cannot be reset.</p>
+          {canReset ? null : <p className="k-auth__small">Kestrel sends no email from this site, so a forgotten password cannot be reset.</p>}
         </div>
       ) : (
         <AccountsUnavailable />

@@ -5,7 +5,7 @@ import { formatPrice } from '../../lib/format';
 import { useChartStore, useQuote } from '../../store';
 import type { Interval } from '../../types';
 import type { ChartType } from '../../chart';
-import { Button, FlashValue, Icon, PriceChange, SegmentedControl, Skeleton } from '../../ui';
+import { Button, FlashValue, Icon, PriceChange, SegmentedControl, Skeleton, cx } from '../../ui';
 import { SymbolAvatar } from '../common/SymbolAvatar';
 import { barsLabel } from '../chart/lib/labels';
 import { useDataSource } from '../common/useDataSource';
@@ -27,6 +27,7 @@ export interface ChartPanelProps {
   chartType?: ChartType;
   /** Accessible name of the tab row. */
   tabsLabel?: string;
+  className?: string;
 }
 
 /** Charts `symbol` in the workspace and goes there. */
@@ -36,7 +37,7 @@ export function openInCharts(symbol: string): void {
 }
 
 /** Where a symbol's prices come from and how fresh they are right now, as words with an icon. */
-function SourceNote({ symbol }: { symbol: string }) {
+export function SourceNote({ symbol }: { symbol: string }) {
   const source = useDataSource(symbol);
   return (
     <span className="k-chart-panel__source" data-kind={source.kind} title={source.description}>
@@ -51,7 +52,7 @@ function SourceNote({ symbol }: { symbol: string }) {
  * With several symbols it has a tab per symbol. The price, the change on the day and the note on
  * the data source are those of the workspace, and a button charts the symbol there.
  */
-export function ChartPanel({ symbols, interval, chartType, tabsLabel = 'Symbol' }: ChartPanelProps) {
+export function ChartPanel({ symbols, interval, chartType, tabsLabel = 'Symbol', className }: ChartPanelProps) {
   const [chosen, setChosen] = useState(symbols[0]?.symbol ?? '');
   // The offered symbols can change (another recent symbol, other preferences): fall back to the first.
   const symbol = symbols.some((entry) => entry.symbol === chosen) ? chosen : (symbols[0]?.symbol ?? '');
@@ -60,7 +61,7 @@ export function ChartPanel({ symbols, interval, chartType, tabsLabel = 'Symbol' 
   if (!info) return null;
 
   return (
-    <section className="k-chart-panel" aria-label={`${info.name} chart`}>
+    <section className={cx('k-chart-panel', className)} aria-label={`${info.name} chart`}>
       <header className="k-chart-panel__head">
         {symbols.length > 1 ? (
           <SegmentedControl

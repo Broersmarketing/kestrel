@@ -15,6 +15,9 @@ describe('router', () => {
     expect(routeOf('/charts')).toBe('charts');
     expect(routeOf('/signup/')).toBe('signup');
     expect(routeOf('/account')).toBe('account');
+    expect(routeOf('/forgot')).toBe('forgot');
+    expect(routeOf('/reset')).toBe('reset');
+    expect(routeOf('/verify')).toBe('verify');
     expect(routeOf('/nothing/here')).toBe('home');
     expect(routeOf('')).toBe('home');
   });

@@ -2,6 +2,10 @@
  * Keeps a signed-in account's look in step with the app: choosing another theme or other
  * direction colours anywhere (the settings menu, a keyboard shortcut) saves it to the profile, so
  * the next browser the account is used in looks the same.
+ *
+ * It also notices an email address confirmed elsewhere: the emailed link usually opens in another
+ * tab, so a tab that still asks for the address to be confirmed reads the profile again when it
+ * is looked at.
  */
 import { useUiStore } from '../store';
 import { loadAccount, saveProfile, useAccountStore } from './accountStore';
@@ -35,12 +39,19 @@ export function startAccount(): () => void {
     if (timer !== null) clearTimeout(timer);
     timer = setTimeout(save, SAVE_DELAY_MS);
   });
+  const recheck = (): void => {
+    if (document.visibilityState !== 'visible') return;
+    const { status, user, canVerify } = useAccountStore.getState();
+    if (status === 'signedIn' && user && !user.emailVerified && canVerify) void loadAccount();
+  };
+  document.addEventListener('visibilitychange', recheck);
   void loadAccount();
 
   const stop = (): void => {
     if (running !== stop) return;
     running = null;
     unsubscribe();
+    document.removeEventListener('visibilitychange', recheck);
     if (timer !== null) clearTimeout(timer);
   };
   running = stop;

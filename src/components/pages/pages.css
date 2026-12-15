@@ -35,9 +35,35 @@
   gap: var(--space-4);
   min-block-size: 56px;
   padding-inline: var(--page-gutter);
-  border-block-end: 1px solid var(--border);
-  background: color-mix(in srgb, var(--bg-app) 88%, transparent);
-  backdrop-filter: blur(10px);
+  /* A translucent layer the page scrolls under. Its edge appears only once something is under it. */
+  border-block-end: 1px solid transparent;
+  background: color-mix(in srgb, var(--bg-app) 72%, transparent);
+  -webkit-backdrop-filter: blur(20px) saturate(170%);
+  backdrop-filter: blur(20px) saturate(170%);
+  transition: border-color var(--dur-med) var(--ease-out);
+}
+.k-page__header[data-scrolled='true'] {
+  border-block-end-color: var(--border);
+}
+@media (prefers-reduced-transparency: reduce) {
+  .k-page__header {
+    background: var(--bg-app);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+}
+@media (prefers-contrast: more) {
+  .k-page__header {
+    border-block-end-color: var(--border-strong);
+    background: var(--bg-app);
+  }
+}
+/* Marks the top of the page for the header's scroll edge; takes no room. */
+.k-page__top {
+  flex: none;
+  block-size: 1px;
+  margin-block-end: -1px;
+  pointer-events: none;
 }
 
 .k-page__brand {

@@ -2,7 +2,7 @@ import { resetApp } from '../components/common/testing/resetApp';
 import { installFakeSources } from '../data/testing';
 import type { FakeSources } from '../data/testing';
 import { useChartStore, useUiStore, useWatchlistStore } from '../store';
-import { changePassword, deleteAccount, loadAccount, logIn, logOut, saveProfile, signUp, useAccountStore } from './accountStore';
+import { changePassword, confirmEmail, deleteAccount, loadAccount, logIn, logOut, resetPassword, saveProfile, sendConfirmationLink, sendResetLink, signUp, useAccountStore } from './accountStore';
 import { MY_MARKETS_LIST, applyMarkets, currentPreferences, marketSymbols } from './apply';
 import { DEFAULT_PREFERENCES, samePreferences, sanitizePreferences } from './preferences';
 import type { Preferences } from './preferences';
@@ -168,6 +168,80 @@ describe('the account in a browser', () => {
     expect((await deleteAccount('another password')).ok).toBe(true);
     expect(account().status).toBe('guest');
     expect(accounts.kv.dump().filter(([key]) => !key.startsWith('rate:'))).toEqual([]);
+  });
+
+  it('resets a forgotten password with the emailed link, and signs out here', async () => {
+    await loadAccount();
+    expect(account().canReset).toBe(true);
+    await signUp(ROBIN);
+
+    // One email so far: the link that confirms the address, sent at sign-up.
+    expect((await sendResetLink('nobody@example.com')).ok).toBe(true);
+    expect(accounts.mails).toHaveLength(1);
+    expect((await sendResetLink(ROBIN.email)).ok).toBe(true);
+    expect(accounts.mails).toHaveLength(2);
+    expect(accounts.mails[1]).toMatchObject({ to: ROBIN.email, subject: 'Reset your Kestrel password' });
+
+    expect(await resetPassword(accounts.resetToken(), 'short')).toMatchObject({ ok: false, field: 'password' });
+    expect(account().status).toBe('signedIn');
+    expect((await resetPassword(accounts.resetToken(), 'a brand new password')).ok).toBe(true);
+    expect(account()).toMatchObject({ status: 'guest', user: null });
+    expect(accounts.hasSession()).toBe(false);
+    expect(await resetPassword(accounts.resetToken(), 'yet another password')).toMatchObject({ ok: false, code: 'reset-expired' });
+
+    expect(await logIn(ROBIN.email, ROBIN.password)).toMatchObject({ ok: false, code: 'wrong-credentials' });
+    expect((await logIn(ROBIN.email, 'a brand new password')).ok).toBe(true);
+  });
+
+  it('confirms the email address with the emailed link, and can ask for a new one', async () => {
+    await loadAccount();
+    expect(account().canVerify).toBe(true);
+    await signUp(ROBIN);
+    expect(account().user?.emailVerified).toBe(false);
+    const first = accounts.verifyToken();
+
+    expect((await sendConfirmationLink()).ok).toBe(true);
+    expect(accounts.mails).toHaveLength(2);
+    expect(await confirmEmail(first)).toMatchObject({ ok: false, code: 'verify-expired' });
+    expect(account().user?.emailVerified).toBe(false);
+
+    expect((await confirmEmail(accounts.verifyToken())).ok).toBe(true);
+    expect(account()).toMatchObject({ status: 'signedIn', user: { emailVerified: true } });
+    // Asking again for a confirmed address sends nothing.
+    expect(await sendConfirmationLink()).toMatchObject({ ok: true, value: { emailVerified: true } });
+    expect(accounts.mails).toHaveLength(2);
+  });
+
+  it('confirms an address from a browser that is not signed in', async () => {
+    await signUp(ROBIN);
+    const token = accounts.verifyToken();
+    await logOut();
+    expect((await confirmEmail(token)).ok).toBe(true);
+    expect(account().status).toBe('guest');
+    expect(await logIn(ROBIN.email, ROBIN.password)).toMatchObject({ ok: true, value: { emailVerified: true } });
+  });
+
+  it('notices an address confirmed in another tab when this one is looked at again', async () => {
+    const stop = startAccount();
+    await loadAccount();
+    await signUp(ROBIN);
+    // The other tab: the same service, without this page's store hearing of it.
+    await fetch('/api/account/verify', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ token: accounts.verifyToken() }) });
+    expect(account().user?.emailVerified).toBe(false);
+    document.dispatchEvent(new Event('visibilitychange'));
+    await vi.waitFor(() => expect(account().user?.emailVerified).toBe(true));
+    stop();
+  });
+
+  it('knows when the site cannot send email', async () => {
+    accounts.uninstall();
+    accounts = installFakeAccounts({ mail: false });
+    await loadAccount();
+    expect(account()).toMatchObject({ available: true, canReset: false, canVerify: false });
+    expect(await sendResetLink(ROBIN.email)).toMatchObject({ ok: false, code: 'reset-unavailable' });
+    await signUp(ROBIN);
+    expect(accounts.mails).toHaveLength(0);
+    expect(await sendConfirmationLink()).toMatchObject({ ok: false, code: 'verify-unavailable' });
   });
 
   it('says so when the site has no account database, and when it is offline', async () => {

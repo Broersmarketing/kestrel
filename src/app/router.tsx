@@ -7,6 +7,9 @@
  *   /signup    create an account          /login     log in
  *   /welcome   the preference questions after signing up
  *   /account   preferences, password, sign out, delete the account
+ *   /forgot    ask for an email with a link to reset a forgotten password
+ *   /reset     choose a new password; the emailed link carries its token after '#'
+ *   /verify    confirm an email address, from an emailed link of the same kind
  *   /privacy   what is stored about an account
  *
  * The host must serve index.html for these paths (vercel.json; Vite's servers do it by default).
@@ -14,7 +17,7 @@
 import { useSyncExternalStore } from 'react';
 import type { AnchorHTMLAttributes, MouseEvent, Ref } from 'react';
 
-export type Route = 'home' | 'charts' | 'signup' | 'login' | 'welcome' | 'account' | 'privacy';
+export type Route = 'home' | 'charts' | 'signup' | 'login' | 'welcome' | 'account' | 'forgot' | 'reset' | 'verify' | 'privacy';
 
 /** The address of each page. */
 export const ROUTE_PATHS: Record<Route, string> = {
@@ -24,6 +27,9 @@ export const ROUTE_PATHS: Record<Route, string> = {
   login: '/login',
   welcome: '/welcome',
   account: '/account',
+  forgot: '/forgot',
+  reset: '/reset',
+  verify: '/verify',
   privacy: '/privacy',
 };
 

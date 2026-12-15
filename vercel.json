@@ -14,7 +14,7 @@
       "destination": "/api/account"
     },
     {
-      "source": "/(charts|signup|login|welcome|account|privacy)",
+      "source": "/(charts|signup|login|welcome|account|forgot|reset|verify|privacy)",
       "destination": "/index.html"
     }
   ]

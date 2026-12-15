@@ -1,6 +1,7 @@
 // @vitest-environment node
 import { beforeEach, describe, expect, it } from 'vitest';
 import { memoryKv, upstashKv } from './kv.js';
+import { MailError, memoryMailer, resendMailer, resetMessage, verifyMessage } from './mail.js';
 import { hashPassword, verifyPassword } from './passwords.js';
 import { SESSION_COOKIE, accountsNotConfigured, createAccountService, readCookie } from './service.js';
 import { cleanEmail, cleanName, cleanPassword, cleanPreferences } from './validate.js';
@@ -217,6 +218,305 @@ describe('password change and deletion', () => {
     expect((await call('GET', '/me', undefined, { cookie })).status).toBe(401);
     // The address is free again.
     expect((await signUp()).response.status).toBe(201);
+  });
+});
+
+describe('password reset by email', () => {
+  let mailer;
+
+  beforeEach(() => {
+    mailer = memoryMailer();
+    handle = createAccountService({ kv, now: () => clock, cost: COST, mailer });
+  });
+
+  /** The token in the link of the newest email. */
+  const tokenOf = (message = mailer.sent.at(-1)) => message.text.match(/#token=([\w-]+)/)[1];
+
+  it('tells the pages whether this site can reset passwords', async () => {
+    expect((await (await call('GET', '/me')).json()).features).toEqual({ passwordReset: true, emailVerification: true });
+    const { cookie } = await signUp();
+    expect((await (await call('GET', '/me', undefined, { cookie })).json()).features).toEqual({ passwordReset: true, emailVerification: true });
+
+    handle = createAccountService({ kv, now: () => clock, cost: COST });
+    expect((await (await call('GET', '/me')).json()).features).toEqual({ passwordReset: false, emailVerification: false });
+    const response = await call('POST', '/forgot', { email: ROBIN.email });
+    expect(response.status).toBe(503);
+    expect((await response.json()).error.code).toBe('reset-unavailable');
+    expect((await call('POST', '/reset', { token: 'x'.repeat(43), password: 'another password' })).status).toBe(503);
+  });
+
+  it('emails a link to the address of the account, and stores only a hash of its token', async () => {
+    await signUp({ ...ROBIN, name: 'Visit evil.example now' });
+    const response = await call('POST', '/forgot', { email: ' Robin@Example.com ' });
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ ok: true });
+
+    // The first message is the one that confirms the address, sent at sign-up.
+    expect(mailer.sent).toHaveLength(2);
+    const message = mailer.sent[1];
+    expect(message.to).toBe('robin@example.com');
+    expect(message.subject).toBe('Reset your Kestrel password');
+    expect(message.text).toMatch(/https:\/\/kestrel\.example\/reset#token=[\w-]{43}\n/);
+    expect(message.html).toContain(`href="https://kestrel.example/reset#token=${tokenOf()}"`);
+    // Nothing the account holder typed is in the message.
+    expect(message.text + message.html).not.toContain('evil.example');
+    expect(JSON.stringify(kv.dump())).not.toContain(tokenOf());
+  });
+
+  it('gives the same answer for an address without an account, and sends nothing', async () => {
+    const response = await call('POST', '/forgot', { email: 'nobody@example.com' });
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ ok: true });
+    expect(mailer.sent).toHaveLength(0);
+    expect((await call('POST', '/forgot', { email: 'not an address' })).status).toBe(400);
+  });
+
+  it('sets the new password, signs every browser out and works once', async () => {
+    const { cookie } = await signUp();
+    await call('POST', '/forgot', { email: ROBIN.email });
+    const token = tokenOf();
+
+    const response = await call('POST', '/reset', { token, password: 'a brand new password' });
+    expect(response.status).toBe(200);
+    expect(response.headers.get('set-cookie')).toMatch(/^kestrel_session=; .*Max-Age=0/);
+    expect((await call('GET', '/me', undefined, { cookie })).status).toBe(401);
+    expect((await call('POST', '/login', { email: ROBIN.email, password: ROBIN.password })).status).toBe(401);
+    expect((await call('POST', '/login', { email: ROBIN.email, password: 'a brand new password' })).status).toBe(200);
+
+    const again = await call('POST', '/reset', { token, password: 'yet another password' });
+    expect(again.status).toBe(400);
+    expect((await again.json()).error.code).toBe('reset-expired');
+    expect(kv.dump().some(([key]) => key.startsWith('reset'))).toBe(false);
+  });
+
+  it('lifts the lock of too many wrong passwords', async () => {
+    await signUp();
+    for (let attempt = 0; attempt < 8; attempt += 1) await call('POST', '/login', { email: ROBIN.email, password: 'wrong' });
+    expect((await call('POST', '/login', { email: ROBIN.email, password: ROBIN.password })).status).toBe(429);
+    await call('POST', '/forgot', { email: ROBIN.email });
+    await call('POST', '/reset', { token: tokenOf(), password: 'a brand new password' });
+    expect((await call('POST', '/login', { email: ROBIN.email, password: 'a brand new password' })).status).toBe(200);
+  });
+
+  it('keeps the link when the new password is too short, and refuses a link that is not one', async () => {
+    await signUp();
+    await call('POST', '/forgot', { email: ROBIN.email });
+    const short = await call('POST', '/reset', { token: tokenOf(), password: 'short' });
+    expect(short.status).toBe(400);
+    expect((await short.json()).error).toMatchObject({ code: 'invalid', field: 'password' });
+    expect((await call('POST', '/reset', { token: tokenOf(), password: 'long enough now' })).status).toBe(200);
+
+    for (const token of [undefined, '', 'short', 'x'.repeat(43), '../../etc/passwd-and-some-more-text']) {
+      const response = await call('POST', '/reset', { token, password: 'long enough now' });
+      expect((await response.json()).error.code).toBe('reset-expired');
+    }
+  });
+
+  it('cancels the last link when another is asked for, and every link after an hour', async () => {
+    await signUp();
+    await call('POST', '/forgot', { email: ROBIN.email });
+    const first = tokenOf();
+    await call('POST', '/forgot', { email: ROBIN.email });
+    const second = tokenOf();
+    expect(second).not.toBe(first);
+    expect((await call('POST', '/reset', { token: first, password: 'long enough now' })).status).toBe(400);
+
+    clock += 61 * 60_000;
+    expect((await call('POST', '/reset', { token: second, password: 'long enough now' })).status).toBe(400);
+    expect((await call('POST', '/login', { email: ROBIN.email, password: ROBIN.password })).status).toBe(200);
+  });
+
+  it('sends at most three links an hour to one address', async () => {
+    await signUp();
+    for (let attempt = 0; attempt < 3; attempt += 1) expect((await call('POST', '/forgot', { email: ROBIN.email })).status).toBe(200);
+    const blocked = await call('POST', '/forgot', { email: ROBIN.email });
+    expect(blocked.status).toBe(429);
+    expect(mailer.sent.filter((message) => message.subject === 'Reset your Kestrel password')).toHaveLength(3);
+    clock += 61 * 60_000;
+    expect((await call('POST', '/forgot', { email: ROBIN.email })).status).toBe(200);
+  });
+
+  it('says so when the email could not be sent, and leaves no link behind', async () => {
+    await signUp();
+    handle = createAccountService({
+      kv,
+      now: () => clock,
+      cost: COST,
+      mailer: {
+        async send() {
+          throw new MailError('The email service answered 500.');
+        },
+      },
+    });
+    const response = await call('POST', '/forgot', { email: ROBIN.email });
+    expect(response.status).toBe(502);
+    expect((await response.json()).error.code).toBe('mail-failed');
+    expect(kv.dump().some(([key]) => key.startsWith('reset'))).toBe(false);
+  });
+
+  it('points the link at the configured address of the site, and deleting the account cancels it', async () => {
+    handle = createAccountService({ kv, now: () => clock, cost: COST, mailer, origin: 'https://kestrel.app/' });
+    const { cookie } = await signUp();
+    await call('POST', '/forgot', { email: ROBIN.email });
+    expect(mailer.sent[0].text).toContain('https://kestrel.app/verify#token=');
+    expect(mailer.sent[1].text).toContain('https://kestrel.app/reset#token=');
+    expect(mailer.sent[1].text).toContain('Kestrel, kestrel.app');
+
+    await call('POST', '/delete', { password: ROBIN.password }, { cookie });
+    expect((await call('POST', '/reset', { token: tokenOf(), password: 'long enough now' })).status).toBe(400);
+    expect(kv.dump().filter(([key]) => !key.startsWith('rate:'))).toEqual([]);
+  });
+});
+
+describe('confirming an email address', () => {
+  let mailer;
+
+  beforeEach(() => {
+    mailer = memoryMailer();
+    handle = createAccountService({ kv, now: () => clock, cost: COST, mailer });
+  });
+
+  /** The token in the link of the newest email. */
+  const tokenOf = (message = mailer.sent.at(-1)) => message.text.match(/#token=([\w-]+)/)[1];
+  const me = async (cookie) => (await (await call('GET', '/me', undefined, { cookie })).json()).user;
+
+  it('emails a link at sign-up, and the account works before it is opened', async () => {
+    const { cookie, body } = await signUp({ ...ROBIN, name: 'Visit evil.example now' });
+    expect(body.user.emailVerified).toBe(false);
+    expect(mailer.sent).toHaveLength(1);
+    const message = mailer.sent[0];
+    expect(message.to).toBe('robin@example.com');
+    expect(message.subject).toBe('Confirm your email address for Kestrel');
+    expect(message.text).toMatch(/https:\/\/kestrel\.example\/verify#token=[\w-]{43}\n/);
+    expect(message.text).toContain('within 24 hours');
+    expect(message.html).toContain(`href="https://kestrel.example/verify#token=${tokenOf()}"`);
+    // Nothing the account holder typed is in the message, and the token itself is not stored.
+    expect(message.text + message.html).not.toContain('evil.example');
+    expect(JSON.stringify(kv.dump())).not.toContain(tokenOf());
+    expect((await call('PUT', '/profile', { name: 'Robin' }, { cookie })).status).toBe(200);
+  });
+
+  it('confirms the address with the link, without a session, and only once', async () => {
+    const { cookie } = await signUp();
+    const token = tokenOf();
+    const response = await call('POST', '/verify', { token });
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ ok: true });
+    expect(response.headers.get('set-cookie')).toBeNull();
+    expect((await me(cookie)).emailVerified).toBe(true);
+    expect(JSON.stringify(await me(cookie))).not.toContain('emailVerifiedAt');
+
+    const again = await call('POST', '/verify', { token });
+    expect(again.status).toBe(400);
+    expect((await again.json()).error.code).toBe('verify-expired');
+    expect(kv.dump().some(([key]) => key.startsWith('verify'))).toBe(false);
+    for (const bad of [undefined, '', 'short', 'x'.repeat(43), '../../etc/passwd-and-some-more-text']) {
+      expect((await (await call('POST', '/verify', { token: bad })).json()).error.code).toBe('verify-expired');
+    }
+  });
+
+  it('sends a new link on request, which cancels the one before, at most three an hour', async () => {
+    const { cookie } = await signUp();
+    const first = tokenOf();
+    expect((await call('POST', '/verify-link', {})).status).toBe(401);
+    const response = await call('POST', '/verify-link', {}, { cookie });
+    expect(response.status).toBe(200);
+    expect((await response.json()).user).toMatchObject({ email: ROBIN.email, emailVerified: false });
+    expect(mailer.sent).toHaveLength(2);
+    expect((await call('POST', '/verify', { token: first })).status).toBe(400);
+
+    expect((await call('POST', '/verify-link', {}, { cookie })).status).toBe(200);
+    expect((await call('POST', '/verify-link', {}, { cookie })).status).toBe(200);
+    expect((await call('POST', '/verify-link', {}, { cookie })).status).toBe(429);
+    expect(mailer.sent).toHaveLength(4);
+    expect((await call('POST', '/verify', { token: tokenOf() })).status).toBe(200);
+
+    // A confirmed address needs no email: the answer says it is confirmed and nothing is sent.
+    clock += 61 * 60_000;
+    const confirmed = await call('POST', '/verify-link', {}, { cookie });
+    expect((await confirmed.json()).user.emailVerified).toBe(true);
+    expect(mailer.sent).toHaveLength(4);
+  });
+
+  it('lets a link run out after a day', async () => {
+    const { cookie } = await signUp();
+    clock += DAY + 60_000;
+    expect((await call('POST', '/verify', { token: tokenOf() })).status).toBe(400);
+    expect((await me(cookie)).emailVerified).toBe(false);
+  });
+
+  it('does not undo a sign-up when the email cannot be sent, and says so when asked again', async () => {
+    handle = createAccountService({
+      kv,
+      now: () => clock,
+      cost: COST,
+      mailer: {
+        async send() {
+          throw new MailError('The email service answered 500.');
+        },
+      },
+    });
+    const { response, cookie } = await signUp();
+    expect(response.status).toBe(201);
+    expect((await me(cookie)).emailVerified).toBe(false);
+    expect(kv.dump().some(([key]) => key.startsWith('verify'))).toBe(false);
+    const again = await call('POST', '/verify-link', {}, { cookie });
+    expect(again.status).toBe(502);
+    expect((await again.json()).error.code).toBe('mail-failed');
+  });
+
+  it('asks for nothing on a site that cannot send email', async () => {
+    handle = createAccountService({ kv, now: () => clock, cost: COST });
+    const { cookie, body } = await signUp();
+    expect(body.user.emailVerified).toBe(false);
+    expect(mailer.sent).toHaveLength(0);
+    const response = await call('POST', '/verify-link', {}, { cookie });
+    expect(response.status).toBe(503);
+    expect((await response.json()).error.code).toBe('verify-unavailable');
+  });
+
+  it('counts a password reset as confirmation, since its link arrived at the address', async () => {
+    await signUp();
+    const confirmation = tokenOf();
+    await call('POST', '/forgot', { email: ROBIN.email });
+    await call('POST', '/reset', { token: tokenOf(), password: 'a brand new password' });
+    const login = await call('POST', '/login', { email: ROBIN.email, password: 'a brand new password' });
+    expect((await login.json()).user.emailVerified).toBe(true);
+    expect((await call('POST', '/verify', { token: confirmation })).status).toBe(400);
+    expect(kv.dump().some(([key]) => key.startsWith('verify'))).toBe(false);
+  });
+});
+
+describe('mail', () => {
+  it('sends through Resend with the key, and fails with a MailError', async () => {
+    const calls = [];
+    let status = 200;
+    const mailer = resendMailer({
+      apiKey: 're_test',
+      from: 'Kestrel <no-reply@kestrel.example>',
+      fetchImpl: async (url, init) => {
+        calls.push({ url, init });
+        return new Response('{}', { status });
+      },
+    });
+    await mailer.send({ to: 'robin@example.com', subject: 'Hello', text: 'Text', html: '<p>Text</p>' });
+    expect(calls[0].url).toBe('https://api.resend.com/emails');
+    expect(calls[0].init.headers.authorization).toBe('Bearer re_test');
+    expect(JSON.parse(calls[0].init.body)).toEqual({ from: 'Kestrel <no-reply@kestrel.example>', to: ['robin@example.com'], subject: 'Hello', text: 'Text', html: '<p>Text</p>' });
+
+    status = 403;
+    await expect(mailer.send({ to: 'robin@example.com', subject: 'Hello', text: 'Text', html: '' })).rejects.toBeInstanceOf(MailError);
+    const down = resendMailer({ apiKey: 're_test', from: 'x@y.z', fetchImpl: async () => Promise.reject(new TypeError('fetch failed')) });
+    await expect(down.send({ to: 'robin@example.com', subject: 'Hello', text: 'Text', html: '' })).rejects.toBeInstanceOf(MailError);
+  });
+
+  it('escapes the link in the HTML of the reset message', () => {
+    const message = resetMessage({ to: 'robin@example.com', link: 'https://kestrel.example/reset#token=a"b<c', site: 'kestrel.example', minutes: 60 });
+    expect(message.html).toContain('href="https://kestrel.example/reset#token=a&quot;b&lt;c"');
+    expect(message.text).toContain('within 60 minutes');
+    const confirm = verifyMessage({ to: 'robin@example.com', link: 'https://kestrel.example/verify#token=a"b<c', site: 'kestrel.example', hours: 24 });
+    expect(confirm.html).toContain('href="https://kestrel.example/verify#token=a&quot;b&lt;c"');
+    expect(confirm.text).toContain('within 24 hours');
   });
 });
 
