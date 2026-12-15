@@ -19,6 +19,10 @@ npm run preview    # serves dist/ with the same data proxy as the dev server
 
 Requires Node 20 or newer and an internet connection for market data. Open `/?gallery` on the dev server to see every UI-kit component in isolation (the values there are demo values).
 
+## Online
+
+Kestrel is hosted on Vercel at https://kestrel-sigma-rosy.vercel.app (project `kestrel`, Hobby plan). The project is connected to this GitHub repository: every push to `main` deploys to that address, and other branches get preview deployments behind Vercel's login. Vercel runs `npm ci` and `npm run build` and serves `dist/`, plus the Yahoo Finance proxy described under "Where it comes from". To deploy from this machine without pushing, run `npx vercel deploy --prod`.
+
 ## What it does
 
 - **Chart**: candles, hollow candles, OHLC bars, line and area; volume; intervals from 1 minute to 1 week; range presets (1D to All); wheel, drag, pinch and keyboard zoom/pan; crosshair with a per-bar legend; older bars load as you scroll back.
@@ -74,7 +78,8 @@ There are two sources. Which one serves a symbol is fixed in `src/data/universe.
 Yahoo, unlike Binance, sends no CORS headers, so a browser cannot call it directly. The app requests `/api/yahoo/...` on its own origin and a proxy forwards that to Yahoo:
 
 - `npm run dev` and `npm run preview` include the proxy (see `vite.config.ts`). It strips browser headers and cookies and sends a plain user agent, which is what Yahoo accepts.
-- **A static deployment of `dist/` has no proxy: everything from Yahoo Finance will show "Data source unreachable" (perpetuals still load).** To host the app, put an equivalent rule in front of it (a reverse-proxy rule or a small serverless function that forwards `/api/yahoo/*` to `https://query1.finance.yahoo.com/*` with the user agent `Mozilla/5.0` and no cookies), or point the app at one with the `VITE_YAHOO_PROXY` build variable.
+- On Vercel, the Vercel Function `api/yahoo.js` is the proxy: `vercel.json` rewrites every `/api/yahoo/*` path to it. It does what the dev proxy does, but because it is public it forwards only GET requests for the three endpoints the app uses (`/v8/finance/chart/<symbol>`, `/v8/finance/spark`, `/v1/finance/search`), answers 404 to anything else, and never caches. Its logic and tests are in `api/_lib/` (files under `api/` that start with `_` are not deployed as functions). It is plain JavaScript, because Vercel would compile a TypeScript function with this project's TypeScript 7.
+- **Any other static host of `dist/` has no proxy: everything from Yahoo Finance will show "Data source unreachable" (perpetuals still load).** There, put an equivalent rule in front of it (a reverse-proxy rule or a small serverless function that forwards those paths to `https://query1.finance.yahoo.com/*` with the user agent `Mozilla/5.0` and no cookies), or point the app at one with the `VITE_YAHOO_PROXY` build variable.
 
 ### How it is kept fresh
 

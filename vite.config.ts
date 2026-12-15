@@ -9,7 +9,8 @@ import react from '@vitejs/plugin-react';
  * (cookies, origin, client hints) are dropped and a plain user agent is set, because Yahoo
  * answers 429 to browser-looking requests that carry no Yahoo session.
  *
- * A static deployment needs an equivalent proxy at the same path (or VITE_YAHOO_PROXY pointing at one).
+ * The deployed site (Vercel) has an equivalent proxy at the same path: api/yahoo.js, with the
+ * rewrite in vercel.json. Another host needs one too (or VITE_YAHOO_PROXY pointing at one).
  */
 const KEEP_HEADERS = new Set(['host', 'accept', 'accept-encoding', 'connection']);
 

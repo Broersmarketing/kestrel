@@ -1,0 +1,10 @@
+# Files the Vercel CLI must not upload: Vercel installs and builds from the sources itself.
+node_modules
+dist
+.tmp
+.env
+.env.*
+*.local
+*.tsbuildinfo
+.DS_Store
+WAT CLAUDE.md
