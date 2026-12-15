@@ -1,0 +1,10 @@
+User-agent: *
+Allow: /
+Disallow: /api/
+Disallow: /account
+Disallow: /welcome
+Disallow: /forgot
+Disallow: /reset
+Disallow: /verify
+
+Sitemap: https://kestrel-sigma-rosy.vercel.app/sitemap.xml
