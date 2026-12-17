@@ -24,16 +24,16 @@ describe('useChartPrefsStore', () => {
   });
 
   it('adds comparison symbols once each, canonically, up to the limit', () => {
-    expect(prefs().addCompareSymbol('msft').ok).toBe(true);
-    expect(prefs().addCompareSymbol('MSFT')).toMatchObject({ ok: false, error: 'MSFT is already on the chart.' });
+    expect(prefs().addCompareSymbol('ethusdt').ok).toBe(true);
+    expect(prefs().addCompareSymbol('ETHUSDT')).toMatchObject({ ok: false, error: 'ETHUSDT is already on the chart.' });
     expect(prefs().addCompareSymbol('NOPE')).toMatchObject({ ok: false });
-    expect(prefs().compareSymbols).toEqual(['MSFT']);
-    prefs().removeCompareSymbol('MSFT');
+    expect(prefs().compareSymbols).toEqual(['ETHUSDT']);
+    prefs().removeCompareSymbol('ETHUSDT');
     expect(prefs().compareSymbols).toEqual([]);
   });
 
   it('refuses more than MAX_COMPARE_SYMBOLS', () => {
-    const symbols = ['AAPL', 'MSFT', 'NVDA', 'TSLA', 'AMZN', 'GOOGL', 'META', 'SPY'];
+    const symbols = ['BTCUSDT', 'ETHUSDT', 'SOLUSDT', 'TSLA', 'XRPUSDT', 'ADAUSDT', 'META', 'BTC-PERP'];
     for (const symbol of symbols) prefs().addCompareSymbol(symbol);
     expect(prefs().compareSymbols).toHaveLength(MAX_COMPARE_SYMBOLS);
     prefs().clearCompareSymbols();
@@ -50,18 +50,18 @@ describe('useChartPrefsStore', () => {
 
 describe('compareColor', () => {
   it('colours a symbol by its position in the list', () => {
-    expect(compareColor(['AAPL', 'MSFT'], 'MSFT')).toBe(COMPARE_COLORS[1]);
-    expect(compareColor(['AAPL'], 'NVDA')).toBe(COMPARE_COLORS[0]);
+    expect(compareColor(['BTCUSDT', 'ETHUSDT'], 'ETHUSDT')).toBe(COMPARE_COLORS[1]);
+    expect(compareColor(['BTCUSDT'], 'SOLUSDT')).toBe(COMPARE_COLORS[0]);
   });
 });
 
 describe('sanitizeChartPrefs', () => {
   it('drops unknown and repeated symbols and falls back for bad flags', () => {
-    expect(sanitizeChartPrefs({ showGrid: 'no', showAlertLines: false, compareSymbols: ['msft', 'MSFT', 'NOPE', 3] })).toEqual({
+    expect(sanitizeChartPrefs({ showGrid: 'no', showAlertLines: false, compareSymbols: ['ethusdt', 'ETHUSDT', 'NOPE', 3] })).toEqual({
       showGrid: true,
       showTradingLines: true,
       showAlertLines: false,
-      compareSymbols: ['MSFT'],
+      compareSymbols: ['ETHUSDT'],
       candleColors: null,
     });
     expect(sanitizeChartPrefs(undefined).compareSymbols).toEqual([]);

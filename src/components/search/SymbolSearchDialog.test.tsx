@@ -50,14 +50,14 @@ describe('SymbolSearchDialog', () => {
   it('opens pre-filled when a letter or digit is typed while nothing editable has focus', async () => {
     const { user } = setup();
     screen.getByRole('button', { name: 'Somewhere' }).focus();
-    await user.keyboard('n');
+    await user.keyboard('s');
     const input = screen.getByRole('combobox', { name: 'Search symbols' });
-    expect(input).toHaveValue('N');
+    expect(input).toHaveValue('S');
     expect(input).toHaveFocus();
     // Typing simply continues in the field.
-    await user.keyboard('vd');
-    expect(input).toHaveValue('Nvd');
-    expect(screen.getAllByRole('option')[0]).toHaveTextContent('NVDA');
+    await user.keyboard('ol');
+    expect(input).toHaveValue('Sol');
+    expect(screen.getAllByRole('option')[0]).toHaveTextContent('SOLUSDT');
   });
 
   it('does not hijack typing in a text field or modified keys', async () => {
@@ -75,18 +75,18 @@ describe('SymbolSearchDialog', () => {
 
   it('charts the chosen symbol, closes, and remembers it as recent', async () => {
     const { user } = setup();
-    expect(useChartStore.getState().symbol).toBe('AAPL');
+    expect(useChartStore.getState().symbol).toBe('BTCUSDT');
     await user.keyboard('/');
-    await user.keyboard('msft{Enter}');
-    expect(useChartStore.getState().symbol).toBe('MSFT');
+    await user.keyboard('ethusdt{Enter}');
+    expect(useChartStore.getState().symbol).toBe('ETHUSDT');
     expect(dialog()).not.toBeInTheDocument();
     expect(useUiStore.getState().symbolSearchOpen).toBe(false);
 
     // Next time the recent symbols lead the list.
     await user.keyboard('/');
     const recent = screen.getByRole('group', { name: 'Recent' });
-    expect(recent).toHaveTextContent('MSFT');
-    expect(recent).toHaveTextContent('AAPL');
+    expect(recent).toHaveTextContent('ETHUSDT');
+    expect(recent).toHaveTextContent('BTCUSDT');
   });
 
   it('closes on Escape without changing the symbol and forgets the typed seed', async () => {
@@ -96,7 +96,7 @@ describe('SymbolSearchDialog', () => {
     expect(screen.getByRole('combobox')).toHaveValue('T');
     await user.keyboard('{Escape}');
     expect(dialog()).not.toBeInTheDocument();
-    expect(useChartStore.getState().symbol).toBe('AAPL');
+    expect(useChartStore.getState().symbol).toBe('BTCUSDT');
 
     // Opened another way, the search starts empty.
     act(() => useUiStore.getState().openDialog('symbolSearch'));
@@ -105,8 +105,8 @@ describe('SymbolSearchDialog', () => {
 
   it('can be opened programmatically with a seed', () => {
     setup();
-    act(() => openSymbolSearch('NVDA'));
-    expect(screen.getByRole('combobox')).toHaveValue('NVDA');
-    expect(screen.getAllByRole('option')[0]).toHaveTextContent('NVIDIA');
+    act(() => openSymbolSearch('SOLUSDT'));
+    expect(screen.getByRole('combobox')).toHaveValue('SOLUSDT');
+    expect(screen.getAllByRole('option')[0]).toHaveTextContent('Solana');
   });
 });

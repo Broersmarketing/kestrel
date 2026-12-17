@@ -15,7 +15,7 @@
  *   sadd(key, member) / srem(key, member) / smembers(key) -> a set of strings
  *   expire(key, seconds)
  *
- * Plain JavaScript on purpose, like every file under api/ (see yahooProxy.js).
+ * Plain JavaScript on purpose, like every file under api/ (see api/account.js).
  */
 
 /** Thrown when the database cannot be reached or answers with an error. */

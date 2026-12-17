@@ -1,20 +1,15 @@
 /**
  * Integration tests: the stores wired to the REAL data layer and the REAL indicator library
  * (every other store test replaces both with test doubles). Only the network is replaced, by the
- * fake Yahoo Finance and Binance sources from src/data/testing. They guard the seams: seed lists that must exist in
+ * fake Binance source from src/data/testing. They guard the seams: seed lists that must exist in
  * the instrument universe, default indicators built through the registry, order placement
  * against polled quotes, and a persisted round trip.
- *
- * The clock is pinned so the market is in a known state: Wednesday 2026-06-10 16:00 UTC is
- * inside the US equity session, the FX week and (always) the crypto session.
  */
 import { getSymbol, listSymbols } from '../data';
 import { computeIndicator, getIndicatorDef } from '../indicators';
 import type { Candle } from '../types';
 
-const OPEN_TIME = Date.UTC(2026, 5, 10, 16, 0, 0);
-/** Saturday: US equities and FX are closed, crypto is open. */
-const WEEKEND_TIME = Date.UTC(2026, 5, 13, 12, 0, 0);
+const NOW = Date.UTC(2026, 5, 10, 16, 0, 0);
 
 /** The data layer instance the freshly loaded stores use (modules are reloaded for every test). */
 let data: typeof import('../data');
@@ -40,7 +35,7 @@ function quoteOf(symbol: string) {
 beforeEach(() => {
   localStorage.clear();
   vi.useFakeTimers();
-  vi.setSystemTime(OPEN_TIME);
+  vi.setSystemTime(NOW);
 });
 
 afterEach(() => {
@@ -50,10 +45,10 @@ afterEach(() => {
 });
 
 describe('seed data against the real universe', () => {
-  it('seeds five watchlists made only of instruments that exist', async () => {
+  it('seeds three watchlists made only of instruments that exist', async () => {
     const { useWatchlistStore } = await loadStores();
     const { lists, activeListId } = useWatchlistStore.getState();
-    expect(lists.map((list) => list.name)).toEqual(['Favourites', 'US Tech', 'Crypto', 'Perps', 'FX & Macro']);
+    expect(lists.map((list) => list.name)).toEqual(['Favourites', 'Crypto', 'Perps']);
     expect(activeListId).toBe(lists[0].id);
     for (const list of lists) {
       expect(list.symbols.length).toBeGreaterThan(0);
@@ -62,36 +57,31 @@ describe('seed data against the real universe', () => {
     }
   });
 
-  it('makes Favourites a cross-asset mix of about ten', async () => {
+  it('makes Favourites a mix of spot pairs and perpetuals', async () => {
     const { useWatchlistStore } = await loadStores();
     const favourites = useWatchlistStore.getState().lists[0];
-    expect(favourites.symbols.length).toBeGreaterThanOrEqual(8);
-    expect(favourites.symbols.length).toBeLessThanOrEqual(12);
-    const classes = new Set(favourites.symbols.map((symbol) => getSymbol(symbol)?.assetClass));
-    expect(classes).toEqual(new Set(['stock', 'etf', 'forex', 'crypto', 'index']));
+    expect(favourites.symbols).toHaveLength(8);
+    expect(new Set(favourites.symbols.map((symbol) => getSymbol(symbol)?.assetClass))).toEqual(new Set(['crypto', 'perp']));
   });
 
   it('fills the themed lists from the matching asset classes', async () => {
     const { useWatchlistStore } = await loadStores();
-    const [, tech, crypto, perps, macro] = useWatchlistStore.getState().lists;
-    expect(tech.symbols.every((symbol) => ['stock', 'etf'].includes(getSymbol(symbol)?.assetClass ?? ''))).toBe(true);
+    const [, crypto, perps] = useWatchlistStore.getState().lists;
+    expect(crypto.symbols).toHaveLength(9);
     expect(crypto.symbols.every((symbol) => getSymbol(symbol)?.assetClass === 'crypto')).toBe(true);
     // The seed list holds the 30 most traded contracts, not the hundreds the universe lists.
     const allPerps = listSymbols().filter((info) => info.assetClass === 'perp').map((info) => info.symbol);
     expect(allPerps.length).toBeGreaterThan(400);
     expect(perps.symbols).toEqual(allPerps.slice(0, 30));
     expect(perps.symbols[0]).toBe('BTC-PERP');
-    const macroClasses = new Set(macro.symbols.map((symbol) => getSymbol(symbol)?.assetClass));
-    expect(macroClasses).toEqual(new Set(['forex', 'index', 'etf']));
-    expect(macro.symbols).toEqual(expect.arrayContaining(['GLD', 'TLT']));
   });
 
-  it('starts the chart on AAPL daily with EMA 20, EMA 50 and RSI 14', async () => {
+  it('starts the chart on BTCUSDT daily with EMA 20, EMA 50 and RSI 14', async () => {
     const { useChartStore } = await loadStores();
     const state = useChartStore.getState();
-    expect(state.symbol).toBe('AAPL');
+    expect(state.symbol).toBe('BTCUSDT');
     expect(state.interval).toBe('1D');
-    expect(state.recentSymbols).toEqual(['AAPL']);
+    expect(state.recentSymbols).toEqual(['BTCUSDT']);
     expect(state.indicators.map((instance) => instance.type)).toEqual(['ema', 'ema', 'rsi']);
     const periods = state.indicators.map((instance) => {
       const key = getIndicatorDef(instance.type).params.find((param) => param.kind === 'int')?.key ?? '';
@@ -170,19 +160,19 @@ describe('chart store against the real registries', () => {
 describe('paper trading against polled quotes', () => {
   it('fills a market order at the last price and keeps the books balanced', async () => {
     const { accountSummary, roundMoney, useTradingStore } = await loadStores();
-    const quote = quoteOf('BTCUSD');
+    const quote = quoteOf('BTCUSDT');
     expect(quote.marketOpen).toBe(true);
     // The source has no order book: both sides of the quote are the last price.
     expect(quote.ask).toBe(quote.price);
     expect(quote.bid).toBe(quote.price);
-    const placed = useTradingStore.getState().placeOrder({ symbol: 'btcusd', side: 'buy', type: 'market', qty: 0.25 });
+    const placed = useTradingStore.getState().placeOrder({ symbol: 'btcusdt', side: 'buy', type: 'market', qty: 0.25 });
     if (!placed.ok) throw new Error(placed.message);
     expect(placed.order.status).toBe('filled');
     expect(placed.order.fillPrice).toBe(quote.ask);
     const state = useTradingStore.getState();
-    expect(state.positions.BTCUSD.qty).toBe(0.25);
+    expect(state.positions.BTCUSDT.qty).toBe(0.25);
     expect(state.account.cash).toBe(roundMoney(100_000 - roundMoney(0.25 * quote.ask)));
-    const summary = accountSummary(state, { BTCUSD: quote });
+    const summary = accountSummary(state, { BTCUSDT: quote });
     expect(summary.equity).toBeCloseTo(100_000 + summary.unrealizedPnl + summary.realizedPnl, 2);
     // Bought and valued at the same last price: nothing gained or lost yet.
     expect(summary.unrealizedPnl).toBe(0);
@@ -192,59 +182,21 @@ describe('paper trading against polled quotes', () => {
   it('respects each instrument’s quantity precision and tick size', async () => {
     const { useTradingStore } = await loadStores();
     const place = useTradingStore.getState().placeOrder;
-    const fractionalShares = place({ symbol: 'AAPL', side: 'buy', type: 'market', qty: 1.5 });
-    expect(fractionalShares).toMatchObject({ ok: false, field: 'qty' });
-
-    const btc = getSymbol('BTCUSD');
-    if (!btc) throw new Error('BTCUSD missing');
-    const tooFine = place({ symbol: 'BTCUSD', side: 'buy', type: 'market', qty: 10 ** -(btc.qtyPrecision + 1) });
+    const btc = getSymbol('BTCUSDT');
+    if (!btc) throw new Error('BTCUSDT missing');
+    const tooFine = place({ symbol: 'BTCUSDT', side: 'buy', type: 'market', qty: 10 ** -(btc.qtyPrecision + 1) });
     expect(tooFine).toMatchObject({ ok: false, field: 'qty' });
 
-    const quote = quoteOf('EURUSD');
-    const offGrid = Math.round(quote.bid * 0.9 * 1e5) / 1e5 + 0.000004;
-    const limit = place({ symbol: 'EURUSD', side: 'buy', type: 'limit', qty: 1000, limitPrice: offGrid });
+    const quote = quoteOf('ETHUSDT');
+    const eth = getSymbol('ETHUSDT');
+    if (!eth) throw new Error('ETHUSDT missing');
+    const offGrid = Math.round(quote.bid * 0.9) + eth.minTick * 0.4;
+    const limit = place({ symbol: 'ETHUSDT', side: 'buy', type: 'limit', qty: 0.1, limitPrice: offGrid });
     if (!limit.ok) throw new Error(limit.message);
     expect(limit.order.status).toBe('working');
     expect(limit.adjustments).toHaveLength(1);
-    const eur = getSymbol('EURUSD');
-    if (!eur) throw new Error('EURUSD missing');
-    const ticks = (limit.order.limitPrice ?? 0) / eur.minTick;
+    const ticks = (limit.order.limitPrice ?? 0) / eth.minTick;
     expect(Math.abs(ticks - Math.round(ticks))).toBeLessThan(1e-6);
-  });
-
-  it('treats indices as view-only', async () => {
-    const { useTradingStore } = await loadStores();
-    const result = useTradingStore.getState().placeOrder({ symbol: 'SPX', side: 'buy', type: 'market', qty: 1 });
-    expect(result).toEqual({ ok: false, field: 'symbol', message: 'Indices are view-only and cannot be paper-traded.' });
-    expect(useTradingStore.getState().orders).toHaveLength(0);
-  });
-
-  it('queues an equity order placed at the weekend and fills it when the session opens', async () => {
-    vi.setSystemTime(WEEKEND_TIME);
-    const stores = await loadStores();
-    expect(quoteOf('AAPL').marketOpen).toBe(false);
-    const fills: string[] = [];
-    const stopListening = stores.onFill((fill) => fills.push(fill.symbol));
-    const stop = stores.startServices();
-    try {
-      const placed = stores.useTradingStore.getState().placeOrder({ symbol: 'AAPL', side: 'buy', type: 'market', qty: 3 });
-      if (!placed.ok) throw new Error(placed.message);
-      expect(placed.order.status).toBe('working');
-      await vi.advanceTimersByTimeAsync(5_000);
-      expect(stores.useTradingStore.getState().orders[0].status).toBe('working');
-
-      // Monday 14:30:05 UTC: the session is open. The order fills once the next poll has
-      // brought Monday's prices.
-      vi.setSystemTime(Date.UTC(2026, 5, 15, 14, 30, 5));
-      await vi.advanceTimersByTimeAsync(5_000);
-      const order = stores.useTradingStore.getState().orders[0];
-      expect(order.status).toBe('filled');
-      expect(stores.useTradingStore.getState().positions.AAPL.qty).toBe(3);
-      expect(fills).toEqual(['AAPL']);
-    } finally {
-      stop();
-      stopListening();
-    }
   });
 
   it('paper-trades a perpetual like any other symbol: unleveraged, long or short, at the last Binance price', async () => {
@@ -283,10 +235,10 @@ describe('paper trading against polled quotes', () => {
 
   it('closes a position through the store and returns to an all-cash account', async () => {
     const { useTradingStore } = await loadStores();
-    const opened = useTradingStore.getState().placeOrder({ symbol: 'ETHUSD', side: 'sell', type: 'market', qty: 0.5 });
+    const opened = useTradingStore.getState().placeOrder({ symbol: 'ETHUSDT', side: 'sell', type: 'market', qty: 0.5 });
     if (!opened.ok) throw new Error(opened.message);
-    expect(useTradingStore.getState().positions.ETHUSD.qty).toBe(-0.5);
-    const closed = useTradingStore.getState().closePosition('ethusd');
+    expect(useTradingStore.getState().positions.ETHUSDT.qty).toBe(-0.5);
+    const closed = useTradingStore.getState().closePosition('ethusdt');
     if (!closed.ok) throw new Error(closed.message);
     const state = useTradingStore.getState();
     expect(state.positions).toEqual({});
@@ -296,39 +248,18 @@ describe('paper trading against polled quotes', () => {
 });
 
 describe('quotes against the real data layer', () => {
-  it('serves polled quotes and stays quiet for a closed market', async () => {
-    vi.setSystemTime(WEEKEND_TIME);
+  it('announces new prices as they are polled', async () => {
     const { getLatestQuote, subscribeQuotes } = await loadStores();
     const listener = vi.fn();
-    const unsubscribe = subscribeQuotes(['AAPL', 'EURUSD'], listener);
+    const unsubscribe = subscribeQuotes(['BTCUSDT'], listener);
     try {
-      const first = getLatestQuote('AAPL');
-      expect(first?.marketOpen).toBe(false);
-      await vi.advanceTimersByTimeAsync(40_000);
-      // Nothing moves while both sessions are closed, so nothing is announced or replaced.
-      expect(listener).not.toHaveBeenCalled();
-      expect(getLatestQuote('AAPL')).toBe(first);
-    } finally {
-      unsubscribe();
-    }
-  });
-
-  it('announces an open market as new prices are polled', async () => {
-    const { getLatestQuote, subscribeQuotes } = await loadStores();
-    const listener = vi.fn();
-    const unsubscribe = subscribeQuotes(['BTCUSD'], listener);
-    try {
-      expect(getLatestQuote('BTCUSD')?.symbol).toBe('BTCUSD');
-      const first = getLatestQuote('BTCUSD');
-      await vi.advanceTimersByTimeAsync(120_000);
+      const first = getLatestQuote('BTCUSDT');
+      expect(first?.symbol).toBe('BTCUSDT');
+      await vi.advanceTimersByTimeAsync(30_000);
       expect(listener.mock.calls.length).toBeGreaterThan(0);
-      const latest = getLatestQuote('BTCUSD');
+      const latest = getLatestQuote('BTCUSDT');
       expect(latest?.price).not.toBe(first?.price);
-      expect(latest?.price).toBe(quoteOf('BTCUSD').price);
-      // About one request per poll interval, not one per tick.
-      const polls = source?.requests.filter((path) => path.includes('/spark')).length ?? 0;
-      expect(polls).toBeGreaterThanOrEqual(6);
-      expect(polls).toBeLessThanOrEqual(12);
+      expect(latest?.price).toBe(quoteOf('BTCUSDT').price);
     } finally {
       unsubscribe();
     }
@@ -344,15 +275,15 @@ describe('watchlists saved before perpetuals existed', () => {
   it('get the Perps list appended once, leaving the existing lists and the active list alone', async () => {
     seedOld(
       [
-        { id: 'a', name: 'Mine', symbols: ['AAPL', 'BTCUSD'] },
-        { id: 'b', name: 'Other', symbols: ['EURUSD'] },
+        { id: 'a', name: 'Mine', symbols: ['BTCUSDT', 'ETHUSDT'] },
+        { id: 'b', name: 'Other', symbols: ['SOLUSDT'] },
       ],
       'b',
     );
     const { useWatchlistStore } = await loadStores();
     const { lists, activeListId } = useWatchlistStore.getState();
     expect(lists.map((list) => list.name)).toEqual(['Mine', 'Other', 'Perps']);
-    expect(lists[0]).toEqual({ id: 'a', name: 'Mine', symbols: ['AAPL', 'BTCUSD'] });
+    expect(lists[0]).toEqual({ id: 'a', name: 'Mine', symbols: ['BTCUSDT', 'ETHUSDT'] });
     expect(activeListId).toBe('b');
     expect(lists[2].symbols).toHaveLength(30);
     expect(lists[2].symbols.every((symbol) => getSymbol(symbol)?.assetClass === 'perp')).toBe(true);
@@ -365,14 +296,14 @@ describe('watchlists saved before perpetuals existed', () => {
   });
 
   it('are left as they are when a list is already called Perps or already holds a perpetual', async () => {
-    seedOld([{ id: 'a', name: 'perps', symbols: ['AAPL'] }], 'a');
+    seedOld([{ id: 'a', name: 'perps', symbols: ['BTCUSDT'] }], 'a');
     const first = await loadStores();
-    expect(first.useWatchlistStore.getState().lists).toEqual([{ id: 'a', name: 'perps', symbols: ['AAPL'] }]);
+    expect(first.useWatchlistStore.getState().lists).toEqual([{ id: 'a', name: 'perps', symbols: ['BTCUSDT'] }]);
 
     localStorage.clear();
-    seedOld([{ id: 'a', name: 'Futures', symbols: ['sol-perp', 'AAPL'] }], 'a');
+    seedOld([{ id: 'a', name: 'Futures', symbols: ['sol-perp', 'BTCUSDT'] }], 'a');
     const second = await loadStores();
-    expect(second.useWatchlistStore.getState().lists).toEqual([{ id: 'a', name: 'Futures', symbols: ['SOL-PERP', 'AAPL'] }]);
+    expect(second.useWatchlistStore.getState().lists).toEqual([{ id: 'a', name: 'Futures', symbols: ['SOL-PERP', 'BTCUSDT'] }]);
   });
 });
 
@@ -382,12 +313,12 @@ describe('watchlists saved before the second batch of perpetuals', () => {
 
   it('get the new contracts appended to the Perps list only, after what it already holds', async () => {
     seedV2([
-      { id: 'a', name: 'Mine', symbols: ['AAPL', 'BTC-PERP'] },
+      { id: 'a', name: 'Mine', symbols: ['BTCUSDT', 'BTC-PERP'] },
       { id: 'b', name: 'Perps', symbols: ['ETH-PERP', 'BTC-PERP', 'HYPE-PERP'] },
     ]);
     const { useWatchlistStore } = await loadStores();
     const [mine, perps] = useWatchlistStore.getState().lists;
-    expect(mine.symbols).toEqual(['AAPL', 'BTC-PERP']);
+    expect(mine.symbols).toEqual(['BTCUSDT', 'BTC-PERP']);
     expect(perps.symbols.slice(0, 3)).toEqual(['ETH-PERP', 'BTC-PERP', 'HYPE-PERP']);
     expect(perps.symbols).toHaveLength(3 + 17);
     expect(perps.symbols).toContain('1000PEPE-PERP');
@@ -404,17 +335,17 @@ describe('watchlists saved before the second batch of perpetuals', () => {
 describe('persisted round trip against the real registries', () => {
   it('restores chart, layouts, watchlists and the account after a reload', async () => {
     const first = await loadStores();
-    first.useChartStore.getState().setSymbol('NVDA');
+    first.useChartStore.getState().setSymbol('SOLUSDT');
     first.useChartStore.getState().applyRangePreset('1M');
     first.useChartStore.getState().addIndicator('macd');
-    first.useChartStore.getState().setDrawings('NVDA', [
-      { id: 'd1', type: 'hline', points: [{ time: OPEN_TIME, price: 150 }], color: '#4f8ff7', lineWidth: 2, lineStyle: 'dashed' },
+    first.useChartStore.getState().setDrawings('SOLUSDT', [
+      { id: 'd1', type: 'hline', points: [{ time: NOW, price: 150 }], color: '#4f8ff7', lineWidth: 2, lineStyle: 'dashed' },
     ]);
     const saved = first.useLayoutStore.getState().saveLayoutAs('Swing setup');
     if (!saved.ok) throw new Error(saved.error);
     const list = first.useWatchlistStore.getState().lists[0];
-    first.useWatchlistStore.getState().addSymbol(list.id, 'KO');
-    first.useTradingStore.getState().placeOrder({ symbol: 'SOLUSD', side: 'buy', type: 'market', qty: 5 });
+    first.useWatchlistStore.getState().addSymbol(list.id, 'AVAXUSDT');
+    first.useTradingStore.getState().placeOrder({ symbol: 'SOLUSDT', side: 'buy', type: 'market', qty: 5 });
     const snapshot = first.captureSnapshot();
     const account = first.toTradingState(first.useTradingStore.getState());
 
@@ -426,7 +357,7 @@ describe('persisted round trip against the real registries', () => {
     expect(second.useChartStore.getState().rangeRequest).toBeNull();
     expect(second.useLayoutStore.getState().activeLayoutId).toBe(saved.id);
     expect(second.isLayoutDirty()).toBe(false);
-    expect(second.useWatchlistStore.getState().lists[0].symbols).toContain('KO');
+    expect(second.useWatchlistStore.getState().lists[0].symbols).toContain('AVAXUSDT');
     expect(second.toTradingState(second.useTradingStore.getState())).toEqual(account);
 
     second.useChartStore.getState().toggleVolume();
@@ -438,34 +369,17 @@ describe('persisted round trip against the real registries', () => {
 
   it('resetAllData returns everything to first-run state', async () => {
     const stores = await loadStores();
-    stores.useChartStore.getState().setSymbol('TSLA');
+    stores.useChartStore.getState().setSymbol('SOLUSDT');
     stores.useLayoutStore.getState().saveLayoutAs('Temp');
-    stores.useTradingStore.getState().placeOrder({ symbol: 'BTCUSD', side: 'buy', type: 'market', qty: 0.1 });
+    stores.useTradingStore.getState().placeOrder({ symbol: 'BTCUSDT', side: 'buy', type: 'market', qty: 0.1 });
     stores.useUiStore.getState().setTheme('light');
     stores.resetAllData();
-    expect(stores.useChartStore.getState().symbol).toBe('AAPL');
+    expect(stores.useChartStore.getState().symbol).toBe('BTCUSDT');
     expect(stores.useChartStore.getState().indicators.map((instance) => instance.type)).toEqual(['ema', 'ema', 'rsi']);
     expect(stores.useLayoutStore.getState().layouts).toEqual([]);
     expect(stores.useTradingStore.getState().account.cash).toBe(100_000);
     expect(stores.useTradingStore.getState().positions).toEqual({});
     expect(stores.useUiStore.getState().theme).toBe('dark');
     expect(Object.keys(localStorage).filter((key) => key.startsWith('kestrel:'))).toEqual([]);
-  });
-
-  it('resetAllData forgets the listings found abroad too: none comes back with the next one kept', async () => {
-    const stores = await loadStores();
-    const keptSymbols = (): string[] => (JSON.parse(localStorage.getItem('kestrel:instruments') ?? '[]') as { symbol: string }[]).map((entry) => entry.symbol);
-    await data.searchWorldwide('asml');
-    await data.searchWorldwide('sap');
-    await data.adoptSymbol('ASML.AS');
-    expect(stores.useChartStore.getState().setSymbol('ASML.AS')).toEqual({ ok: true });
-    expect(keptSymbols()).toEqual(['ASML.AS']);
-
-    stores.resetAllData();
-    expect(Object.keys(localStorage).filter((key) => key.startsWith('kestrel:'))).toEqual([]);
-
-    // The data layer saves its list again when another listing is kept: only that one is in it.
-    await data.adoptSymbol('SAP.DE');
-    expect(keptSymbols()).toEqual(['SAP.DE']);
   });
 });

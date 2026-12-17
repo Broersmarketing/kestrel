@@ -3,7 +3,7 @@ import type { DataSourceInfo } from '../../types';
 
 /** Badge text and tooltip for a place that shows prices from one or several data sources. */
 export interface SourceSummary {
-  /** One source: its label ('Yahoo Finance · delayed'). Several: 'Yahoo Finance (delayed), Binance (real-time)'. */
+  /** One source: its label ('Binance · real-time'). Several: 'Binance Spot (3 s refresh), Binance (real-time)'. */
   label: string;
   /** The sources' explanations, one after the other. */
   description: string;
@@ -22,7 +22,7 @@ export function summariseSources(sources: readonly DataSourceInfo[]): SourceSumm
   };
 }
 
-/** "Yahoo Finance and Binance": the names of several sources as a phrase. */
+/** "Binance Spot and Binance": the names of several sources as a phrase. */
 export function sourceNames(sources: readonly DataSourceInfo[]): string {
   const names = sources.map((source) => source.name);
   if (names.length <= 1) return names[0] ?? '';

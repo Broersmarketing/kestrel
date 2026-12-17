@@ -1,8 +1,7 @@
 #!/usr/bin/env node
 /**
  * Regenerates src/data/coinLogos.generated.ts: where Binance's image server keeps the logo of each
- * coin the app lists (its Binance spot pairs and perpetuals, and the coins quoted in dollars from
- * Yahoo Finance, which all trade on Binance too).
+ * coin the app lists (its Binance spot pairs and perpetuals).
  *
  *   npm run update:coins     (also run by npm run update:binance, after the market lists)
  *
@@ -21,14 +20,13 @@ const HOST = 'https://bin.bnbstatic.com/';
 /** A path on the image host: plain characters only, ending in an image extension. */
 const LOGO_PATH = /^[A-Za-z0-9/_.-]+\.(png|jpe?g|svg|webp)$/;
 
-/** The base of every coin market the app lists, as written there (1000SATS, BTC): from the generated Binance lists and the hand-written coins. */
+/** The base of every coin market the app lists, as written there (1000SATS, BTC): from the generated Binance lists and the hand-written perpetuals. */
 function bases() {
   const out = new Set();
   for (const file of ['binanceSpot.generated.ts', 'binancePerps.generated.ts']) {
     for (const match of readFileSync(resolve(DATA_DIR, file), 'utf8').matchAll(/^ {2}\["([A-Z0-9]+)",/gm)) out.add(match[1]);
   }
   const universe = readFileSync(resolve(DATA_DIR, 'universe.ts'), 'utf8');
-  for (const match of universe.matchAll(/\bcrypto\('([A-Z0-9]+)USD',/g)) out.add(match[1]);
   for (const match of universe.matchAll(/\bperp\('([A-Z0-9]+)',/g)) out.add(match[1]);
   return out;
 }

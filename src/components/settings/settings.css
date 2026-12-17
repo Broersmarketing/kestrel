@@ -120,62 +120,6 @@
   font-weight: var(--weight-bold);
 }
 
-.k-about__sessions {
-  display: flex;
-  flex-direction: column;
-  margin: var(--space-2) 0 0;
-  padding: 0;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-md);
-  list-style: none;
-}
-
-.k-about__session {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-1);
-  padding: var(--space-2) var(--space-3);
-}
-
-.k-about__session + .k-about__session {
-  border-block-start: 1px solid var(--border);
-}
-
-.k-about__session-head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-1) var(--space-2);
-}
-
-.k-about__market {
-  color: var(--text);
-  font-weight: var(--weight-medium);
-}
-
-.k-about__hours {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-1) var(--space-5);
-  margin: 0;
-  font-size: var(--text-xs);
-}
-
-.k-about__hours > div {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-1) var(--space-2);
-}
-
-.k-about__hours dt {
-  color: var(--text-muted);
-}
-
-.k-about__hours dd {
-  margin: 0;
-  color: var(--text);
-}
 
 /* ---------- Chart settings ---------- */
 .k-chart-settings .k-dialog__body {

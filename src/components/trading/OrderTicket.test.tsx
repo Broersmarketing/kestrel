@@ -2,17 +2,11 @@ import { act, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { selectWorkingOrders, useChartStore, useTradingStore, useUiStore } from '../../store';
 import { resetQuoteService } from '../../store/quotes';
-import { fakeMarket } from '../../store/testing/fakeData';
 import { OrderTicket } from './OrderTicket';
 import { resetTradingTestState, seedOrder } from './testSupport';
 import { useTicketStore } from './ticketStore';
 
-const session = vi.hoisted(() => ({ next: null as { at: number; opens: boolean } | null }));
-
-vi.mock('../../data', async () => ({
-  ...(await import('../../store/testing/fakeData')).fakeDataModule,
-  nextSessionChange: () => session.next,
-}));
+vi.mock('../../data', async () => (await import('../../store/testing/fakeData')).fakeDataModule);
 
 const trading = () => useTradingStore.getState();
 const quantity = () => screen.getByRole('spinbutton', { name: /quantity/i });
@@ -25,7 +19,6 @@ const estimate = (label: string): string => {
 };
 
 beforeEach(() => {
-  session.next = null;
   resetTradingTestState();
 });
 
@@ -39,16 +32,16 @@ describe('placing orders', () => {
     render(<OrderTicket />);
 
     await user.type(quantity(), '10');
-    expect(submit()).toHaveTextContent('Buy 10 AAPL at market');
+    expect(submit()).toHaveTextContent('Buy 10 BTCUSDT at market');
     expect(estimate('Estimated fill price')).toBe('200.01');
     expect(estimate('Order value')).toBe('$2,000.10');
     expect(estimate('Buying power after')).toBe('$97,999.90');
-    expect(estimate('Resulting position')).toBe('Long 10 shares');
+    expect(estimate('Resulting position')).toBe('Long 10 coins');
 
     await user.click(submit());
 
-    expect(status()).toHaveTextContent('Paper order filled: bought 10 AAPL at 200.01.');
-    expect(trading().positions.AAPL).toMatchObject({ qty: 10, avgPrice: 200.01 });
+    expect(status()).toHaveTextContent('Paper order filled: bought 10 BTCUSDT at 200.01.');
+    expect(trading().positions.BTCUSDT).toMatchObject({ qty: 10, avgPrice: 200.01 });
     expect(trading().fills).toHaveLength(1);
     // The ticket keeps its values so the same order can be repeated or adjusted.
     expect(quantity()).toHaveValue('10');
@@ -62,17 +55,17 @@ describe('placing orders', () => {
     const price = screen.getByRole('spinbutton', { name: /limit price/i });
     expect(price).toHaveValue('199.99');
     await user.type(quantity(), '5');
-    expect(submit()).toHaveTextContent('Buy 5 AAPL limit 199.99');
+    expect(submit()).toHaveTextContent('Buy 5 BTCUSDT limit 199.99');
     await user.click(submit());
 
-    expect(status()).toHaveTextContent('Paper limit buy for 5 AAPL at 199.99 is working.');
-    expect(selectWorkingOrders(trading())).toMatchObject([{ symbol: 'AAPL', side: 'buy', type: 'limit', qty: 5, limitPrice: 199.99 }]);
+    expect(status()).toHaveTextContent('Paper limit buy for 5 BTCUSDT at 199.99 is working.');
+    expect(selectWorkingOrders(trading())).toMatchObject([{ symbol: 'BTCUSDT', side: 'buy', type: 'limit', qty: 5, limitPrice: 199.99 }]);
     expect(trading().positions).toEqual({});
   });
 
   it('places a stop order as a working order, one tick beyond the trigger side', async () => {
     const user = userEvent.setup();
-    seedOrder({ symbol: 'AAPL', side: 'buy', type: 'market', qty: 10 });
+    seedOrder({ symbol: 'BTCUSDT', side: 'buy', type: 'market', qty: 10 });
     render(<OrderTicket />);
 
     await user.click(screen.getByRole('radio', { name: 'Sell' }));
@@ -82,7 +75,7 @@ describe('placing orders', () => {
     expect(estimate('Resulting position')).toBe('Flat');
     await user.click(submit());
 
-    expect(status()).toHaveTextContent('Paper stop sell for 10 AAPL at 199.98 is working.');
+    expect(status()).toHaveTextContent('Paper stop sell for 10 BTCUSDT at 199.98 is working.');
     expect(selectWorkingOrders(trading())).toMatchObject([{ side: 'sell', type: 'stop', qty: 10, stopPrice: 199.98 }]);
   });
 
@@ -158,22 +151,22 @@ describe('validation', () => {
     render(<OrderTicket />);
 
     await user.type(quantity(), '1.5');
-    expect(screen.getByRole('alert')).toHaveTextContent('Quantity must be a whole number for AAPL.');
+    expect(screen.getByRole('alert')).toHaveTextContent('Quantity must be a whole number for BTCUSDT.');
     await user.click(submit());
 
-    expect(screen.getByRole('alert')).toHaveTextContent('Quantity must be a whole number for AAPL.');
+    expect(screen.getByRole('alert')).toHaveTextContent('Quantity must be a whole number for BTCUSDT.');
     expect(trading().orders).toHaveLength(0);
   });
 
   it('refuses more decimals than the instrument allows', async () => {
     const user = userEvent.setup();
     act(() => {
-      useChartStore.getState().setSymbol('BTCUSD');
+      useChartStore.getState().setSymbol('AVAXUSDT');
     });
     render(<OrderTicket />);
 
     await user.type(quantity(), '0.12345');
-    expect(screen.getByRole('alert')).toHaveTextContent('Quantity can have at most 4 decimal places for BTCUSD.');
+    expect(screen.getByRole('alert')).toHaveTextContent('Quantity can have at most 4 decimal places for AVAXUSDT.');
 
     await user.clear(quantity());
     await user.type(quantity(), '0.1234');
@@ -258,7 +251,7 @@ describe('quick sizes', () => {
   it('uses the instrument precision for fractional instruments', async () => {
     const user = userEvent.setup();
     act(() => {
-      useChartStore.getState().setSymbol('BTCUSD');
+      useChartStore.getState().setSymbol('AVAXUSDT');
     });
     render(<OrderTicket />);
 
@@ -269,21 +262,21 @@ describe('quick sizes', () => {
 
   it('offers the open position size only on the side that closes it', async () => {
     const user = userEvent.setup();
-    seedOrder({ symbol: 'AAPL', side: 'buy', type: 'market', qty: 12 });
+    seedOrder({ symbol: 'BTCUSDT', side: 'buy', type: 'market', qty: 12 });
     render(<OrderTicket />);
 
     expect(screen.queryByRole('button', { name: /position size/i })).not.toBeInTheDocument();
     await user.click(screen.getByRole('radio', { name: 'Sell' }));
-    await user.click(screen.getByRole('button', { name: 'Position size: 12 shares' }));
+    await user.click(screen.getByRole('button', { name: 'Position size: 12 coins' }));
 
     expect(quantity()).toHaveValue('12');
     expect(estimate('Resulting position')).toBe('Flat');
   });
 
   it('disables the sizes when nothing is affordable', () => {
-    seedOrder({ symbol: 'AAPL', side: 'buy', type: 'market', qty: 499 });
+    seedOrder({ symbol: 'BTCUSDT', side: 'buy', type: 'market', qty: 499 });
     act(() => {
-      useChartStore.getState().setSymbol('SPY');
+      useChartStore.getState().setSymbol('BTC-PERP');
     });
     render(<OrderTicket />);
 
@@ -292,68 +285,16 @@ describe('quick sizes', () => {
   });
 });
 
-describe('session state', () => {
-  it('shows the last price, its source and the open session', () => {
-    session.next = { at: Date.now() + 60 * 60 * 1000, opens: false };
+describe('the quoted price', () => {
+  it('shows the last price and its source, with no bid, ask or session state', () => {
     render(<OrderTicket />);
 
-    expect(screen.getByText('Yahoo Finance · 15 s refresh')).toBeInTheDocument();
+    expect(screen.getByText('Binance Spot · 3 s refresh')).toBeInTheDocument();
     expect(screen.getByText('Last price')).toBeInTheDocument();
     expect(screen.getByText('200.00')).toBeInTheDocument();
     expect(screen.queryByText('Bid')).not.toBeInTheDocument();
     expect(screen.queryByText('Ask')).not.toBeInTheDocument();
-    expect(screen.getByText('Session open')).toBeInTheDocument();
-    expect(screen.getByText(/^Closes /)).toBeInTheDocument();
-    expect(screen.queryByText(/session closed/i)).not.toBeInTheDocument();
-  });
-
-  it('explains that an order placed while the session is closed will wait', async () => {
-    const user = userEvent.setup();
-    fakeMarket.setQuote('AAPL', { marketOpen: false });
-    session.next = { at: Date.now() + 48 * 60 * 60 * 1000, opens: true };
-    render(<OrderTicket />);
-
-    expect(screen.getByText('Session closed')).toBeInTheDocument();
-    expect(screen.getByText(/^Opens /)).toBeInTheDocument();
-    expect(screen.getByText('Market closed - this order will wait and fill when the market opens.')).toBeInTheDocument();
-
-    await user.type(quantity(), '10');
-    await user.click(submit());
-
-    expect(status()).toHaveTextContent('Paper market buy for 10 AAPL is waiting. It will fill when the market opens.');
-    expect(selectWorkingOrders(trading())).toMatchObject([{ symbol: 'AAPL', type: 'market', qty: 10 }]);
-    expect(trading().positions).toEqual({});
-  });
-
-  it('says an around-the-clock instrument never closes', () => {
-    act(() => {
-      useChartStore.getState().setSymbol('BTCUSD');
-    });
-    render(<OrderTicket />);
-    expect(screen.getByText('Trades around the clock')).toBeInTheDocument();
-  });
-});
-
-describe('view-only instruments', () => {
-  it('replaces the form with an explanation and a tradable alternative', async () => {
-    const user = userEvent.setup();
-    act(() => {
-      useChartStore.getState().setSymbol('SPX');
-    });
-    render(<OrderTicket />);
-
-    expect(screen.getByText('SPX is view-only')).toBeInTheDocument();
-    expect(screen.getByText(/indices can be charted but not paper-traded/i)).toHaveTextContent('SPY (S&P 500 ETF)');
-    expect(screen.queryByRole('spinbutton')).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /at market/i })).not.toBeInTheDocument();
-    // The price stays visible and labelled with its source.
-    expect(screen.getByText('Yahoo Finance · 15 s refresh')).toBeInTheDocument();
-
-    await user.click(screen.getByRole('button', { name: 'Chart SPY' }));
-
-    expect(useChartStore.getState().symbol).toBe('SPY');
-    expect(quantity()).toBeInTheDocument();
-    expect(submit()).toHaveTextContent('Buy SPY at market');
+    expect(screen.queryByText(/session|market closed/i)).not.toBeInTheDocument();
   });
 });
 
@@ -362,17 +303,17 @@ describe('prefill requests', () => {
     render(<OrderTicket />);
 
     act(() => {
-      useUiStore.getState().prefillOrderTicket({ symbol: 'MSFT', side: 'sell', type: 'limit', price: 410, qty: 3 });
+      useUiStore.getState().prefillOrderTicket({ symbol: 'ETHUSDT', side: 'sell', type: 'limit', price: 410, qty: 3 });
     });
 
-    expect(useChartStore.getState().symbol).toBe('MSFT');
+    expect(useChartStore.getState().symbol).toBe('ETHUSDT');
     expect(useUiStore.getState().orderTicketPrefill).toBeNull();
     expect(screen.getByRole('radio', { name: 'Sell' })).toBeChecked();
     expect(screen.getByRole('radio', { name: 'Limit' })).toBeChecked();
     expect(quantity()).toHaveValue('3');
     expect(screen.getByRole('spinbutton', { name: /limit price/i })).toHaveValue('410.00');
     expect(quantity()).toHaveFocus();
-    expect(screen.getByRole('button', { name: 'Sell 3 MSFT limit 410.00' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Sell 3 ETHUSDT limit 410.00' })).toBeInTheDocument();
   });
 
   it('consumes a prefill that was requested before the ticket mounted', () => {
@@ -383,7 +324,7 @@ describe('prefill requests', () => {
 
     expect(useUiStore.getState().orderTicketPrefill).toBeNull();
     expect(quantity()).toHaveValue('25');
-    expect(submit()).toHaveTextContent('Buy 25 AAPL at market');
+    expect(submit()).toHaveTextContent('Buy 25 BTCUSDT at market');
   });
 
   it('keeps a prefilled price when the quote would suggest another', () => {
@@ -394,13 +335,13 @@ describe('prefill requests', () => {
     expect(screen.getByRole('spinbutton', { name: /stop price/i })).toHaveValue('215.50');
   });
 
-  it('moves from a view-only symbol to the prefilled tradable one', () => {
+  it('moves from the charted symbol to the prefilled one', () => {
     act(() => {
-      useChartStore.getState().setSymbol('SPX');
+      useChartStore.getState().setSymbol('BNB-PERP');
     });
     render(<OrderTicket />);
     act(() => {
-      useUiStore.getState().prefillOrderTicket({ symbol: 'SPY', qty: 4 });
+      useUiStore.getState().prefillOrderTicket({ symbol: 'BTC-PERP', qty: 4 });
     });
 
     expect(quantity()).toHaveValue('4');

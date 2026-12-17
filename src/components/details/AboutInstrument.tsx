@@ -1,8 +1,5 @@
-import { useMemo } from 'react';
 import { formatPrice } from '../../lib/format';
 import type { SymbolInfo } from '../../types';
-import { useMinuteNow } from './hooks';
-import { sessionHours } from './session';
 
 /** Props for {@link AboutInstrument}. */
 export interface AboutInstrumentProps {
@@ -10,12 +7,10 @@ export interface AboutInstrumentProps {
 }
 
 /**
- * Reference facts about the instrument: category, quote currency, tick size and the regular
- * trading hours in exchange time and in the viewer's time zone.
+ * Reference facts about the instrument: category, quote currency, tick size and trading
+ * hours.
  */
 export function AboutInstrument({ info }: AboutInstrumentProps) {
-  const now = useMinuteNow();
-  const hours = useMemo(() => sessionHours(info.session, now), [info.session, now]);
   const headingId = `k-details-about-${info.symbol}`;
   return (
     <section className="k-details__section" aria-labelledby={headingId}>
@@ -36,11 +31,8 @@ export function AboutInstrument({ info }: AboutInstrumentProps) {
           <dd className="num">{formatPrice(info.minTick, info.pricePrecision)}</dd>
         </div>
         <div>
-          <dt>Regular hours</dt>
-          <dd>
-            <span className="k-details__hours">{hours.exchange}</span>
-            {hours.local ? <span className="k-details__hours k-details__hours--local">{hours.local}</span> : null}
-          </dd>
+          <dt>Trading hours</dt>
+          <dd>Every day, around the clock</dd>
         </div>
       </dl>
     </section>

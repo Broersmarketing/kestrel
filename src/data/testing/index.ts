@@ -1,44 +1,36 @@
 /**
- * Test support for the market-data layer: a stand-in for the Yahoo Finance and Binance APIs, and
- * (`installFakeStream`) for Binance's WebSocket stream.
+ * Test support for the market-data layer: a stand-in for Binance's APIs, and (`installFakeStream`)
+ * for its WebSocket streams.
  *
- * `installFakeSources()` replaces the network transport with a generator that answers Yahoo chart,
- * spark and search requests and Binance klines and premium-index requests, each in its provider's
- * response format, with deterministic prices (a smooth function of symbol and time). The real
- * parsing, caching, paging and polling code therefore runs in tests without a network. Nothing in
- * here is used by the application.
+ * `installFakeSources()` replaces the network transport with a generator that answers klines,
+ * premium-index and statistics requests in Binance's response format, with deterministic prices
+ * (a smooth function of symbol and time). The real parsing, caching, paging and polling code
+ * therefore runs in tests without a network. Nothing in here is used by the application.
  */
 import type { Candle, DataSourceId, Interval } from '../../types';
-import { INTERVAL_MS, isIntraday } from '../../types';
+import { INTERVAL_MS } from '../../types';
 import { KLINE_LIMITS, klineStreamName, markPriceStreamName, parseKlines } from '../binance';
 import { resetDataCaches } from '../index';
 import { getQuote } from '../quotes';
 import { runTasksNow, setPollingEnabled } from '../scheduler';
-import { getHistoryStart } from '../series';
-import { isMarketOpen } from '../sessions';
 import { setStreamSocketFactory } from '../stream';
 import type { StreamSocket, StreamSource } from '../stream';
 import { DataError, setDataTransport, sourceOfPath } from '../transport';
 import type { DataErrorKind } from '../transport';
-import { findInstrumentByTicker, isGeneratedUsListing, listSymbols, requireInstrument } from '../universe';
+import { findInstrumentByTicker, listSymbols, requireInstrument } from '../universe';
 import type { Instrument } from '../universe';
-import { parseChart, repairDailyForexCloses } from '../yahoo';
 
-/** Thursday 10 December 2026, 11:00 in New York: US stocks, forex and crypto are all open. */
+/** Thursday 10 December 2026, 16:00 UTC. */
 export const NOW_OPEN = Date.UTC(2026, 11, 10, 16, 0, 0);
-/** Saturday 12 December 2026, noon UTC: only crypto is open. */
+/** Saturday 12 December 2026, noon UTC. */
 export const NOW_WEEKEND = Date.UTC(2026, 11, 12, 12, 0, 0);
-/** The fake Yahoo source has no data before this instant. */
-export const FAKE_HISTORY_START = Date.UTC(2010, 0, 1);
 /** The fake Binance contracts were all listed at this instant. */
 export const FAKE_PERP_START = Date.UTC(2025, 0, 1);
 
 const MINUTE = 60_000;
 const HOUR = 3_600_000;
 const DAY = 86_400_000;
-const US_SESSION_MS = 6.5 * HOUR;
 
-const YAHOO_TO_INTERVAL: Record<string, Interval> = { '1m': '1m', '5m': '5m', '15m': '15m', '1h': '1h', '4h': '4h', '1d': '1D', '1wk': '1W' };
 const BINANCE_TO_INTERVAL: Record<string, Interval> = { '1m': '1m', '5m': '5m', '15m': '15m', '1h': '1h', '4h': '4h', '1d': '1D', '1w': '1W' };
 
 interface RawBar {
@@ -61,10 +53,7 @@ function hash(text: string): number {
 }
 
 function basePrice(instrument: Instrument): number {
-  const seed = hash(instrument.ticker);
-  if (instrument.assetClass === 'forex') return 0.8 + (seed % 100) / 100;
-  if (instrument.assetClass === 'crypto' || instrument.assetClass === 'perp') return 20_000 + (seed % 50_000);
-  return 50 + (seed % 400);
+  return 20_000 + (hash(instrument.ticker) % 50_000);
 }
 
 /** The fake price of `instrument` at `time`: smooth, positive and deterministic. */
@@ -82,18 +71,6 @@ function utcMidnight(time: number): number {
   return Math.floor(time / DAY) * DAY;
 }
 
-/** The first instant the fake source has data for `instrument`. */
-function historyStart(instrument: Instrument): number {
-  return instrument.source === 'yahoo' ? FAKE_HISTORY_START : FAKE_PERP_START;
-}
-
-/** Open of the US regular session on the UTC day starting at `day`, or null on a weekend. */
-function usOpen(day: number): number | null {
-  if (isMarketOpen('us-equity', day + 13.5 * HOUR)) return day + 13.5 * HOUR;
-  if (isMarketOpen('us-equity', day + 14.5 * HOUR)) return day + 14.5 * HOUR;
-  return null;
-}
-
 function makeBar(instrument: Instrument, ts: number, start: number, end: number, now: number): RawBar {
   const open = fakePrice(instrument, start);
   const close = fakePrice(instrument, Math.min(end, now));
@@ -104,7 +81,7 @@ function makeBar(instrument: Instrument, ts: number, start: number, end: number,
     high: Math.max(open, close) + wick,
     low: Math.min(open, close) - wick,
     close,
-    volume: instrument.assetClass === 'forex' ? 0 : 1000 * (1 + (hash(`v${instrument.ticker}${start}`) % 50)),
+    volume: 1000 * (1 + (hash(`v${instrument.ticker}${start}`) % 50)),
   };
 }
 
@@ -112,33 +89,18 @@ function makeBar(instrument: Instrument, ts: number, start: number, end: number,
 function generate(instrument: Instrument, interval: Interval, from: number, to: number, now: number): RawBar[] {
   const out: RawBar[] = [];
   const step = INTERVAL_MS[interval];
-  const first = historyStart(instrument);
-  const lo = Math.max(from, first);
+  const lo = Math.max(from, FAKE_PERP_START);
   const hi = Math.min(to, now + 1);
-  const session = instrument.session;
 
   if (interval === '1D' || interval === '1W') {
     let week: RawBar | null = null;
     let weekKey = -1;
     const firstDay = interval === '1W' ? utcMidnight(lo) - 7 * DAY : utcMidnight(lo);
-    for (let day = Math.max(utcMidnight(first), firstDay); day < hi; day += DAY) {
-      let start: number | null;
-      let end: number;
-      if (session === 'us-equity') {
-        start = usOpen(day);
-        end = (start ?? day) + US_SESSION_MS;
-      } else if (session === 'fx') {
-        const weekday = new Date(day).getUTCDay();
-        start = weekday >= 1 && weekday <= 5 ? day : null;
-        end = day + DAY;
-      } else {
-        start = day;
-        end = day + DAY;
-      }
-      if (start === null || start > now) continue;
-      const bar = makeBar(instrument, start, start, end, now);
+    for (let day = Math.max(utcMidnight(FAKE_PERP_START), firstDay); day < hi; day += DAY) {
+      if (day > now) continue;
+      const bar = makeBar(instrument, day, day, day + DAY, now);
       if (interval === '1D') {
-        if (start >= lo && start < hi) out.push(bar);
+        if (day >= lo && day < hi) out.push(bar);
         continue;
       }
       const key = Math.floor((day - 4 * DAY) / (7 * DAY)); // weeks starting on Monday
@@ -157,120 +119,16 @@ function generate(instrument: Instrument, interval: Interval, from: number, to: 
     return out;
   }
 
-  if (session === 'us-equity') {
-    for (let day = utcMidnight(lo); day < hi; day += DAY) {
-      const open = usOpen(day);
-      if (open === null) continue;
-      for (let t = open; t < open + US_SESSION_MS; t += step) {
-        if (t >= lo && t < hi && t <= now) out.push(makeBar(instrument, t, t, Math.min(t + step, open + US_SESSION_MS), now));
-      }
-    }
-    return out;
-  }
-
   for (let t = Math.ceil(lo / step) * step; t < hi; t += step) {
     if (t > now) break;
-    if (session === 'fx' && !isMarketOpen('fx', t)) continue;
     out.push(makeBar(instrument, t, t, t + step, now));
   }
   return out;
 }
 
-/** Start and end of the latest regular session at `now`, as the spark and chart metadata report it. */
-function latestSession(instrument: Instrument, now: number): { start: number; end: number } {
-  const today = utcMidnight(now);
-  if (instrument.session === 'crypto') return { start: today, end: today + DAY };
-  if (instrument.session === 'fx') {
-    if (isMarketOpen('fx', now)) return { start: today, end: today + DAY };
-    let last = Math.floor(now / (30 * MINUTE)) * 30 * MINUTE;
-    while (!isMarketOpen('fx', last)) last -= 30 * MINUTE;
-    return { start: utcMidnight(last), end: last + 30 * MINUTE };
-  }
-  for (let day = today; day > today - 10 * DAY; day -= DAY) {
-    const open = usOpen(day);
-    if (open !== null && open <= now) return { start: open, end: open + US_SESSION_MS };
-  }
-  return { start: today, end: today };
-}
-
-function gmtOffsetSeconds(instrument: Instrument, now: number): number {
-  if (instrument.session !== 'us-equity') return 0;
-  const { start } = latestSession(instrument, now);
-  return (9.5 * HOUR - (start - utcMidnight(start))) / 1000;
-}
-
-function chartJson(instrument: Instrument, interval: Interval, from: number, to: number, now: number): unknown {
-  const bars = generate(instrument, interval, from, to, now);
-  const session = latestSession(instrument, now);
-  const lastTrade = Math.min(now, session.end);
-  return {
-    chart: {
-      result: [
-        {
-          meta: {
-            symbol: instrument.ticker,
-            gmtoffset: gmtOffsetSeconds(instrument, now),
-            regularMarketPrice: fakePrice(instrument, lastTrade),
-            regularMarketTime: Math.floor(lastTrade / 1000),
-            firstTradeDate: FAKE_HISTORY_START / 1000,
-            currentTradingPeriod: { regular: { start: session.start / 1000, end: session.end / 1000 } },
-            currency: Object.hasOwn(FAKE_LISTING_FACTS, instrument.ticker) ? FAKE_LISTING_FACTS[instrument.ticker].currency : instrument.currency,
-            priceHint: FAKE_LISTING_FACTS[instrument.ticker]?.priceHint ?? instrument.pricePrecision,
-          },
-          timestamp: bars.map((bar) => bar.ts / 1000),
-          indicators: {
-            quote: [
-              {
-                open: bars.map((bar) => bar.open),
-                high: bars.map((bar) => bar.high),
-                low: bars.map((bar) => bar.low),
-                close: bars.map((bar) => bar.close),
-                volume: bars.map((bar) => bar.volume),
-              },
-            ],
-          },
-        },
-      ],
-      error: null,
-    },
-  };
-}
-
-function sparkJson(instruments: readonly Instrument[], now: number): unknown {
-  const out: Record<string, unknown> = {};
-  for (const instrument of instruments) {
-    const session = latestSession(instrument, now);
-    const timestamps: number[] = [];
-    const closes: number[] = [];
-    for (let t = session.start; t < session.end && t <= now; t += 5 * MINUTE) {
-      timestamps.push(t / 1000);
-      closes.push(fakePrice(instrument, Math.min(t + 5 * MINUTE, now, session.end)));
-    }
-    // Like Yahoo, end with the latest trade at its own time.
-    const lastTrade = Math.min(now, session.end);
-    if (timestamps.length > 0 && lastTrade > timestamps[timestamps.length - 1] * 1000) {
-      timestamps.push(Math.floor(lastTrade / 1000));
-      closes.push(fakePrice(instrument, lastTrade));
-    }
-    out[instrument.ticker] = {
-      symbol: instrument.ticker,
-      timestamp: timestamps,
-      close: closes,
-      previousClose: fakePrice(instrument, session.start - HOUR),
-      start: session.start / 1000,
-      end: session.end / 1000,
-    };
-  }
-  return out;
-}
-
-const RANGE_DAYS: Record<string, number> = { '1d': 1, '5d': 5, '1mo': 30, '3mo': 91, '6mo': 182, '1y': 365, '2y': 730, '5y': 1826, '10y': 3652 };
-
 function bySourceTicker(source: DataSourceId, ticker: string): Instrument | undefined {
   return findInstrumentByTicker(source, ticker);
 }
-
-const byYahooTicker = (ticker: string): Instrument | undefined => bySourceTicker('yahoo', ticker);
 
 /** Bars the fake Binance serves for a klines request, with the real API's paging rules. */
 function binanceBars(instrument: Instrument, interval: Interval, params: URLSearchParams, now: number): RawBar[] {
@@ -388,73 +246,21 @@ function answerBinance(url: URL, now: number): unknown {
   return klineRows(instrument, interval, binanceBars(instrument, interval, url.searchParams, now));
 }
 
-/**
- * The listings the fake Yahoo search knows, in Yahoo's search format: a few on exchanges outside
- * the US, and one US listing (which the worldwide search must leave out).
- */
-export const FAKE_SEARCH_LISTINGS: readonly Record<string, string>[] = [
-  { symbol: 'ASML', longname: 'ASML Holding N.V.', exchange: 'NMS', quoteType: 'EQUITY', sector: 'Technology' },
-  { symbol: 'ASML.AS', longname: 'ASML Holding N.V.', exchange: 'AMS', quoteType: 'EQUITY', sector: 'Technology' },
-  { symbol: 'CSPX.L', longname: 'iShares Core S&P 500 UCITS ETF USD (Acc)', exchange: 'LSE', quoteType: 'ETF' },
-  { symbol: 'SAP.DE', longname: 'SAP SE', exchange: 'GER', quoteType: 'EQUITY', sector: 'Technology' },
-  { symbol: 'SIE.F', longname: 'Siemens Aktiengesellschaft', exchange: 'FRA', quoteType: 'EQUITY', sector: 'Industrials' },
-  { symbol: 'SHEL.L', longname: 'Shell plc', exchange: 'LSE', quoteType: 'EQUITY', sector: 'Energy' },
-  { symbol: '7203.T', longname: 'Toyota Motor Corporation', exchange: 'JPX', quoteType: 'EQUITY', sector: 'Consumer Cyclical' },
-  { symbol: 'TD.TO', longname: 'The Toronto-Dominion Bank', exchange: 'TOR', quoteType: 'EQUITY', sector: 'Financial Services' },
-  { symbol: 'AMZ.DE', longname: 'Amazon.com, Inc.', exchange: 'GER', quoteType: 'EQUITY', sector: 'Consumer Cyclical' },
-  { symbol: 'JNJ.DE', longname: 'Johnson & Johnson', exchange: 'GER', quoteType: 'EQUITY', sector: 'Healthcare' },
-  { symbol: 'NOVO-B.CO', longname: 'Novo Nordisk A/S', exchange: 'CPH', quoteType: 'EQUITY', sector: 'Healthcare' },
-  { symbol: 'ASMLF', longname: 'ASML Holding N.V.', exchange: 'PNK', quoteType: 'EQUITY', sector: 'Technology' },
-];
-
-/**
- * What the fake chart metadata reports for listings whose currency or decimals differ from what the
- * search implies: CSPX trades in US dollars on the London Stock Exchange, not in pence (as Yahoo Finance reports it),
- * Toyota is quoted to one decimal, not two, and the answer for Novo Nordisk names no currency at all.
- */
-export const FAKE_LISTING_FACTS: Readonly<Record<string, { currency: string | null; priceHint: number }>> = {
-  'CSPX.L': { currency: 'USD', priceHint: 2 },
-  '7203.T': { currency: 'JPY', priceHint: 1 },
-  'NOVO-B.CO': { currency: null, priceHint: 1 },
-};
-
-function searchJson(query: string): unknown {
-  const text = query.toLowerCase();
-  const quotes = FAKE_SEARCH_LISTINGS.filter((listing) => listing.symbol.toLowerCase().includes(text) || listing.longname.toLowerCase().includes(text));
-  return { explains: [], count: quotes.length, quotes, news: [] };
-}
-
 function answer(path: string, now: number): unknown {
   const url = new URL(path, 'http://fake.invalid');
-  if (sourceOfPath(path) === 'binance') return answerBinance(url, now);
-  if (sourceOfPath(path) === 'binance-spot') return answerBinanceSpot(url, now);
-  if (url.pathname === '/v1/finance/search') return searchJson(url.searchParams.get('q') ?? '');
-  if (url.pathname === '/v8/finance/spark') {
-    const tickers = (url.searchParams.get('symbols') ?? '').split(',').filter(Boolean);
-    return sparkJson(tickers.map(byYahooTicker).filter((instrument): instrument is Instrument => instrument !== undefined), now);
-  }
-  const match = /^\/v8\/finance\/chart\/(.+)$/.exec(url.pathname);
-  const instrument = match ? byYahooTicker(decodeURIComponent(match[1])) : undefined;
-  const interval = YAHOO_TO_INTERVAL[url.searchParams.get('interval') ?? ''];
-  if (!instrument || !interval) {
-    return { chart: { result: null, error: { code: 'Not Found', description: 'No data found, symbol may be delisted' } } };
-  }
-  const range = url.searchParams.get('range');
-  const from = range ? now - (RANGE_DAYS[range] ?? 365) * DAY : Number(url.searchParams.get('period1')) * 1000;
-  const to = range ? now + MINUTE : Number(url.searchParams.get('period2')) * 1000;
-  return chartJson(instrument, interval, from, to, now);
+  return sourceOfPath(path) === 'binance' ? answerBinance(url, now) : answerBinanceSpot(url, now);
 }
 
 /** Handle on the installed fake sources. */
 export interface FakeSources {
-  /** Every path requested so far, in order ('/fapi/...' paths are Binance, the rest Yahoo Finance). */
+  /** Every path requested so far, in order ('/api/v3/...' paths are spot, the rest futures). */
   readonly requests: string[];
   /**
    * Makes every request (or only those to `source`) fail with this kind of error; null restores
    * normal answers.
    */
   failWith(kind: DataErrorKind | null, source?: DataSourceId): void;
-  /** Removes the fake transport and clears every cache, and forgets symbols the worldwide search added. */
+  /** Removes the fake transport and clears every cache. */
   uninstall(): void;
 }
 
@@ -464,9 +270,9 @@ export interface FakeSources {
  * stays off unless `polling` is true; use `runTasksNow()` to poll by hand.
  */
 export function installFakeSources(options: { polling?: boolean } = {}): FakeSources {
-  const failures: Record<DataSourceId, DataErrorKind | null> = { yahoo: null, binance: null, 'binance-spot': null };
+  const failures: Record<DataSourceId, DataErrorKind | null> = { binance: null, 'binance-spot': null };
   const requests: string[] = [];
-  resetDataCaches({ instruments: true });
+  resetDataCaches();
   setDataTransport(async (path) => {
     requests.push(path);
     const failure = failures[sourceOfPath(path)];
@@ -477,14 +283,13 @@ export function installFakeSources(options: { polling?: boolean } = {}): FakeSou
   return {
     requests,
     failWith(kind, source) {
-      if (source === undefined || source === 'yahoo') failures.yahoo = kind;
       if (source === undefined || source === 'binance') failures.binance = kind;
       if (source === undefined || source === 'binance-spot') failures['binance-spot'] = kind;
     },
     uninstall() {
       setPollingEnabled(false);
       setDataTransport(null);
-      resetDataCaches({ instruments: true });
+      resetDataCaches();
     },
   };
 }
@@ -495,37 +300,22 @@ export function installFakeSources(options: { polling?: boolean } = {}): FakeSou
  */
 export function fakeCandles(symbol: string, interval: Interval, count: number, before?: number, now: number = Date.now()): Candle[] {
   const instrument = requireInstrument(symbol);
-  if (instrument.source !== 'yahoo') {
-    const end = Math.min(before ?? Infinity, now + 1);
-    const from = Math.max(FAKE_PERP_START, end - (count + 2) * INTERVAL_MS[interval]);
-    const bars = generate(instrument, interval, from, end, now);
-    const candles = parseKlines(klineRows(instrument, interval, bars), instrument.pricePrecision);
-    return candles.slice(Math.max(0, candles.length - count));
-  }
-  const to = Math.min(before ?? Infinity, now + MINUTE);
-  const from = Math.max(getHistoryStart(symbol, interval, now), FAKE_HISTORY_START - 8 * DAY);
-  // Daily and weekly bars are relabelled to midnight, so ask a little further and cut afterwards.
-  const pad = isIntraday(interval) ? 0 : 8 * DAY;
-  const candles = parseChart(chartJson(instrument, interval, from, to + pad, now), interval, instrument.pricePrecision).candles;
-  if (instrument.assetClass === 'forex' && interval === '1D') repairDailyForexCloses(candles);
-  const kept = before === undefined ? candles : candles.filter((candle) => candle.time < before);
-  return kept.slice(Math.max(0, kept.length - count));
+  const end = Math.min(before ?? Infinity, now + 1);
+  const from = Math.max(FAKE_PERP_START, end - (count + 2) * INTERVAL_MS[interval]);
+  const bars = generate(instrument, interval, from, end, now);
+  const candles = parseKlines(klineRows(instrument, interval, bars), instrument.pricePrecision);
+  return candles.slice(Math.max(0, candles.length - count));
 }
 
 /**
- * Loads quotes for `symbols` (default: every instrument except the thousands of generated US
- * listings) from the installed fake source, so that `getQuote` answers at once, as it does in the
- * app once the first poll has come back.
+ * Loads quotes for `symbols` (default: every instrument) from the installed fake source, so that
+ * `getQuote` answers at once, as it does in the app once the first poll has come back.
  */
-export async function loadFakeQuotes(
-  symbols: readonly string[] = listSymbols()
-    .filter((info) => !isGeneratedUsListing(info.symbol))
-    .map((info) => info.symbol),
-): Promise<void> {
+export async function loadFakeQuotes(symbols: readonly string[] = listSymbols().map((info) => info.symbol)): Promise<void> {
   for (const symbol of symbols) getQuote(symbol);
   runTasksNow();
   for (let turn = 0; turn < 20_000 && symbols.some((symbol) => getQuote(symbol) === null); turn += 1) await Promise.resolve();
-  // With hundreds of perpetuals the requests queue behind the per-provider concurrency limit, and
+  // With hundreds of markets the requests queue behind the per-provider concurrency limit, and
   // each quote also asks for its sparkline: let that queue drain so it does not spill into the test.
   for (let turn = 0; turn < 2_000; turn += 1) await Promise.resolve();
 }
@@ -686,152 +476,6 @@ export function installFakeStream(source: StreamSource = 'binance'): FakeStream 
     },
     uninstall() {
       setStreamSocketFactory(null, source);
-    },
-  };
-}
-
-/** A price Yahoo's stream pushes; see {@link encodePricingMessage}. */
-export interface FakePricing {
-  /** The stream's id: Yahoo's ticker (JPY=X for USDJPY=X). */
-  ticker: string;
-  price: number;
-  /** Trade time, unix ms. */
-  time: number;
-  /** 0 pre-market, 1 regular, 2 after hours (Yahoo's codes). Default 1. */
-  marketHours?: number;
-  dayVolume?: number;
-}
-
-/** Encodes a price the way Yahoo's stream sends it: a base64 protocol-buffer record in a JSON envelope. */
-export function encodePricingMessage(pricing: FakePricing): string {
-  const bytes: number[] = [];
-  const varint = (value: number): void => {
-    let rest = value;
-    while (rest >= 128) {
-      bytes.push((rest % 128) | 0x80);
-      rest = Math.floor(rest / 128);
-    }
-    bytes.push(rest);
-  };
-  const zigzag = (value: number): number => (value >= 0 ? value * 2 : -value * 2 - 1);
-  const id = new TextEncoder().encode(pricing.ticker);
-  bytes.push(0x0a);
-  varint(id.length);
-  bytes.push(...id);
-  const float = new DataView(new ArrayBuffer(4));
-  float.setFloat32(0, pricing.price, true);
-  bytes.push(0x15, float.getUint8(0), float.getUint8(1), float.getUint8(2), float.getUint8(3));
-  bytes.push(0x18);
-  varint(zigzag(pricing.time));
-  bytes.push(0x38);
-  varint(pricing.marketHours ?? 1);
-  if (pricing.dayVolume !== undefined) {
-    bytes.push(0x48);
-    varint(zigzag(pricing.dayVolume));
-  }
-  return JSON.stringify({ type: 'pricing', message: btoa(String.fromCharCode(...bytes)) });
-}
-
-/** One connection to the fake Yahoo stream. */
-export interface FakeYahooSocket {
-  readonly url: string;
-  /** Every message the app sent, parsed. */
-  readonly sent: readonly { subscribe?: string[]; unsubscribe?: string[] }[];
-  readonly closed: boolean;
-  /** Completes the connection (the app subscribes then). */
-  accept(): void;
-  /** Pushes a price for one of our symbols, by default at its fake price now, in regular hours. */
-  pushPrice(symbol: string, pricing?: Partial<Omit<FakePricing, 'ticker'>>): void;
-  /** Pushes a raw text message. */
-  pushRaw(data: string): void;
-  /** Closes the connection from the server's side. */
-  drop(): void;
-  /** The ids subscribed right now, sorted. */
-  ids(): string[];
-}
-
-/** Handle returned by {@link installFakeYahooStream}. */
-export interface FakeYahooStream {
-  readonly sockets: readonly FakeYahooSocket[];
-  /** The newest socket; throws if the app has not opened one. */
-  socket(): FakeYahooSocket;
-  uninstall(): void;
-}
-
-/** Replaces Yahoo's price stream with a fake the test drives: accept the connection, then push prices. */
-export function installFakeYahooStream(): FakeYahooStream {
-  const sockets: FakeYahooSocket[] = [];
-  setStreamSocketFactory((url) => {
-    const sent: { subscribe?: string[]; unsubscribe?: string[] }[] = [];
-    let accepted = false;
-    let closed = false;
-    const wire: StreamSocket = {
-      send(data) {
-        if (!accepted || closed) throw new Error('The fake socket is not open.');
-        sent.push(JSON.parse(data) as { subscribe?: string[]; unsubscribe?: string[] });
-      },
-      close() {
-        closed = true;
-      },
-      onopen: null,
-      onmessage: null,
-      onclose: null,
-      onerror: null,
-    };
-    const socket: FakeYahooSocket = {
-      url,
-      sent,
-      get closed() {
-        return closed;
-      },
-      accept() {
-        if (accepted || closed) return;
-        accepted = true;
-        wire.onopen?.();
-      },
-      pushRaw(data) {
-        if (accepted && !closed) wire.onmessage?.(data);
-      },
-      pushPrice(symbol, pricing = {}) {
-        const instrument = requireInstrument(symbol);
-        const time = pricing.time ?? Date.now();
-        const id = /^USD([A-Z]{3})=X$/.exec(instrument.ticker)?.[1];
-        socket.pushRaw(
-          encodePricingMessage({
-            ticker: id ? `${id}=X` : instrument.ticker,
-            price: pricing.price ?? fakePrice(instrument, time),
-            time,
-            marketHours: pricing.marketHours,
-            dayVolume: pricing.dayVolume,
-          }),
-        );
-      },
-      drop() {
-        if (closed) return;
-        closed = true;
-        wire.onclose?.();
-      },
-      ids() {
-        const active = new Set<string>();
-        for (const message of sent) {
-          for (const id of message.subscribe ?? []) active.add(id);
-          for (const id of message.unsubscribe ?? []) active.delete(id);
-        }
-        return Array.from(active).sort();
-      },
-    };
-    sockets.push(socket);
-    return wire;
-  }, 'yahoo');
-  return {
-    sockets,
-    socket() {
-      const newest = sockets[sockets.length - 1];
-      if (!newest) throw new Error('The app has not opened a Yahoo stream socket.');
-      return newest;
-    },
-    uninstall() {
-      setStreamSocketFactory(null, 'yahoo');
     },
   };
 }

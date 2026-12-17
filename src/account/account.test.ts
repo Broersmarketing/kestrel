@@ -11,7 +11,7 @@ import { installFakeAccounts } from './testing';
 import type { FakeAccounts } from './testing';
 
 const ROBIN = { name: 'Robin', email: 'robin@example.com', password: 'correct horse battery' };
-const PREFS: Preferences = { theme: 'light', palette: 'cb', markets: ['stocks', 'perps'], chart: { symbol: 'BTC-PERP', interval: '15m', chartType: 'line' } };
+const PREFS: Preferences = { theme: 'light', palette: 'cb', markets: ['crypto', 'perps'], chart: { symbol: 'BTC-PERP', interval: '15m', chartType: 'line' } };
 
 let accounts: FakeAccounts;
 let sources: FakeSources;
@@ -34,15 +34,15 @@ const myMarkets = () => useWatchlistStore.getState().lists.find((list) => list.n
 describe('sanitizePreferences', () => {
   it('keeps what this version knows and falls back field by field', () => {
     expect(sanitizePreferences(PREFS)).toEqual(PREFS);
-    expect(sanitizePreferences({ theme: 'neon', palette: 'cb', markets: ['perps', 'bonds', 'stocks', 'stocks'], chart: { symbol: ' aapl ', interval: '2h', chartType: 'line' } })).toEqual({
+    expect(sanitizePreferences({ theme: 'neon', palette: 'cb', markets: ['perps', 'bonds', 'crypto', 'crypto'], chart: { symbol: ' btcusdt ', interval: '2h', chartType: 'line' } })).toEqual({
       theme: 'dark',
       palette: 'cb',
-      markets: ['stocks', 'perps'],
-      chart: { symbol: 'AAPL', interval: '1D', chartType: 'line' },
+      markets: ['crypto', 'perps'],
+      chart: { symbol: 'BTCUSDT', interval: '1D', chartType: 'line' },
     });
     expect(sanitizePreferences(null)).toEqual(DEFAULT_PREFERENCES);
     expect(sanitizePreferences({ chart: { symbol: 'not a ticker!' } }).chart.symbol).toBe(DEFAULT_PREFERENCES.chart.symbol);
-    expect(samePreferences(PREFS, { ...PREFS, markets: ['stocks'] })).toBe(false);
+    expect(samePreferences(PREFS, { ...PREFS, markets: ['crypto'] })).toBe(false);
     expect(samePreferences(PREFS, structuredClone(PREFS))).toBe(true);
   });
 });
@@ -56,7 +56,7 @@ describe('the account in a browser', () => {
 
   it('signs up from this browser’s look and chart, and leaves the workspace alone', async () => {
     useUiStore.getState().setTheme('light');
-    useChartStore.getState().setSymbol('MSFT');
+    useChartStore.getState().setSymbol('ETHUSDT');
     const lists = useWatchlistStore.getState().lists;
 
     const result = await signUp(ROBIN);
@@ -64,7 +64,7 @@ describe('the account in a browser', () => {
     expect(account().status).toBe('signedIn');
     expect(account().user).toMatchObject({ name: 'Robin', email: 'robin@example.com' });
     expect(account().user?.preferences).toEqual({ ...currentPreferences(), markets: [] });
-    expect(account().user?.preferences.chart.symbol).toBe('MSFT');
+    expect(account().user?.preferences.chart.symbol).toBe('ETHUSDT');
     expect(useWatchlistStore.getState().lists).toBe(lists);
     expect(accounts.hasSession()).toBe(true);
   });
@@ -87,8 +87,8 @@ describe('the account in a browser', () => {
     expect(useUiStore.getState()).toMatchObject({ theme: 'light', palette: 'cb' });
     expect(useChartStore.getState()).toMatchObject({ symbol: 'BTC-PERP', interval: '15m', chartType: 'line' });
     const list = myMarkets();
-    expect(list?.symbols).toEqual(marketSymbols(['stocks', 'perps']));
-    expect(list?.symbols.slice(0, 2)).toEqual(['AAPL', 'MSFT']);
+    expect(list?.symbols).toEqual(marketSymbols(['crypto', 'perps']));
+    expect(list?.symbols.slice(0, 2)).toEqual(['BTCUSDT', 'ETHUSDT']);
     expect(list?.symbols).toContain('BTC-PERP');
     expect(useWatchlistStore.getState().activeListId).toBe(list?.id);
   });
@@ -102,37 +102,37 @@ describe('the account in a browser', () => {
 
     // Another browser: nothing of this account in it yet.
     resetApp();
-    expect(useChartStore.getState().symbol).toBe('AAPL');
+    expect(useChartStore.getState().symbol).toBe('BTCUSDT');
     expect((await logIn('robin@example.com', ROBIN.password)).ok).toBe(true);
     expect(useChartStore.getState()).toMatchObject({ symbol: 'BTC-PERP', interval: '15m', chartType: 'line' });
     expect(useUiStore.getState().theme).toBe('light');
     expect(myMarkets()).toBeDefined();
 
     // Back another day in the same browser: the chart someone moved to is left alone.
-    useChartStore.getState().setSymbol('NVDA');
+    useChartStore.getState().setSymbol('SOLUSDT');
     useUiStore.getState().setTheme('dark');
     await loadAccount();
-    expect(useChartStore.getState().symbol).toBe('NVDA');
+    expect(useChartStore.getState().symbol).toBe('SOLUSDT');
     expect(useUiStore.getState().theme).toBe('light');
   });
 
   it('refills an existing "My markets" list and leaves the other lists alone', async () => {
     const before = useWatchlistStore.getState().lists.map((list) => list.name);
-    applyMarkets({ ...PREFS, markets: ['forex'] });
-    applyMarkets({ ...PREFS, markets: ['crypto', 'indices'] });
+    applyMarkets({ ...PREFS, markets: ['perps'] });
+    applyMarkets({ ...PREFS, markets: ['crypto', 'perps'] });
     const names = useWatchlistStore.getState().lists.map((list) => list.name);
     expect(names).toEqual([...before, MY_MARKETS_LIST]);
-    expect(myMarkets()?.symbols).toEqual(marketSymbols(['indices', 'crypto']));
+    expect(myMarkets()?.symbols).toEqual(marketSymbols(['perps', 'crypto']));
     // No market chosen: the list stays as it is.
     applyMarkets({ ...PREFS, markets: [] });
-    expect(myMarkets()?.symbols).toEqual(marketSymbols(['indices', 'crypto']));
+    expect(myMarkets()?.symbols).toEqual(marketSymbols(['perps', 'crypto']));
   });
 
   it('keeps the chart’s symbol when the saved one is unknown to this browser', async () => {
     await signUp(ROBIN);
-    await saveProfile({ preferences: { ...PREFS, chart: { symbol: 'ASML.AS', interval: '1h', chartType: 'area' } } }, { apply: true });
-    expect(useChartStore.getState()).toMatchObject({ symbol: 'AAPL', interval: '1h', chartType: 'area' });
-    expect(account().user?.preferences.chart.symbol).toBe('ASML.AS');
+    await saveProfile({ preferences: { ...PREFS, chart: { symbol: 'NEWCOIN-PERP', interval: '1h', chartType: 'area' } } }, { apply: true });
+    expect(useChartStore.getState()).toMatchObject({ symbol: 'BTCUSDT', interval: '1h', chartType: 'area' });
+    expect(account().user?.preferences.chart.symbol).toBe('NEWCOIN-PERP');
   });
 
   it('logs in with the right password only', async () => {

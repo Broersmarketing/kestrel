@@ -9,8 +9,8 @@ import { useDataSource } from '../common/useDataSource';
 const TITLE_INTERVAL_MS = 1000;
 
 /**
- * "AAPL 231.40 +0.52% – Kestrel (real-time)"; without a quote just the ticker. The note in brackets
- * is the symbol's data source's ("real-time", "15 s refresh", "3 s refresh", "delayed").
+ * "BTCUSDT 98,400.00 +0.52% – Kestrel (real-time)"; without a quote just the ticker. The note in brackets
+ * is the symbol's data source's ("real-time", "3 s refresh").
  */
 export function formatDocumentTitle(symbol: string, quote: Quote | null): string {
   const suffix = `Kestrel (${getDataSource(symbol).note})`;

@@ -1,18 +1,15 @@
 /**
  * The one place the data layer talks to the network.
  *
- * Three providers are reached in two ways, chosen by the request path:
- *  - Yahoo Finance sends no CORS headers, so the browser cannot call it directly. Its requests go
- *    to a same-origin proxy path (default '/api/yahoo', see vite.config.ts) that forwards them.
- *    The base path can be changed with the VITE_YAHOO_PROXY environment variable.
- *  - Binance's public futures API (paths under '/fapi/' and '/futures/data/') allows cross-origin
- *    requests, so the browser calls it directly. The base URL can be changed with VITE_BINANCE_API, for example
- *    to route it through a proxy where Binance is not reachable.
- *  - Binance's spot market data (paths under '/api/v3/') is called directly too, on Binance's
- *    market-data-only host data-api.binance.vision (VITE_BINANCE_SPOT_API to change it).
+ * Both Binance markets allow cross-origin requests, so the browser calls them directly:
+ *  - the public futures API (paths under '/fapi/' and '/futures/data/'). The base URL can be
+ *    changed with VITE_BINANCE_API, for example to route it through a proxy where Binance is not
+ *    reachable.
+ *  - the spot market data (paths under '/api/v3/'), on Binance's market-data-only host
+ *    data-api.binance.vision (VITE_BINANCE_SPOT_API to change it).
  *
- * This module also limits concurrency per provider, classifies failures and tracks whether each
- * provider is currently reachable, so the UI can say so instead of showing stale numbers silently.
+ * This module also limits concurrency per market, classifies failures and tracks whether each
+ * market is currently reachable, so the UI can say so instead of showing stale numbers silently.
  */
 import type { DataSourceId } from '../types';
 import { isStreamLive, onStreamEvent } from './stream';
@@ -35,8 +32,8 @@ export class DataError extends Error {
 
 /**
  * Fetches `path` (starting with '/', relative to the provider's API root; '/fapi/...' and
- * '/futures/data/...' are Binance,
- * everything else Yahoo Finance) and resolves with the parsed JSON.
+ * '/futures/data/...' are futures,
+ * '/api/v3/...' is spot) and resolves with the parsed JSON.
  */
 export type DataTransport = (path: string, signal?: AbortSignal) => Promise<unknown>;
 
@@ -50,9 +47,9 @@ export interface DataStatus {
   message: string | null;
 }
 
-const SOURCE_IDS: readonly DataSourceId[] = ['yahoo', 'binance', 'binance-spot'];
-const SOURCE_NAMES: Record<DataSourceId, string> = { yahoo: 'Yahoo Finance', binance: 'Binance', 'binance-spot': 'Binance Spot' };
-const MAX_CONCURRENT: Record<DataSourceId, number> = { yahoo: 4, binance: 6, 'binance-spot': 6 };
+const SOURCE_IDS: readonly DataSourceId[] = ['binance', 'binance-spot'];
+const SOURCE_NAMES: Record<DataSourceId, string> = { binance: 'Binance', 'binance-spot': 'Binance Spot' };
+const MAX_CONCURRENT: Record<DataSourceId, number> = { binance: 6, 'binance-spot': 6 };
 
 const env = import.meta.env as Record<string, string | boolean | undefined>;
 
@@ -62,7 +59,6 @@ function baseFrom(name: string, fallback: string): string {
 }
 
 const BASES: Record<DataSourceId, string> = {
-  yahoo: baseFrom('VITE_YAHOO_PROXY', '/api/yahoo'),
   binance: baseFrom('VITE_BINANCE_API', 'https://fapi.binance.com'),
   'binance-spot': baseFrom('VITE_BINANCE_SPOT_API', 'https://data-api.binance.vision'),
 };
@@ -75,20 +71,17 @@ interface Limiter {
 }
 
 let customTransport: DataTransport | null = null;
-let statuses: Record<DataSourceId, DataStatus> = { yahoo: IDLE, binance: IDLE, 'binance-spot': IDLE };
+let statuses: Record<DataSourceId, DataStatus> = { binance: IDLE, 'binance-spot': IDLE };
 let combined: DataStatus = IDLE;
 const statusListeners = new Set<() => void>();
 const limiters: Record<DataSourceId, Limiter> = {
-  yahoo: { running: 0, waiting: [] },
   binance: { running: 0, waiting: [] },
   'binance-spot': { running: 0, waiting: [] },
 };
 
 /** The provider a request path belongs to. */
 export function sourceOfPath(path: string): DataSourceId {
-  if (path.startsWith('/fapi/') || path.startsWith('/futures/data/')) return 'binance';
-  // Everything else is Yahoo Finance: /v8/finance/chart, /v8/finance/spark, /v1/finance/search.
-  return path.startsWith('/api/v3/') ? 'binance-spot' : 'yahoo';
+  return path.startsWith('/api/v3/') ? 'binance-spot' : 'binance';
 }
 
 /** An Error named 'AbortError', matching what fetch rejects with. */
@@ -108,10 +101,7 @@ function describe(json: unknown): string | null {
   const root = json as Record<string, unknown>;
   // Binance: { code: -1121, msg: 'Invalid symbol.' }
   if (typeof root.msg === 'string' && root.msg !== '') return root.msg;
-  // Yahoo: { chart: { error: { description } } }
-  const holder = (root.chart ?? root.spark ?? root.finance) as Record<string, unknown> | undefined;
-  const error = holder && typeof holder === 'object' ? (holder.error as Record<string, unknown> | null | undefined) : undefined;
-  return error && typeof error.description === 'string' ? error.description : null;
+  return null;
 }
 
 const httpTransport: DataTransport = async (path, signal) => {
@@ -199,8 +189,7 @@ function release(limiter: Limiter): void {
  * JSON. Rejects with a {@link DataError}, or with an AbortError when `signal` aborts. Failures
  * that mean the provider itself is unavailable (network, rate limit, server error, blocked
  * location) switch that provider's status to 'error'; any success switches it back to 'ok'.
- * Each Binance market's status also follows its stream: while that delivers, the status is 'ok'.
- * Yahoo Finance's status follows its requests only.
+ * Each market's status also follows its stream: while that delivers, the status is 'ok'.
  */
 export async function request(path: string, signal?: AbortSignal): Promise<unknown> {
   const source = sourceOfPath(path);
@@ -214,7 +203,7 @@ export async function request(path: string, signal?: AbortSignal): Promise<unkno
     if (!isAbortError(error)) {
       const kind = error instanceof DataError ? error.kind : 'network';
       // While a Binance stream is delivering, its prices are updating whatever a request does.
-      const streamed = source !== 'yahoo' && isStreamLive(source);
+      const streamed = isStreamLive(source);
       if (!streamed && (kind === 'network' || kind === 'rate-limit' || kind === 'server' || kind === 'blocked')) {
         const message = error instanceof Error ? error.message : `${SOURCE_NAMES[source]} could not be reached.`;
         setStatus(source, { state: 'error', lastSuccessAt: statuses[source].lastSuccessAt, message });
@@ -229,9 +218,6 @@ export async function request(path: string, signal?: AbortSignal): Promise<unkno
 /** A delivering stream is as good a sign of life as an answered request: record it now and then. */
 const STREAM_SUCCESS_MS = 2_000;
 onStreamEvent((_event, now, source) => {
-  // Yahoo's requests and its stream reach different hosts (the requests go through a proxy): its
-  // status follows the requests alone.
-  if (source === 'yahoo') return;
   const last = statuses[source].lastSuccessAt;
   if (statuses[source].state === 'ok' && last !== null && now - last < STREAM_SUCCESS_MS) return;
   setStatus(source, { state: 'ok', lastSuccessAt: now, message: null });
@@ -265,7 +251,7 @@ export function setDataTransport(transport: DataTransport | null): void {
 
 /** Test seam: forget the reachability status. */
 export function resetTransportState(): void {
-  statuses = { yahoo: IDLE, binance: IDLE, 'binance-spot': IDLE };
+  statuses = { binance: IDLE, 'binance-spot': IDLE };
   combined = IDLE;
 }
 

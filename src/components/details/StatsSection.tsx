@@ -20,8 +20,6 @@ const PERFORMANCE_WINDOWS: readonly { key: keyof SymbolStats['perf']; short: str
 ];
 
 function noMarketCapReason(info: SymbolInfo): string {
-  if (info.assetClass === 'forex') return 'Market capitalisation does not apply to currency pairs.';
-  if (info.assetClass === 'index') return 'Market capitalisation does not apply to an index.';
   if (info.assetClass === 'perp') return 'Market capitalisation does not apply to a futures contract.';
   return 'Market capitalisation is not provided by this data source.';
 }

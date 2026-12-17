@@ -4,7 +4,7 @@
   "license": "MIT",
   "version": "0.1.0",
   "type": "module",
-  "description": "Kestrel — an original market-analysis workspace with real market data: US stocks and ETFs, exchanges abroad, forex and Binance crypto, each labelled with its source and delay.",
+  "description": "Kestrel — an original market-analysis workspace with real Binance market data: crypto spot pairs and perpetual futures, each labelled with its source and how fresh it is.",
   "scripts": {
     "dev": "vite",
     "build": "tsc -b && vite build",
@@ -13,8 +13,7 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "update:binance": "node scripts/update-binance-markets.mjs && node scripts/update-coin-logos.mjs",
-    "update:coins": "node scripts/update-coin-logos.mjs",
-    "update:stocks": "node scripts/update-us-listings.mjs"
+    "update:coins": "node scripts/update-coin-logos.mjs"
   },
   "dependencies": {
     "react": "^19.3.1",

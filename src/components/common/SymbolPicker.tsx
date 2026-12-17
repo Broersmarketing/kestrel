@@ -4,24 +4,12 @@
  * search dialog and by the watchlist "add symbol" flow. It renders inline (no dialog / popover of
  * its own) so callers decide the container.
  *
- * The list holds every symbol the app knows (over 12,000, with every US-listed stock and ETF) but
- * shows at most MAX_ROWS at a time: typing narrows it. A query of two characters or more also asks
- * Yahoo Finance for matching shares and funds on exchanges outside the US, listed under their own
- * heading; picking one (or using its row action) keeps it in this browser.
+ * The list holds every Binance spot pair and perpetual but shows at most MAX_ROWS at a time:
+ * typing narrows it.
  */
-import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { KeyboardEvent, PointerEvent as ReactPointerEvent, ReactNode } from 'react';
-import {
-  adoptSymbol,
-  canSearchWorldwide,
-  dataSourcesOfClass,
-  getSymbol,
-  getUniverseVersion,
-  isListingAbroad,
-  searchSymbols,
-  searchWorldwide,
-  subscribeUniverse,
-} from '../../data';
+import { dataSourcesOfClass, getSymbol, searchSymbols } from '../../data';
 import { summariseSources } from './sourceLabels';
 import { useStreamStates } from './useDataSource';
 import type { AssetClass, SymbolInfo } from '../../types';
@@ -62,42 +50,18 @@ interface Section {
   items: SymbolInfo[];
 }
 
-/** What the worldwide search has found for a query. */
-interface WorldResults {
-  query: string;
-  state: 'idle' | 'loading' | 'done' | 'error';
-  items: readonly SymbolInfo[];
-}
-
-const WORLD_IDLE: WorldResults = { query: '', state: 'idle', items: [] };
-
 const FILTERS: readonly ClassFilter[] = ['all', ...ASSET_CLASSES];
 
-/** Singular class names for the small label after each row's name. */
+/** The kind label of a row. */
 const CLASS_BADGE: Record<AssetClass, string> = {
-  stock: 'Stock',
-  etf: 'ETF',
-  forex: 'Forex',
-  crypto: 'Crypto',
+  crypto: 'Spot crypto',
   perp: 'Perp',
-  index: 'Index',
 };
-
-/** The kind label of a row: Binance's spot pairs are told apart from the coins quoted in dollars. */
-function kindOf(info: SymbolInfo): string {
-  if (info.assetClass === 'crypto' && info.exchange === 'BINANCE') return 'Spot crypto';
-  return CLASS_BADGE[info.assetClass];
-}
 
 /** Rows a PageUp / PageDown press moves by. */
 const PAGE_STEP = 8;
 /** Most symbols listed at once: rendering all of them would be slow, and typing narrows the list. */
 export const MAX_ROWS = 200;
-/** Pause after the last keystroke before Yahoo Finance is asked about exchanges outside the US. */
-const WORLD_DELAY_MS = 300;
-/** Asset classes that exist on exchanges outside the US. */
-const WORLD_FILTERS: ReadonlySet<ClassFilter> = new Set(['all', 'stock', 'etf']);
-
 function filterLabel(filter: ClassFilter): string {
   return filter === 'all' ? 'All' : ASSET_CLASS_LABELS[filter];
 }
@@ -108,30 +72,10 @@ interface Listing {
   total: number;
 }
 
-function buildSections(query: string, filter: ClassFilter, recent: readonly string[], world: WorldResults): Listing {
+function buildSections(query: string, filter: ClassFilter, recent: readonly string[]): Listing {
   const results = searchSymbols(query, { assetClass: filter });
   const total = results.length;
-  const trimmed = query.trim();
-  if (trimmed !== '') {
-    // Listings found abroad join the universe, so the local search finds them too. They are always
-    // listed under their own heading, never among the app's own symbols: Yahoo Finance's answer
-    // for this query first, in its order, then any others already known that match. While the
-    // next answer is on its way, those already known that still match stay where they are.
-    const own: SymbolInfo[] = [];
-    const known: SymbolInfo[] = [];
-    for (const info of results) (isListingAbroad(info.symbol) ? known : own).push(info);
-    const answered = world.query === trimmed ? world.items.filter((info) => filter === 'all' || info.assetClass === filter) : [];
-    const listed = new Set<string>();
-    const abroad: SymbolInfo[] = [];
-    for (const info of [...answered, ...known]) {
-      if (listed.has(info.symbol) || abroad.length >= MAX_ROWS) continue;
-      listed.add(info.symbol);
-      abroad.push(info);
-    }
-    const sections: Section[] = [{ id: 'results', label: null, items: own.slice(0, MAX_ROWS) }];
-    if (abroad.length > 0) sections.push({ id: 'world', label: 'Other exchanges · delayed', items: abroad });
-    return { sections, total: own.length };
-  }
+  if (query.trim() !== '') return { sections: [{ id: 'results', label: null, items: results.slice(0, MAX_ROWS) }], total };
 
   const seen = new Set<string>();
   const recentItems: SymbolInfo[] = [];
@@ -154,37 +98,6 @@ function buildSections(query: string, filter: ClassFilter, recent: readonly stri
     ],
     total,
   };
-}
-
-/**
- * Hook: shares and funds on exchanges outside the US that match `query`, from Yahoo Finance,
- * asked for a moment after the last keystroke. Idle for short queries and for asset classes that
- * only exist in the app's own list (forex, crypto, perpetuals, indices).
- */
-function useWorldSearch(query: string, filter: ClassFilter): WorldResults {
-  const [results, setResults] = useState<WorldResults>(WORLD_IDLE);
-  const enabled = WORLD_FILTERS.has(filter) && canSearchWorldwide(query);
-  useEffect(() => {
-    if (!enabled) {
-      setResults(WORLD_IDLE);
-      return;
-    }
-    setResults({ query, state: 'loading', items: [] });
-    const controller = new AbortController();
-    const timer = window.setTimeout(() => {
-      searchWorldwide(query, controller.signal).then(
-        (items) => setResults({ query, state: 'done', items }),
-        (error: unknown) => {
-          if (!controller.signal.aborted && !(error instanceof Error && error.name === 'AbortError')) setResults({ query, state: 'error', items: [] });
-        },
-      );
-    }, WORLD_DELAY_MS);
-    return () => {
-      window.clearTimeout(timer);
-      controller.abort();
-    };
-  }, [query, enabled]);
-  return results;
 }
 
 function Highlighted({ text, query }: { text: string; query: string }) {
@@ -282,7 +195,7 @@ const Row = memo(function Row({ info, index, id, active, query, onChoose, onHove
             <span className="k-symbol-picker__name">
               <Highlighted text={info.name} query={query} />
             </span>
-            <span className="k-symbol-picker__kind">{kindOf(info)}</span>
+            <span className="k-symbol-picker__kind">{CLASS_BADGE[info.assetClass]}</span>
           </span>
         </span>
         <span className="k-symbol-picker__venue">
@@ -290,12 +203,7 @@ const Row = memo(function Row({ info, index, id, active, query, onChoose, onHove
           <SourceLogo symbol={info.symbol} size={22} className="k-symbol-picker__logo" />
         </span>
       </div>
-      {action !== null && action !== undefined && action !== false ? (
-        // Using the row's action (e.g. adding it to a watchlist) keeps a symbol found abroad, like choosing it does.
-        <div className="k-symbol-picker__action" onClickCapture={() => void adoptSymbol(info.symbol)}>
-          {action}
-        </div>
-      ) : null}
+      {action !== null && action !== undefined && action !== false ? <div className="k-symbol-picker__action">{action}</div> : null}
     </div>
   );
 });
@@ -397,16 +305,9 @@ export function SymbolPicker({
   const revealRef = useRef(false);
 
   const trimmed = query.trim();
-  const world = useWorldSearch(trimmed, filter);
-  // Symbols found abroad join the universe: list them as soon as they do.
-  const universeVersion = useSyncExternalStore(subscribeUniverse, getUniverseVersion, getUniverseVersion);
   // Compared by content: callers often pass a fresh array on every render.
   const recentKey = (recent ?? []).join('|');
-  const { sections, total } = useMemo(
-    () => buildSections(query, filter, recentKey === '' ? [] : recentKey.split('|'), world),
-    // universeVersion: the search reads the universe, which grows as symbols are found abroad.
-    [query, filter, recentKey, world, universeVersion],
-  );
+  const { sections, total } = useMemo(() => buildSections(query, filter, recentKey === '' ? [] : recentKey.split('|')), [query, filter, recentKey]);
   const flat = useMemo(() => sections.flatMap((section) => section.items), [sections]);
   const count = flat.length;
   // The sources of the asset class being browsed, whatever the query currently matches.
@@ -414,8 +315,8 @@ export function SymbolPicker({
   // `streams` is a dependency because the sources' descriptions change with the stream states.
   const sourceLabel = useMemo(
     () => summariseSources(dataSourcesOfClass(filter)).label,
-    // streams and universeVersion change the descriptions.
-    [filter, streams, universeVersion],
+    // streams changes the descriptions.
+    [filter, streams],
   );
   const active = count === 0 ? -1 : Math.min(activeIndex, count - 1);
   const optionId = useCallback((symbol: string) => `${baseId}-opt-${symbol}`, [baseId]);
@@ -438,11 +339,7 @@ export function SymbolPicker({
     if (option && typeof option.scrollIntoView === 'function') option.scrollIntoView({ block: 'nearest' });
   }, [activeId]);
 
-  const choose = useEvent((info: SymbolInfo) => {
-    // A symbol found abroad is kept in this browser once it is used.
-    void adoptSymbol(info.symbol);
-    onSelect(info);
-  });
+  const choose = useEvent((info: SymbolInfo) => onSelect(info));
   const hover = useEvent((index: number) => setActiveIndex(index));
 
   const changeQuery = (next: string): void => {
@@ -496,17 +393,13 @@ export function SymbolPicker({
     }
   };
 
-  const abroad = sections.find((section) => section.id === 'world')?.items.length ?? 0;
-  const searchingAbroad = world.state === 'loading';
   const local = Math.min(total, MAX_ROWS);
-  let status =
+  const status =
     count === 0
       ? 'No matching symbols'
       : total > MAX_ROWS
         ? `Showing ${MAX_ROWS} of ${total.toLocaleString('en-US')} symbols, type to narrow`
-        : `${local + abroad} ${local + abroad === 1 ? 'symbol' : 'symbols'}`;
-  if (searchingAbroad) status += ' · searching other exchanges…';
-  else if (world.state === 'error' && world.query === trimmed) status += ' · other exchanges unavailable';
+        : `${local} ${local === 1 ? 'symbol' : 'symbols'}`;
 
   return (
     <div className={cx('k-symbol-picker', maxListHeight === undefined && 'k-symbol-picker--fill')} role="search" aria-label={label}>
@@ -572,11 +465,9 @@ export function SymbolPicker({
             icon="search"
             title={trimmed === '' ? `No ${filterLabel(filter).toLowerCase()} to show` : `No symbols match “${trimmed}”`}
             description={
-              searchingAbroad
-                ? 'Searching exchanges outside the US…'
-                : filter === 'all'
-                  ? 'Try a ticker such as AAPL or ASML.AS, or part of a name such as “euro”.'
-                  : `Only ${filterLabel(filter).toLowerCase()} are being searched. Clear the filter to search every asset class.`
+              filter === 'all'
+                ? 'Try a ticker such as BTCUSDT or ETH-PERP, or part of a name such as “bitcoin”.'
+                : `Only ${filterLabel(filter).toLowerCase()} are being searched. Clear the filter to search every asset class.`
             }
             action={filter === 'all' ? undefined : { label: 'Clear filter', onClick: () => changeFilter('all') }}
             secondaryAction={trimmed === '' ? undefined : { label: 'Clear search', onClick: () => changeQuery('') }}

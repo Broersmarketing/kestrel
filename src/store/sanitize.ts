@@ -38,7 +38,7 @@ export const MAX_DRAWINGS_PER_SYMBOL = 200;
 /** Length of the most-recently-used symbol list. */
 export const MAX_RECENT_SYMBOLS = 8;
 /** Symbol charted on first run. */
-export const DEFAULT_SYMBOL = 'AAPL';
+export const DEFAULT_SYMBOL = 'BTCUSDT';
 /** Interval charted on first run. */
 export const DEFAULT_INTERVAL: Interval = '1D';
 /** Chart type on first run. */
@@ -86,7 +86,7 @@ export function sanitizeColor(raw: unknown, fallback: string): string {
   return isCssColor(raw) ? raw.trim() : fallback;
 }
 
-/** The symbol charted when nothing valid is stored: AAPL, or the first instrument if AAPL is absent. */
+/** The symbol charted when nothing valid is stored: BTCUSDT, or the first instrument if it is absent. */
 export function defaultSymbol(): string {
   return findSymbol(DEFAULT_SYMBOL)?.symbol ?? symbolUniverse()[0]?.symbol ?? DEFAULT_SYMBOL;
 }

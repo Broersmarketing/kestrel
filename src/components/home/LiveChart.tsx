@@ -21,7 +21,7 @@ export interface LiveChartProps {
   interval: Interval;
   /** Default 'candles'. */
   chartType?: ChartType;
-  /** Accessible name of the chart surface, e.g. "AAPL, 15-minute bars". */
+  /** Accessible name of the chart surface, e.g. "BTCUSDT, 15-minute bars". */
   label: string;
   className?: string;
 }

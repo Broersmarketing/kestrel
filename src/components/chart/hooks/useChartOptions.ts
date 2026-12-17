@@ -9,7 +9,7 @@ import type { ChartViewStore } from '../viewStore';
 /**
  * Pushes the simple chart settings to the engine (chart type, volume, cursor mode) and
  * keeps the chart surface's accessible name in step with the charted series, e.g.
- * "AAPL price chart, 1 day bars, real-time data".
+ * "BTCUSDT price chart, 1 day bars, real-time data".
  */
 export function useChartOptions(store: ChartViewStore, hostRef: RefObject<HTMLDivElement | null>): void {
   const chart = useStore(store, (state) => state.chart);

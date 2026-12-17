@@ -24,7 +24,7 @@ beforeEach(() => {
   abandonReplay();
   chart = createFakeChart(document.createElement('div'), { theme: FALLBACK_CHART_THEME });
   view = createChartViewStore();
-  view.setState({ chart, status: 'ready', candles: CANDLES, series: { symbol: 'AAPL', interval: '1D' } });
+  view.setState({ chart, status: 'ready', candles: CANDLES, series: { symbol: 'BTCUSDT', interval: '1D' } });
   unregister = registerActiveChart(view, () => null);
 });
 

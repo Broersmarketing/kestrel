@@ -93,35 +93,7 @@
   color: var(--text-muted);
   font-size: var(--text-xs);
 }
-.k-details__session {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 2px var(--space-2);
-  margin: var(--space-1) 0 0;
-  font-size: var(--text-xs);
-}
 /* Open is a filled dot, closed a hollow ring: the shape carries the state, not a colour. */
-.k-details__dot {
-  flex: none;
-  inline-size: 8px;
-  block-size: 8px;
-  border: 1.5px solid var(--text);
-  border-radius: var(--radius-pill);
-}
-.k-details__dot--open {
-  background: var(--text);
-}
-.k-details__dot--closed {
-  border-color: var(--text-muted);
-}
-.k-details__session-label {
-  font-weight: var(--weight-medium);
-}
-.k-details__session-detail {
-  color: var(--text-muted);
-}
-
 /* ---------- Sections ---------- */
 .k-details__section {
   display: flex;
@@ -456,13 +428,6 @@
   font-size: var(--text-xs);
   overflow-wrap: anywhere;
 }
-.k-details__hours {
-  display: block;
-}
-.k-details__hours--local {
-  color: var(--text-muted);
-}
-
 /* ---------- Wider panel (phone landscape, tablet drawer) ---------- */
 @container k-details (min-width: 520px) {
   .k-details__stats {

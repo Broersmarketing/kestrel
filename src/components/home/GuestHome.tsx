@@ -29,16 +29,16 @@ import './home.css';
  */
 const HERO_SYMBOLS: readonly ChartPanelSymbol[] = [
   { symbol: 'BTC-PERP', tab: 'Bitcoin' },
-  { symbol: 'AAPL', tab: 'Apple' },
-  { symbol: 'EURUSD', tab: 'EUR/USD' },
-  { symbol: 'SPX', tab: 'S&P 500' },
+  { symbol: 'ETHUSDT', tab: 'Ethereum' },
+  { symbol: 'SOLUSDT', tab: 'Solana' },
+  { symbol: 'BNBUSDT', tab: 'BNB' },
 ];
 
-/** The ticker tape: a few of every kind of market Kestrel charts. */
-const TAPE_SYMBOLS: readonly string[] = ['BTC-PERP', 'ETH-PERP', 'SOL-PERP', 'AAPL', 'NVDA', 'MSFT', 'TSLA', 'SPY', 'SPX', 'NDX', 'EURUSD', 'GBPUSD', 'USDJPY', 'BTCUSD'];
+/** The ticker tape: spot pairs and perpetuals. */
+const TAPE_SYMBOLS: readonly string[] = ['BTCUSDT', 'ETHUSDT', 'SOLUSDT', 'BNBUSDT', 'XRPUSDT', 'DOGEUSDT', 'ADAUSDT', 'LINKUSDT', 'BTC-PERP', 'ETH-PERP', 'SOL-PERP', 'AVAX-PERP'];
 
-/** The symbol of the chart you can restyle further down: an index, so it always has a long history. */
-const PLAYGROUND_SYMBOL = 'SPX';
+/** The symbol of the chart you can restyle further down: the oldest pair, so it has a long history. */
+const PLAYGROUND_SYMBOL = 'BTCUSDT';
 
 /**
  * A chart to play with: the real chart of one symbol, with the workspace's chart types and
@@ -227,7 +227,7 @@ export function GuestHome() {
       <section className="k-hero">
         <h1 className="k-hero__title">Every price on this page is real.</h1>
         <div className="k-hero__row">
-          <p className="k-hero__lede">Chart stocks, forex and crypto in one workspace. Prices come from Yahoo Finance and Binance, and each one shows how fresh it is.</p>
+          <p className="k-hero__lede">Chart crypto spot pairs and perpetuals in one workspace. Prices come from Binance, and each one shows how fresh it is.</p>
           <div className="k-hero__actions">{actions}</div>
         </div>
         <ChartPanel className="k-hero__stage" symbols={HERO_SYMBOLS} interval="15m" tabsLabel="Market" />

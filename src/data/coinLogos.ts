@@ -1,24 +1,22 @@
 /**
  * Coin logos, as Binance shows them: an image on Binance's image server per coin, listed in
  * coinLogos.generated.ts (npm run update:coins). The browser loads them from there, as it loads
- * prices from Binance; coins without one (and every other asset class) get null.
+ * prices from Binance; coins without one get null.
  */
 import { assetCodes, coinOfBase } from './coinCodes';
 import { COIN_LOGO_HOST, COIN_LOGOS } from './coinLogos.generated';
 import { findInstrument } from './universe';
 
-/** The base of a symbol's market as written there (BTC, 1000SATS, 1000PEPE), or null for anything that is not a coin. */
+/** The base of a symbol's market as written there (BTC, 1000SATS, 1000PEPE), or null for an unknown symbol. */
 function baseOf(symbol: string): string | null {
   const instrument = findInstrument(symbol);
   if (!instrument) return null;
-  if (instrument.assetClass === 'crypto' && instrument.source === 'yahoo') return instrument.ticker.replace(/-USD$/, '');
-  if (instrument.assetClass !== 'crypto' && instrument.assetClass !== 'perp') return null;
   return instrument.ticker.replace(/USDT$/, '');
 }
 
 /**
- * The coin a symbol trades, whichever market it is on: BTC for BTCUSD (Yahoo Finance), BTCUSDT
- * (Binance spot) and BTC-PERP; PEPE for 1000PEPE-PERP. Null for anything that is not a coin.
+ * The coin a symbol trades, whichever market it is on: BTC for BTCUSDT (spot) and
+ * BTC-PERP; PEPE for 1000PEPE-PERP. Null for an unknown symbol.
  */
 export function coinOf(symbol: string): string | null {
   const base = baseOf(symbol);

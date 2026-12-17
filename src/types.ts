@@ -6,88 +6,32 @@
  */
 
 /** 'crypto' is spot crypto; 'perp' is a crypto perpetual future (USDT-margined). */
-export type AssetClass = 'stock' | 'etf' | 'forex' | 'crypto' | 'perp' | 'index';
+export type AssetClass = 'crypto' | 'perp';
 
-export const ASSET_CLASSES: readonly AssetClass[] = ['stock', 'etf', 'forex', 'crypto', 'perp', 'index'];
+export const ASSET_CLASSES: readonly AssetClass[] = ['crypto', 'perp'];
 
 export const ASSET_CLASS_LABELS: Record<AssetClass, string> = {
-  stock: 'Stocks',
-  etf: 'ETFs',
-  forex: 'Forex',
   crypto: 'Crypto',
   perp: 'Perps',
-  index: 'Indices',
 };
 
-/**
- * The regular hours of a stock exchange outside the US, named after the exchange's code on Yahoo
- * Finance in lower case ('ams' Euronext Amsterdam, 'ger' Xetra, 'lse' London, 'jpx' Tokyo, …).
- * Hours and time zones are in src/data/sessions.ts.
- */
-export type ExchangeSessionId =
-  | 'ams'
-  | 'par'
-  | 'bru'
-  | 'lis'
-  | 'ise'
-  | 'mil'
-  | 'mce'
-  | 'ger'
-  | 'lse'
-  | 'ebs'
-  | 'vie'
-  | 'sto'
-  | 'hel'
-  | 'cph'
-  | 'osl'
-  | 'wse'
-  | 'tor'
-  | 'sao'
-  | 'mex'
-  | 'jpx'
-  | 'hkg'
-  | 'shh'
-  | 'shz'
-  | 'ksc'
-  | 'tai'
-  | 'nsi'
-  | 'bse'
-  | 'ses'
-  | 'asx'
-  | 'nze'
-  | 'jnb'
-  | 'tlv'
-  | 'sau';
-
-/**
- * Regular trading hours, in exchange time (see src/data/sessions.ts):
- *  - 'us-equity': Mon–Fri 09:30–16:00 New York time
- *  - 'fx':        Sun 17:00 – Fri 17:00 New York time, continuous
- *  - 'crypto':    always open
- *  - an exchange outside the US ({@link ExchangeSessionId}): its own hours in its own time zone
- */
-export type SessionId = 'us-equity' | 'fx' | 'crypto' | ExchangeSessionId;
-
 export interface SymbolInfo {
-  /** Unique id and display ticker, e.g. 'AAPL', 'EURUSD', 'BTCUSD', 'BTC-PERP', 'SPX'. Uppercase, no spaces. */
+  /** Unique id and display ticker, e.g. 'BTCUSDT', 'BTC-PERP'. Uppercase, no spaces. */
   symbol: string;
-  /** Human name, e.g. 'Apple Inc.' */
+  /** Human name, e.g. 'Bitcoin / TetherUS'. */
   name: string;
   assetClass: AssetClass;
-  /** Display venue label, e.g. 'NASDAQ', 'FX', 'CRYPTO', 'BINANCE', 'INDEX'. Descriptive only. */
+  /** Display venue label, e.g. 'BINANCE'. Descriptive only. */
   exchange: string;
-  /** Quote currency code, e.g. 'USD', 'JPY', 'USDT'. */
+  /** Quote currency code, e.g. 'USDT'. */
   currency: string;
   /** Decimals used when formatting a price for this symbol. */
   pricePrecision: number;
   /** Smallest price increment (10^-pricePrecision). */
   minTick: number;
-  session: SessionId;
-  /** False for instruments that cannot be paper-traded (cash indices). */
-  tradable: boolean;
-  /** Decimals allowed in an order quantity (0 for shares, up to 4 for crypto, 0 for fx units). */
+  /** Decimals allowed in an order quantity. */
   qtyPrecision: number;
-  /** Short sector / category label for the details panel, e.g. 'Technology', 'Major pair'. */
+  /** Short category label for the details panel, e.g. 'Spot pair'. */
   category: string;
 }
 
@@ -157,7 +101,7 @@ export const RANGE_PRESETS: readonly RangePresetDef[] = [
 
 /**
  * A point-in-time snapshot for one symbol, from the market-data source. How fresh it is depends on
- * the source and its stream (see {@link DataSourceInfo}): real-time, polled, or delayed by the exchange.
+ * the source and its stream (see {@link DataSourceInfo}): real-time or polled.
  * Fields the source has not supplied (yet) are NaN; formatters render NaN as a dash.
  */
 export interface Quote {
@@ -260,26 +204,25 @@ export interface PerpMarketStats {
 }
 
 /**
- * The market-data providers the app reads from: Yahoo Finance, Binance USDⓈ-M futures ('binance',
+ * The market-data providers the app reads from: Binance USDⓈ-M futures ('binance',
  * the perpetuals) and Binance spot ('binance-spot').
  */
-export type DataSourceId = 'yahoo' | 'binance' | 'binance-spot';
+export type DataSourceId = 'binance' | 'binance-spot';
 
 /** Describes where a symbol's prices come from. The UI must surface `label` wherever prices are shown. */
 export interface DataSourceInfo {
   id: DataSourceId;
   /**
-   * 'delayed': real market data that lags the exchange.
    * 'polled':  current exchange data, fetched every few seconds rather than streamed.
    * 'live':    a real-time stream that is connected and delivering right now. A source is only
    *            ever described this way while that is true.
    */
-  kind: 'delayed' | 'polled' | 'live';
-  /** The provider, e.g. 'Yahoo Finance'. */
+  kind: 'polled' | 'live';
+  /** The provider, e.g. 'Binance'. */
   name: string;
-  /** How fresh the prices are, in a word or two: 'delayed', '3 s refresh', 'real-time'. */
+  /** How fresh the prices are, in a word or two: '3 s refresh', 'real-time'. */
   note: string;
-  /** Short badge text: `name · note`, e.g. 'Yahoo Finance · delayed'. */
+  /** Short badge text: `name · note`, e.g. 'Binance · real-time'. */
   label: string;
   /** One-sentence plain-language explanation for tooltips and the about dialog. */
   description: string;

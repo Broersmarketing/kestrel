@@ -6,7 +6,6 @@ import { Icon, Popover, Tooltip } from '../../ui';
 import { useDataSource } from '../common/useDataSource';
 import { useScrollEdges } from './hooks/useScrollEdges';
 import { barsLabel } from './lib/labels';
-import { SessionStatus } from './SessionStatus';
 import './RangeBar.css';
 
 /**
@@ -52,7 +51,6 @@ export function RangeBar() {
           <span className="k-rangebar__interval">{barsLabel(interval)} · </span>
           {timeNote}
         </span>
-        <SessionStatus symbol={symbol} />
         <Popover
           aria-label="About the data"
           placement="top-end"

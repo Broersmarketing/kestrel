@@ -1,7 +1,7 @@
 /**
  * Crypto perpetuals in the UI, against the REAL data layer (only the network is replaced by the
  * fake sources): every place that shows a perpetual's price names Binance and how fresh the price
- * is, and never Yahoo Finance. "Real-time" appears only while Binance's stream is delivering.
+ * is, apart from the spot market's. "Real-time" appears only while Binance's stream is delivering.
  */
 import { act, render, screen, within } from '@testing-library/react';
 import { fetchCandles, runTasksNow } from '../data';
@@ -53,9 +53,9 @@ describe('symbol details of a perpetual', () => {
     expect(panel).toHaveTextContent('Bitcoin USDT Perpetual');
     expect(panel).toHaveTextContent('Perpetual');
     expect(within(panel).getByText('Binance · 3 s refresh')).toBeInTheDocument();
-    expect(within(panel).queryByText(/Yahoo Finance/)).not.toBeInTheDocument();
+    expect(within(panel).queryByText(/Binance Spot/)).not.toBeInTheDocument();
     expect(panel).toHaveTextContent('USDT');
-    expect(panel).toHaveTextContent('Trades around the clock');
+    expect(panel).toHaveTextContent('Every day, around the clock');
 
     const section = within(panel).getByRole('region', { name: /Perpetual contract/ });
     expect(section).toHaveAttribute('aria-busy', 'true');
@@ -75,12 +75,12 @@ describe('symbol details of a perpetual', () => {
   });
 
   it('has no perpetual section for a spot symbol, and asks Binance nothing about it', async () => {
-    chart('BTCUSD');
+    chart('BTCUSDT');
     render(<DetailsPanel />);
     const asked = source.requests.length;
     await poll();
     expect(screen.queryByRole('region', { name: /Perpetual contract/ })).not.toBeInTheDocument();
-    expect(screen.getByText('Yahoo Finance · 15 s refresh')).toBeInTheDocument();
+    expect(screen.getByText('Binance Spot · 3 s refresh')).toBeInTheDocument();
     expect(source.requests.slice(asked).filter((path) => path.startsWith('/fapi/') || path.startsWith('/futures/'))).toEqual([]);
     expect(screen.queryByRole('region', { name: /Market activity/ })).not.toBeInTheDocument();
   });
@@ -128,16 +128,16 @@ describe('symbol details of a perpetual', () => {
 describe('data-source labels', () => {
   it('follow the charted symbol in the badge', () => {
     render(<DataBadge />);
-    expect(screen.getByRole('button')).toHaveTextContent('Yahoo Finance · 15 s refresh');
+    expect(screen.getByRole('button')).toHaveTextContent('Binance Spot · 3 s refresh');
     chart('SOL-PERP');
     expect(screen.getByRole('button')).toHaveTextContent('Binance · 3 s refresh');
-    chart('EURUSD');
-    expect(screen.getByRole('button')).toHaveTextContent('Yahoo Finance · 15 s refresh');
+    chart('DOGEUSDT');
+    expect(screen.getByRole('button')).toHaveTextContent('Binance Spot · 3 s refresh');
   });
 
   it('shorten to how fresh the price is on a narrow top bar', () => {
     render(<DataBadge short />);
-    expect(screen.getByRole('button')).toHaveTextContent('15 s refresh prices: about this data');
+    expect(screen.getByRole('button')).toHaveTextContent('3 s refresh prices: about this data');
     chart('SOL-PERP');
     expect(screen.getByRole('button')).toHaveTextContent('3 s refresh prices: about this data');
   });
@@ -150,42 +150,42 @@ describe('data-source labels', () => {
       </>,
     );
     const footer = screen.getByRole('contentinfo');
-    expect(footer).toHaveTextContent('Yahoo Finance polled every 15 s · Binance Spot polled every 3 s · Binance polled every 3 s – not real-time');
+    expect(footer).toHaveTextContent('Binance Spot polled every 3 s · Binance polled every 3 s – not real-time');
 
     source.failWith('network', 'binance');
     await act(async () => {
       await fetchCandles('BTC-PERP', '1D', { count: 5 }).catch(() => undefined);
     });
-    // Yahoo Finance still answers: the charted stock is fine, and the footer names the failing source.
-    expect(screen.getByRole('button')).toHaveTextContent('Yahoo Finance · 15 s refresh');
+    // The spot market still answers: the charted pair is fine, and the footer names the failing source.
+    expect(screen.getByRole('button')).toHaveTextContent('Binance Spot · 3 s refresh');
     expect(footer).toHaveTextContent('Binance prices are not updating. Fake network failure.');
     chart('BTC-PERP');
     expect(screen.getByRole('button')).toHaveTextContent('Data source unreachable');
-    chart('AAPL');
-    expect(screen.getByRole('button')).toHaveTextContent('Yahoo Finance · 15 s refresh');
+    chart('BTCUSDT');
+    expect(screen.getByRole('button')).toHaveTextContent('Binance Spot · 3 s refresh');
 
     // All down: no source is singled out.
     source.failWith('rate-limit');
     await act(async () => {
-      await fetchCandles('MSFT', '1D', { count: 5 }).catch(() => undefined);
-      await fetchCandles('BTCUSDT', '1D', { count: 5 }).catch(() => undefined);
+      await fetchCandles('ETHUSDT', '1D', { count: 5 }).catch(() => undefined);
+      await fetchCandles('SOLUSDT', '1D', { count: 5 }).catch(() => undefined);
+      await fetchCandles('BTC-PERP', '1D', { count: 5 }).catch(() => undefined);
     });
     expect(footer).toHaveTextContent(/^Prices are not updating\. Fake rate-limit failure\./);
     expect(screen.getByRole('button')).toHaveTextContent('Data source unreachable');
 
     source.failWith(null);
     await act(async () => {
-      await fetchCandles('MSFT', '1D', { count: 5 });
-      await fetchCandles('BTC-PERP', '1D', { count: 5 });
       await fetchCandles('ETHUSDT', '1D', { count: 5 });
+      await fetchCandles('BTC-PERP', '1D', { count: 5 });
     });
     expect(footer).toHaveTextContent('not real-time');
   });
 
   it('reach the tab title and the chart’s accessible name', () => {
-    expect(formatDocumentTitle('AAPL', null)).toBe('AAPL – Kestrel (15 s refresh)');
+    expect(formatDocumentTitle('BTCUSDT', null)).toBe('BTCUSDT – Kestrel (3 s refresh)');
     expect(formatDocumentTitle('BTC-PERP', null)).toBe('BTC-PERP – Kestrel (3 s refresh)');
-    expect(chartAriaLabel('AAPL', '1D')).toBe('AAPL price chart, 1 day bars, data refreshed every 15 seconds');
+    expect(chartAriaLabel('BTCUSDT', '1D')).toBe('BTCUSDT price chart, 1 day bars, data refreshed every 3 seconds');
     expect(chartAriaLabel('BTC-PERP', '1m')).toBe('BTC-PERP price chart, 1 minute bars, data refreshed every 3 seconds');
   });
 });
@@ -201,19 +201,21 @@ describe('the Perps watchlist', () => {
     expect(panel).toHaveTextContent('DOT-PERP');
     expect(panel).toHaveTextContent('30 of 100 symbols');
     expect(within(panel).getByText('Binance · 3 s refresh')).toBeInTheDocument();
-    expect(within(panel).queryByText(/Yahoo Finance/)).not.toBeInTheDocument();
+    expect(within(panel).queryByText(/Binance Spot/)).not.toBeInTheDocument();
     expect(within(panel).getAllByText('Perp')).toHaveLength(30);
   });
 
-  it('names both sources once a list mixes them', () => {
+  it('names both markets once a list mixes them', () => {
+    const crypto = useWatchlistStore.getState().lists.find((list) => list.name === 'Crypto');
+    if (!crypto) throw new Error('No Crypto list was seeded');
+    act(() => useWatchlistStore.getState().setActiveList(crypto.id));
     render(<WatchlistPanel />);
     const panel = screen.getByRole('region', { name: 'Watchlist' });
-    expect(within(panel).getByText('Yahoo Finance · 15 s refresh')).toBeInTheDocument();
-    const favourites = useWatchlistStore.getState().lists[0];
+    expect(within(panel).getByText('Binance Spot · 3 s refresh')).toBeInTheDocument();
     act(() => {
-      useWatchlistStore.getState().addSymbol(favourites.id, 'btc-perp');
+      useWatchlistStore.getState().addSymbol(crypto.id, 'btc-perp');
     });
-    expect(within(panel).getByText('Yahoo Finance (15 s refresh), Binance (3 s refresh)')).toBeInTheDocument();
+    expect(within(panel).getByText('Binance Spot (3 s refresh), Binance (3 s refresh)')).toBeInTheDocument();
   });
 });
 
@@ -258,13 +260,13 @@ describe('while the Binance stream is delivering', () => {
     expect(badge).toHaveTextContent('Binance · real-time');
     expect(within(details).getByText('Binance · real-time')).toBeInTheDocument();
     expect(within(watchlist).getByText('Binance · real-time')).toBeInTheDocument();
-    expect(footer).toHaveTextContent('Yahoo Finance polled every 15 s · Binance Spot polled every 3 s · Binance real-time stream');
+    expect(footer).toHaveTextContent('Binance Spot polled every 3 s · Binance real-time stream');
     expect(footer).not.toHaveTextContent('not real-time');
     expect(formatDocumentTitle('BTC-PERP', null)).toBe('BTC-PERP – Kestrel (real-time)');
     expect(chartAriaLabel('BTC-PERP', '1m')).toBe('BTC-PERP price chart, 1 minute bars, real-time data');
-    // Yahoo Finance symbols are not affected.
-    expect(formatDocumentTitle('AAPL', null)).toBe('AAPL – Kestrel (15 s refresh)');
-    expect(chartAriaLabel('AAPL', '1D')).toBe('AAPL price chart, 1 day bars, data refreshed every 15 seconds');
+    // Spot pairs are not affected: their own stream is not connected.
+    expect(formatDocumentTitle('BTCUSDT', null)).toBe('BTCUSDT – Kestrel (3 s refresh)');
+    expect(chartAriaLabel('BTCUSDT', '1D')).toBe('BTCUSDT price chart, 1 day bars, data refreshed every 3 seconds');
 
     act(() => socket.drop());
     expect(badge).toHaveTextContent('Binance · 3 s refresh');

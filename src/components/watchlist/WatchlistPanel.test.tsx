@@ -20,7 +20,7 @@ vi.mock('../common/SymbolPicker', async () => {
   return {
     SymbolPicker: ({ onSelect, renderAction, label }: PickerProps) => (
       <div role="search" aria-label={label}>
-        {FAKE_SYMBOLS.filter((info) => ['AAPL', 'GLD', 'TLT'].includes(info.symbol)).map((info) => (
+        {FAKE_SYMBOLS.filter((info) => ['BTCUSDT', 'DOGE-PERP', 'SOL-PERP', 'XRP-PERP'].includes(info.symbol)).map((info) => (
           <div key={info.symbol}>
             <button type="button" onClick={() => onSelect(info)}>
               Pick {info.symbol}
@@ -86,64 +86,64 @@ afterEach(() => {
 
 describe('WatchlistPanel rows', () => {
   it('renders the active list with prices, changes and the data-source note', () => {
-    fakeMarket.setQuote('AAPL', { price: 202 });
-    fakeMarket.setQuote('MSFT', { price: 396, marketOpen: false });
+    fakeMarket.setQuote('BTCUSDT', { price: 202 });
+    fakeMarket.setQuote('ETHUSDT', { price: 396, marketOpen: false });
     renderPanel();
 
     expect(screen.getByRole('region', { name: 'Watchlist' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Watchlist: Favourites, 10 symbols' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Watchlist: Favourites, 8 symbols' })).toBeInTheDocument();
     expect(screen.getAllByRole('columnheader').map((header) => header.textContent)).toEqual(['Symbol', 'Last', 'Chg%', 'Actions']);
     expect(rowSymbols()).toEqual(activeList().symbols);
 
-    const apple = within(rowOf('AAPL'));
-    expect(apple.getByRole('rowheader')).toHaveTextContent('AAPL');
-    expect(apple.getByRole('rowheader')).toHaveTextContent('Stock');
-    expect(apple.getByTitle('Apple Inc.')).toHaveTextContent('Apple Inc.');
-    expect(apple.getByText('202.00')).toHaveClass('num');
-    expect(apple.getByText('+1.00%')).toBeInTheDocument();
-    expect(apple.getByText('▲')).toBeInTheDocument();
-    expect(apple.queryByText('closed')).not.toBeInTheDocument();
+    const bitcoin = within(rowOf('BTCUSDT'));
+    expect(bitcoin.getByRole('rowheader')).toHaveTextContent('BTCUSDT');
+    expect(bitcoin.getByRole('rowheader')).toHaveTextContent('Crypto');
+    expect(bitcoin.getByTitle('Bitcoin / TetherUS')).toHaveTextContent('Bitcoin / TetherUS');
+    expect(bitcoin.getByText('202.00')).toHaveClass('num');
+    expect(bitcoin.getByText('+1.00%')).toBeInTheDocument();
+    expect(bitcoin.getByText('▲')).toBeInTheDocument();
 
-    const microsoft = within(rowOf('MSFT'));
-    expect(microsoft.getByText('−1.00%')).toBeInTheDocument();
-    expect(microsoft.getByText('closed')).toBeInTheDocument();
-    expect(microsoft.getByRole('rowheader')).toHaveTextContent('market closed');
+    expect(within(rowOf('ETHUSDT')).getByText('−1.00%')).toBeInTheDocument();
+    expect(within(rowOf('BTC-PERP')).getByRole('rowheader')).toHaveTextContent('Perp');
 
-    // Each instrument is formatted with its own price precision.
-    expect(within(rowOf('EURUSD')).getByText('1.08500')).toBeInTheDocument();
-    expect(within(rowOf('BTCUSD')).getByText('65,000.00')).toBeInTheDocument();
+    expect(screen.getByText('Binance Spot · 3 s refresh')).toBeInTheDocument();
+    expect(screen.getByText('8 of 100 symbols')).toBeInTheDocument();
+  });
 
-    expect(screen.getByText('Yahoo Finance · 15 s refresh')).toBeInTheDocument();
-    expect(screen.getByText('10 of 100 symbols')).toBeInTheDocument();
+  it('formats each instrument with its own price precision', () => {
+    act(() => useWatchlistStore.getState().setActiveList(lists().find((entry) => entry.name === 'Crypto')?.id ?? ''));
+    renderPanel();
+    expect(within(rowOf('DOGEUSDT')).getByText('1.08500')).toBeInTheDocument();
+    expect(within(rowOf('LINKUSDT')).getByText('151.250')).toBeInTheDocument();
   });
 
   it('marks the charted symbol and keeps a single tab stop', () => {
     renderPanel();
-    expect(rowOf('AAPL')).toHaveAttribute('aria-current', 'true');
-    expect(rowOf('MSFT')).not.toHaveAttribute('aria-current');
+    expect(rowOf('BTCUSDT')).toHaveAttribute('aria-current', 'true');
+    expect(rowOf('ETHUSDT')).not.toHaveAttribute('aria-current');
     const tabbable = screen.getAllByRole('row').filter((row) => row.tabIndex === 0);
-    expect(tabbable).toEqual([rowOf('AAPL')]);
+    expect(tabbable).toEqual([rowOf('BTCUSDT')]);
   });
 
   it('skips symbols that no longer exist', () => {
     const list = activeList();
-    useWatchlistStore.setState({ lists: [{ ...list, symbols: ['AAPL', 'GONE', 'MSFT'] }, ...lists().slice(1)] });
+    useWatchlistStore.setState({ lists: [{ ...list, symbols: ['BTCUSDT', 'GONE', 'ETHUSDT'] }, ...lists().slice(1)] });
     renderPanel();
-    expect(rowSymbols()).toEqual(['AAPL', 'MSFT']);
+    expect(rowSymbols()).toEqual(['BTCUSDT', 'ETHUSDT']);
     expect(screen.getByText('2 of 100 symbols')).toBeInTheDocument();
   });
 
   it('updates a row when its quote ticks', () => {
     vi.useFakeTimers();
     renderPanel();
-    const msftPrice = within(rowOf('MSFT')).getByText('400.00');
-    fakeMarket.setQuote('AAPL', { price: 205 });
+    const msftPrice = within(rowOf('ETHUSDT')).getByText('400.00');
+    fakeMarket.setQuote('BTCUSDT', { price: 205 });
     act(() => {
       vi.advanceTimersByTime(QUOTE_TICK_MS);
     });
-    expect(within(rowOf('AAPL')).getByText('205.00')).toBeInTheDocument();
-    expect(within(rowOf('AAPL')).getByText('+2.50%')).toBeInTheDocument();
-    expect(within(rowOf('MSFT')).getByText('400.00')).toBe(msftPrice);
+    expect(within(rowOf('BTCUSDT')).getByText('205.00')).toBeInTheDocument();
+    expect(within(rowOf('BTCUSDT')).getByText('+2.50%')).toBeInTheDocument();
+    expect(within(rowOf('ETHUSDT')).getByText('400.00')).toBe(msftPrice);
   });
 });
 
@@ -151,29 +151,29 @@ describe('WatchlistPanel choosing a symbol', () => {
   it('charts the clicked row and reports it', async () => {
     const user = userEvent.setup();
     const { onSymbolChosen } = renderPanel();
-    await user.click(within(rowOf('NVDA')).getByText('NVDA'));
-    expect(useChartStore.getState().symbol).toBe('NVDA');
-    expect(onSymbolChosen).toHaveBeenCalledExactlyOnceWith('NVDA');
-    expect(rowOf('NVDA')).toHaveAttribute('aria-current', 'true');
-    expect(rowOf('AAPL')).not.toHaveAttribute('aria-current');
+    await user.click(within(rowOf('SOLUSDT')).getByText('SOLUSDT'));
+    expect(useChartStore.getState().symbol).toBe('SOLUSDT');
+    expect(onSymbolChosen).toHaveBeenCalledExactlyOnceWith('SOLUSDT');
+    expect(rowOf('SOLUSDT')).toHaveAttribute('aria-current', 'true');
+    expect(rowOf('BTCUSDT')).not.toHaveAttribute('aria-current');
   });
 
   it('charts the focused row with Enter', async () => {
     const user = userEvent.setup();
     const { onSymbolChosen } = renderPanel();
-    act(() => rowOf('SPY').focus());
+    act(() => rowOf('BTC-PERP').focus());
     await user.keyboard('{Enter}');
-    expect(useChartStore.getState().symbol).toBe('SPY');
-    expect(onSymbolChosen).toHaveBeenCalledExactlyOnceWith('SPY');
+    expect(useChartStore.getState().symbol).toBe('BTC-PERP');
+    expect(onSymbolChosen).toHaveBeenCalledExactlyOnceWith('BTC-PERP');
   });
 
   it('does not chart when the row menu button is pressed', async () => {
     const user = userEvent.setup();
     const { onSymbolChosen } = renderPanel();
-    await user.click(screen.getByRole('button', { name: 'Actions for MSFT' }));
-    expect(screen.getByRole('menu', { name: 'Actions for MSFT' })).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Actions for ETHUSDT' }));
+    expect(screen.getByRole('menu', { name: 'Actions for ETHUSDT' })).toBeInTheDocument();
     expect(onSymbolChosen).not.toHaveBeenCalled();
-    expect(useChartStore.getState().symbol).toBe('AAPL');
+    expect(useChartStore.getState().symbol).toBe('BTCUSDT');
   });
 });
 
@@ -186,12 +186,12 @@ describe('WatchlistPanel keyboard', () => {
     await user.tab();
     await user.tab();
     await user.tab();
-    expect(rowOf('AAPL')).toHaveFocus();
+    expect(rowOf('BTCUSDT')).toHaveFocus();
 
     await user.keyboard('{ArrowDown}');
     expect(rowOf(order[1])).toHaveFocus();
     expect(rowOf(order[1]).tabIndex).toBe(0);
-    expect(rowOf('AAPL').tabIndex).toBe(-1);
+    expect(rowOf('BTCUSDT').tabIndex).toBe(-1);
 
     await user.keyboard('{End}');
     expect(rowOf(order[order.length - 1])).toHaveFocus();
@@ -213,14 +213,14 @@ describe('WatchlistPanel keyboard', () => {
     const user = userEvent.setup();
     renderPanel();
     const before = activeList().symbols.slice();
-    act(() => rowOf('MSFT').focus());
+    act(() => rowOf('ETHUSDT').focus());
     await user.keyboard('{Delete}');
 
-    expect(activeList().symbols).toEqual(before.filter((symbol) => symbol !== 'MSFT'));
-    expect(rowSymbols()).not.toContain('MSFT');
+    expect(activeList().symbols).toEqual(before.filter((symbol) => symbol !== 'ETHUSDT'));
+    expect(rowSymbols()).not.toContain('ETHUSDT');
     expect(rowOf(before[2])).toHaveFocus();
 
-    const toast = screen.getByText('MSFT removed from Favourites');
+    const toast = screen.getByText('ETHUSDT removed from Favourites');
     expect(toast).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Undo' }));
     expect(activeList().symbols).toEqual(before);
@@ -231,21 +231,21 @@ describe('WatchlistPanel keyboard', () => {
     const user = userEvent.setup();
     renderPanel();
     const before = activeList().symbols.slice();
-    act(() => rowOf('AAPL').focus());
+    act(() => rowOf('BTCUSDT').focus());
 
     await user.keyboard('{Alt>}{ArrowDown}{/Alt}');
-    expect(activeList().symbols.slice(0, 3)).toEqual([before[1], 'AAPL', before[2]]);
-    expect(liveRegion()).toHaveTextContent('AAPL moved to position 2 of 10');
-    expect(rowOf('AAPL')).toHaveFocus();
-    expect(rowOf('AAPL')).toHaveAttribute('aria-rowindex', '3');
+    expect(activeList().symbols.slice(0, 3)).toEqual([before[1], 'BTCUSDT', before[2]]);
+    expect(liveRegion()).toHaveTextContent('BTCUSDT moved to position 2 of 8');
+    expect(rowOf('BTCUSDT')).toHaveFocus();
+    expect(rowOf('BTCUSDT')).toHaveAttribute('aria-rowindex', '3');
 
     await user.keyboard('{Alt>}{ArrowUp}{/Alt}');
     expect(activeList().symbols).toEqual(before);
-    expect(liveRegion()).toHaveTextContent('AAPL moved to position 1 of 10');
+    expect(liveRegion()).toHaveTextContent('BTCUSDT moved to position 1 of 8');
 
     await user.keyboard('{Alt>}{ArrowUp}{/Alt}');
     expect(activeList().symbols).toEqual(before);
-    expect(liveRegion()).toHaveTextContent('AAPL is already at the top of the list');
+    expect(liveRegion()).toHaveTextContent('BTCUSDT is already at the top of the list');
   });
 });
 
@@ -261,7 +261,7 @@ describe('WatchlistPanel sorting', () => {
     expect(activeList().symbols).toEqual(saved);
     expect(screen.getByRole('columnheader', { name: /Symbol/ })).toHaveAttribute('aria-sort', 'ascending');
 
-    act(() => rowOf('MSFT').focus());
+    act(() => rowOf('ETHUSDT').focus());
     await user.keyboard('{Alt>}{ArrowDown}{/Alt}');
     expect(activeList().symbols).toEqual(saved);
     expect(liveRegion()).toHaveTextContent(/custom order/i);
@@ -273,14 +273,14 @@ describe('WatchlistPanel sorting', () => {
 
   it('orders by day change, highest first', async () => {
     const user = userEvent.setup();
-    fakeMarket.setQuote('NVDA', { price: 126 });
-    fakeMarket.setQuote('AAPL', { price: 190 });
+    fakeMarket.setQuote('SOLUSDT', { price: 126 });
+    fakeMarket.setQuote('BTCUSDT', { price: 190 });
     renderPanel();
     await user.click(screen.getByRole('button', { name: 'Sort: Custom order' }));
     await user.click(screen.getByRole('menuitemradio', { name: 'Change % high–low' }));
     const shown = rowSymbols();
-    expect(shown[0]).toBe('NVDA');
-    expect(shown[shown.length - 1]).toBe('AAPL');
+    expect(shown[0]).toBe('SOLUSDT');
+    expect(shown[shown.length - 1]).toBe('BTCUSDT');
     expect(screen.getByRole('columnheader', { name: /Chg%/ })).toHaveAttribute('aria-sort', 'descending');
   });
 });
@@ -288,27 +288,27 @@ describe('WatchlistPanel sorting', () => {
 describe('WatchlistPanel timed re-sort', () => {
   it('re-orders a change-sorted list on a timer and keeps focus on the same row', () => {
     vi.useFakeTimers();
-    fakeMarket.setQuote('NVDA', { price: 126 });
+    fakeMarket.setQuote('SOLUSDT', { price: 126 });
     act(() => useWatchlistViewStore.getState().setSortMode('changeDesc'));
     renderPanel();
-    expect(rowSymbols()[0]).toBe('NVDA');
-    act(() => rowOf('NVDA').focus());
+    expect(rowSymbols()[0]).toBe('SOLUSDT');
+    act(() => rowOf('SOLUSDT').focus());
 
     // The price falls; the order follows on the next timed re-sort, not on the tick itself.
-    fakeMarket.setQuote('NVDA', { price: 100 });
+    fakeMarket.setQuote('SOLUSDT', { price: 100 });
     act(() => {
       vi.advanceTimersByTime(QUOTE_TICK_MS);
     });
-    expect(within(rowOf('NVDA')).getByText('100.00')).toBeInTheDocument();
-    expect(rowSymbols()[0]).toBe('NVDA');
+    expect(within(rowOf('SOLUSDT')).getByText('100.00')).toBeInTheDocument();
+    expect(rowSymbols()[0]).toBe('SOLUSDT');
 
     act(() => {
       vi.advanceTimersByTime(RESORT_INTERVAL_MS);
     });
     const shown = rowSymbols();
-    expect(shown[shown.length - 1]).toBe('NVDA');
-    expect(rowOf('NVDA')).toHaveFocus();
-    expect(rowOf('NVDA').tabIndex).toBe(0);
+    expect(shown[shown.length - 1]).toBe('SOLUSDT');
+    expect(rowOf('SOLUSDT')).toHaveFocus();
+    expect(rowOf('SOLUSDT').tabIndex).toBe(0);
   });
 
   it('remembers the sort while the panel is unmounted', async () => {
@@ -326,11 +326,11 @@ describe('WatchlistPanel timed re-sort', () => {
 describe('WatchlistPanel row menu', () => {
   it('opens the same menu from a context-menu request on a row', () => {
     renderPanel();
-    fireEvent.contextMenu(within(rowOf('SPY')).getByText('SPY'), { clientX: 40, clientY: 60 });
-    const menu = within(screen.getByRole('menu', { name: 'Actions for SPY' }));
+    fireEvent.contextMenu(within(rowOf('BTC-PERP')).getByText('BTC-PERP'), { clientX: 40, clientY: 60 });
+    const menu = within(screen.getByRole('menu', { name: 'Actions for BTC-PERP' }));
     expect(menu.getByRole('menuitem', { name: 'Open chart' })).toBeInTheDocument();
     fireEvent.click(menu.getByRole('menuitem', { name: 'Remove from list' }));
-    expect(activeList().symbols).not.toContain('SPY');
+    expect(activeList().symbols).not.toContain('BTC-PERP');
   });
 
   it('moves, copies and removes a symbol', async () => {
@@ -338,34 +338,34 @@ describe('WatchlistPanel row menu', () => {
     renderPanel();
     const before = activeList().symbols.slice();
     const crypto = lists().find((entry) => entry.name === 'Crypto');
-    expect(crypto?.symbols).not.toContain('NVDA');
+    expect(crypto?.symbols).not.toContain('BTC-PERP');
 
-    await user.click(screen.getByRole('button', { name: 'Actions for NVDA' }));
+    await user.click(screen.getByRole('button', { name: 'Actions for BTC-PERP' }));
     await user.click(screen.getByRole('menuitem', { name: 'Move to top' }));
-    expect(activeList().symbols[0]).toBe('NVDA');
-    expect(liveRegion()).toHaveTextContent('NVDA moved to position 1 of 10');
-    expect(screen.getByRole('button', { name: 'Actions for NVDA' })).toHaveFocus();
+    expect(activeList().symbols[0]).toBe('BTC-PERP');
+    expect(liveRegion()).toHaveTextContent('BTC-PERP moved to position 1 of 8');
+    expect(screen.getByRole('button', { name: 'Actions for BTC-PERP' })).toHaveFocus();
 
-    await user.click(screen.getByRole('button', { name: 'Actions for NVDA' }));
+    await user.click(screen.getByRole('button', { name: 'Actions for BTC-PERP' }));
     expect(screen.getByRole('menuitem', { name: 'Move up' })).toHaveAttribute('aria-disabled', 'true');
-    expect(screen.getByRole('menuitem', { name: 'US Tech (already added)' })).toHaveAttribute('aria-disabled', 'true');
+    expect(screen.getByRole('menuitem', { name: 'Perps (already added)' })).toHaveAttribute('aria-disabled', 'true');
     await user.click(screen.getByRole('menuitem', { name: 'Crypto' }));
-    expect(lists().find((entry) => entry.name === 'Crypto')?.symbols).toContain('NVDA');
-    expect(screen.getByText('NVDA added to Crypto')).toBeInTheDocument();
+    expect(lists().find((entry) => entry.name === 'Crypto')?.symbols).toContain('BTC-PERP');
+    expect(screen.getByText('BTC-PERP added to Crypto')).toBeInTheDocument();
 
-    await user.click(screen.getByRole('button', { name: 'Actions for NVDA' }));
+    await user.click(screen.getByRole('button', { name: 'Actions for BTC-PERP' }));
     await user.click(screen.getByRole('menuitem', { name: 'Remove from list' }));
-    expect(activeList().symbols).toEqual(before.filter((symbol) => symbol !== 'NVDA'));
-    expect(screen.getByText('NVDA removed from Favourites')).toBeInTheDocument();
+    expect(activeList().symbols).toEqual(before.filter((symbol) => symbol !== 'BTC-PERP'));
+    expect(screen.getByText('BTC-PERP removed from Favourites')).toBeInTheDocument();
   });
 
   it('opens the chart from the menu', async () => {
     const user = userEvent.setup();
     const { onSymbolChosen } = renderPanel();
-    await user.click(screen.getByRole('button', { name: 'Actions for QQQ' }));
+    await user.click(screen.getByRole('button', { name: 'Actions for ETH-PERP' }));
     await user.click(screen.getByRole('menuitem', { name: 'Open chart' }));
-    expect(useChartStore.getState().symbol).toBe('QQQ');
-    expect(onSymbolChosen).toHaveBeenCalledExactlyOnceWith('QQQ');
+    expect(useChartStore.getState().symbol).toBe('ETH-PERP');
+    expect(onSymbolChosen).toHaveBeenCalledExactlyOnceWith('ETH-PERP');
   });
 });
 
@@ -403,13 +403,13 @@ describe('WatchlistPanel lists', () => {
     await user.type(field, 'A name that is far longer than thirty-two characters');
     await user.keyboard('{Enter}');
     expect(field).toHaveAccessibleDescription('Watchlist name can be at most 32 characters.');
-    expect(lists()).toHaveLength(4);
+    expect(lists()).toHaveLength(3);
 
     await user.clear(field);
     await user.type(field, 'Swing ideas');
     await user.keyboard('{Enter}');
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
-    expect(lists()).toHaveLength(5);
+    expect(lists()).toHaveLength(4);
     expect(activeList().name).toBe('Swing ideas');
     expect(screen.getByText('This list is empty')).toBeInTheDocument();
   });
@@ -458,7 +458,7 @@ describe('WatchlistPanel lists', () => {
     const original = activeList();
     await openSwitcher(user);
     await user.click(screen.getByRole('menuitem', { name: 'Duplicate' }));
-    expect(lists()).toHaveLength(5);
+    expect(lists()).toHaveLength(4);
     expect(activeList().name).toBe('Favourites copy');
     expect(activeList().symbols).toEqual(original.symbols);
     expect(screen.getByText('Duplicated as “Favourites copy”')).toBeInTheDocument();
@@ -470,16 +470,16 @@ describe('WatchlistPanel lists', () => {
     await openSwitcher(user);
     await user.click(screen.getByRole('menuitem', { name: 'Delete list…' }));
     const dialog = within(screen.getByRole('dialog', { name: 'Delete “Favourites”?' }));
-    expect(dialog.getByText(/its 10 symbols are removed/)).toBeInTheDocument();
+    expect(dialog.getByText(/its 8 symbols are removed/)).toBeInTheDocument();
 
     await user.click(dialog.getByRole('button', { name: 'Cancel' }));
-    expect(lists()).toHaveLength(4);
+    expect(lists()).toHaveLength(3);
 
     await openSwitcher(user);
     await user.click(screen.getByRole('menuitem', { name: 'Delete list…' }));
     await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Delete list' }));
-    expect(lists().map((entry) => entry.name)).toEqual(['US Tech', 'Crypto', 'FX & Macro']);
-    expect(activeList().name).toBe('US Tech');
+    expect(lists().map((entry) => entry.name)).toEqual(['Crypto', 'Perps']);
+    expect(activeList().name).toBe('Crypto');
     expect(screen.getByText('“Favourites” deleted')).toBeInTheDocument();
   });
 
@@ -508,31 +508,31 @@ describe('WatchlistPanel adding symbols', () => {
     expect(status).toHaveAttribute('aria-live', 'polite');
 
     // Choosing a result adds it.
-    await user.click(popover.getByRole('button', { name: 'Pick TLT' }));
-    expect(activeList().symbols).toContain('TLT');
-    expect(status).toHaveTextContent('TLT added to Favourites');
-    expect(rowSymbols()).toContain('TLT');
+    await user.click(popover.getByRole('button', { name: 'Pick XRP-PERP' }));
+    expect(activeList().symbols).toContain('XRP-PERP');
+    expect(status).toHaveTextContent('XRP-PERP added to Favourites');
+    expect(rowSymbols()).toContain('XRP-PERP');
 
     // The per-row toggle reflects and changes membership.
-    const tlt = popover.getByRole('button', { name: 'Add TLT to Favourites' });
-    expect(tlt).toHaveAttribute('aria-pressed', 'true');
-    expect(tlt).toHaveTextContent('Added');
-    const gld = popover.getByRole('button', { name: 'Add GLD to Favourites' });
-    expect(gld).toHaveAttribute('aria-pressed', 'false');
-    expect(gld).toHaveTextContent('Add');
-    await user.click(gld);
-    expect(activeList().symbols).toContain('GLD');
-    expect(gld).toHaveAttribute('aria-pressed', 'true');
-    expect(status).toHaveTextContent('GLD added to Favourites');
+    const added = popover.getByRole('button', { name: 'Add XRP-PERP to Favourites' });
+    expect(added).toHaveAttribute('aria-pressed', 'true');
+    expect(added).toHaveTextContent('Added');
+    const other = popover.getByRole('button', { name: 'Add DOGE-PERP to Favourites' });
+    expect(other).toHaveAttribute('aria-pressed', 'false');
+    expect(other).toHaveTextContent('Add');
+    await user.click(other);
+    expect(activeList().symbols).toContain('DOGE-PERP');
+    expect(other).toHaveAttribute('aria-pressed', 'true');
+    expect(status).toHaveTextContent('DOGE-PERP added to Favourites');
 
-    await user.click(tlt);
-    expect(activeList().symbols).not.toContain('TLT');
-    expect(status).toHaveTextContent('TLT removed from Favourites');
+    await user.click(added);
+    expect(activeList().symbols).not.toContain('XRP-PERP');
+    expect(status).toHaveTextContent('XRP-PERP removed from Favourites');
 
     // Choosing something already listed changes nothing.
-    await user.click(popover.getByRole('button', { name: 'Pick AAPL' }));
-    expect(status).toHaveTextContent('AAPL is already in Favourites');
-    expect(activeList().symbols.filter((symbol) => symbol === 'AAPL')).toHaveLength(1);
+    await user.click(popover.getByRole('button', { name: 'Pick BTCUSDT' }));
+    expect(status).toHaveTextContent('BTCUSDT is already in Favourites');
+    expect(activeList().symbols.filter((symbol) => symbol === 'BTCUSDT')).toHaveLength(1);
 
     // Still open after several additions; Done closes it.
     await user.click(popover.getByRole('button', { name: 'Done' }));
@@ -549,19 +549,19 @@ describe('WatchlistPanel adding symbols', () => {
 
     await user.click(screen.getByRole('button', { name: 'Add symbols' }));
     const popover = within(screen.getByRole('dialog', { name: 'Add to Fresh' }));
-    await user.click(popover.getByRole('button', { name: 'Pick GLD' }));
-    expect(activeList().symbols).toEqual(['GLD']);
+    await user.click(popover.getByRole('button', { name: 'Pick SOL-PERP' }));
+    expect(activeList().symbols).toEqual(['SOL-PERP']);
     expect(screen.queryByText('This list is empty')).not.toBeInTheDocument();
-    expect(rowSymbols()).toEqual(['GLD']);
+    expect(rowSymbols()).toEqual(['SOL-PERP']);
   });
 
   it('returns to the empty state and keeps focus in the panel when the last row is removed', async () => {
     const user = userEvent.setup();
     const created = useWatchlistStore.getState().createList('Solo');
     if (!created.ok) throw new Error(created.error);
-    useWatchlistStore.getState().addSymbol(created.id, 'GLD');
+    useWatchlistStore.getState().addSymbol(created.id, 'SOL-PERP');
     renderPanel();
-    act(() => rowOf('GLD').focus());
+    act(() => rowOf('SOL-PERP').focus());
     await user.keyboard('{Delete}');
     expect(screen.getByText('This list is empty')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Add symbol' })).toHaveFocus();

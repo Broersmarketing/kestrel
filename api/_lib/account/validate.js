@@ -12,11 +12,11 @@ const MAX_MARKETS = 12;
 
 /** Something@something.tld without spaces: enough to catch typing mistakes. No email is ever sent. */
 const EMAIL_SHAPE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-/** A short lower-case identifier, e.g. 'dark', 'stocks', 'candles'. */
+/** A short lower-case identifier, e.g. 'dark', 'crypto', 'candles'. */
 const TOKEN = /^[a-z][a-z0-9-]{0,23}$/;
 /** An interval id, e.g. '15m', '1D'. */
 const INTERVAL = /^[0-9]{1,2}[a-zA-Z]{1,2}$/;
-/** A ticker as the app writes them, e.g. 'AAPL', 'BTC-PERP', 'ASML.AS', '1000PEPE-PERP'. */
+/** A ticker as the app writes them, e.g. 'BTCUSDT', 'BTC-PERP', '1000PEPE-PERP'. */
 const TICKER = /^[A-Z0-9][A-Z0-9._/=^-]{0,31}$/;
 
 function isRecord(value) {

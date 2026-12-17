@@ -2,7 +2,7 @@ import { formatPrice } from '../../lib/format';
 import { useQuote, useUiStore } from '../../store';
 import type { OrderSide } from '../../store';
 import type { SymbolInfo } from '../../types';
-import { Button, Icon, useId } from '../../ui';
+import { Button, useId } from '../../ui';
 
 /** Props for {@link TradeActions}. */
 export interface TradeActionsProps {
@@ -11,16 +11,9 @@ export interface TradeActionsProps {
   onTrade?: () => void;
 }
 
-function viewOnlyReason(info: SymbolInfo): string {
-  if (info.assetClass === 'index') return 'Indices are view-only: they can be charted but not paper-traded.';
-  if (info.currency !== 'USD') return `View-only: it is priced in ${info.currency}, and the paper account counts every price as US dollars.`;
-  return 'This instrument is view-only: it cannot be paper-traded.';
-}
-
 /**
  * Buy and Sell shortcuts that prefill the paper order ticket, each showing the last price a
- * market order would fill at. Instruments that cannot be paper-traded show the buttons disabled
- * next to a visible reason.
+ * market order would fill at.
  */
 export function TradeActions({ info, onTrade }: TradeActionsProps) {
   const quote = useQuote(info.symbol);
@@ -32,7 +25,7 @@ export function TradeActions({ info, onTrade }: TradeActionsProps) {
     onTrade?.();
   };
 
-  const disabled = !info.tradable || !quote;
+  const disabled = !quote;
   const last = quote ? formatPrice(quote.price, precision) : null;
 
   return (
@@ -66,14 +59,7 @@ export function TradeActions({ info, onTrade }: TradeActionsProps) {
         </Button>
       </div>
       <p id={noteId} className="k-details__note">
-        {info.tradable ? (
-          'Opens the paper order ticket. Paper orders fill at the last price shown with pretend money; no real orders are placed.'
-        ) : (
-          <>
-            <Icon name="lock" size={12} />
-            {viewOnlyReason(info)}
-          </>
-        )}
+        Opens the paper order ticket. Paper orders fill at the last price shown with pretend money; no real orders are placed.
       </p>
     </section>
   );

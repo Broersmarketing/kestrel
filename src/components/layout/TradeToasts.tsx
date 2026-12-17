@@ -14,7 +14,7 @@ function price(symbol: string, value: number): string {
   return formatPrice(value, getSymbol(symbol)?.pricePrecision ?? 2);
 }
 
-/** "Buy 10 AAPL, limit 230.00" / "Sell 0.5 BTCUSD at market". */
+/** "Buy 2 ETHUSDT, limit 3,900.00" / "Sell 0.5 BTCUSDT at market". */
 function describeOrder(order: Order): string {
   const base = `${order.side === 'buy' ? 'Buy' : 'Sell'} ${quantity(order.symbol, order.qty)} ${order.symbol}`;
   if (order.type === 'limit' && order.limitPrice !== undefined) return `${base}, ${ORDER_TYPE_LABELS.limit.toLowerCase()} ${price(order.symbol, order.limitPrice)}`;
@@ -22,7 +22,7 @@ function describeOrder(order: Order): string {
   return `${base} at market`;
 }
 
-/** The toast for an execution, e.g. "Bought 10 AAPL at 231.40 – paper fill". */
+/** The toast for an execution, e.g. "Bought 2 ETHUSDT at 3,900.00 – paper fill". */
 export function fillToast(fill: Fill): ToastOptions {
   const verb = fill.side === 'buy' ? 'Bought' : 'Sold';
   const options: ToastOptions = {

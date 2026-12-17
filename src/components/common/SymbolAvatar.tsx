@@ -8,18 +8,13 @@ import './SymbolAvatar.css';
 
 /**
  * What a symbol's round icon stands for: the coin of a pair or contract, without any contract
- * multiplier (so BTCUSD, BTCUSDT and BTC-PERP share one, as do 1000SATSUSDT and 1000SATS-PERP),
- * the base currency of a forex pair, otherwise the ticker without its exchange suffix.
+ * multiplier (so BTCUSDT and BTC-PERP share one, as do 1000SATSUSDT and 1000SATS-PERP).
  */
 export function avatarBase(info: SymbolInfo): string {
-  const { symbol } = info;
-  if (info.assetClass === 'perp') return coinOfBase(symbol.replace(/-PERP$/, ''));
-  if (info.assetClass === 'crypto') return coinOfBase(symbol.replace(/(USDT|USD)$/, ''));
-  if (info.assetClass === 'forex') return symbol.slice(0, 3);
-  return symbol.replace(/\..*$/, '');
+  return coinOfBase(info.symbol.replace(info.assetClass === 'perp' ? /-PERP$/ : /USDT$/, ''));
 }
 
-/** A stable colour per base, from the series palette, so the same company or coin always looks the same. */
+/** A stable colour per base, from the series palette, so the same coin always looks the same. */
 function hueOf(base: string): string {
   let hash = 0;
   for (let i = 0; i < base.length; i += 1) hash = (hash * 31 + base.charCodeAt(i)) >>> 0;
@@ -35,8 +30,7 @@ export interface SymbolAvatarProps {
 }
 
 /**
- * A symbol's round icon: the coin's logo for crypto pairs and perpetuals (from Binance's image
- * server), the company's or fund's for stocks and ETFs (from Parqet); otherwise, and until the
+ * A symbol's round icon: the coin's logo, from Binance's image server; otherwise, and until the
  * logo has loaded or if it cannot be, the first letter of what it trades on a tint of its colour.
  * Decorative: the ticker next to it names the symbol.
  */
@@ -51,7 +45,6 @@ export function SymbolAvatar({ info, size, className }: SymbolAvatarProps) {
       className={cx('k-symbol-avatar', className)}
       aria-hidden="true"
       data-logo={status === 'loaded' || undefined}
-      data-kind={info.assetClass === 'stock' || info.assetClass === 'etf' ? 'company' : undefined}
       style={{ ...(size === undefined ? {} : { '--k-symbol-avatar-size': `${size}px` }), '--k-symbol-avatar-hue': hueOf(base) } as CSSProperties}
     >
       {base.charAt(0)}

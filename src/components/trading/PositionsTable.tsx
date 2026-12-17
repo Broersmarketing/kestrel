@@ -38,7 +38,7 @@ function toView(row: PositionRow): PositionView {
     info,
     long: position.qty > 0,
     size: formatQty(size, info?.qtyPrecision ?? 8),
-    unit: quantityUnit(info?.assetClass ?? 'stock', size),
+    unit: quantityUnit(size),
     pricePrecision: info?.pricePrecision ?? 2,
   };
 }

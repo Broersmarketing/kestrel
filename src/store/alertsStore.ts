@@ -1,7 +1,7 @@
 /**
  * Price alerts: a level on a symbol that fires once when the latest real quote meets its
  * condition. Alerts are evaluated by `startAlertMonitoring` (src/store/alerts.ts) against the same
- * quotes the rest of the app shows, so an alert on a delayed symbol fires on delayed prices.
+ * quotes the rest of the app shows,
  *
  * Persisted under `kestrel:alerts`. A triggered alert stays listed (with the time and price it
  * fired at) until the user removes or re-arms it.
@@ -99,7 +99,7 @@ export function alertFires(condition: AlertCondition, level: number, previous: n
   return up || down;
 }
 
-/** Short description of an alert, e.g. "AAPL crossing up 231.40". */
+/** Short description of an alert, e.g. "BTCUSDT crossing up 98,400.00". */
 export function describeAlert(alert: Pick<PriceAlert, 'symbol' | 'condition'>, priceText: string): string {
   return `${alert.symbol} ${ALERT_CONDITION_LABELS[alert.condition].toLowerCase()} ${priceText}`;
 }

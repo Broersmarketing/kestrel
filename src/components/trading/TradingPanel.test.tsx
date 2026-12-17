@@ -9,7 +9,6 @@ import { resetTradingTestState, seedOrder, stubPanelWidth } from './testSupport'
 
 vi.mock('../../data', async () => ({
   ...(await import('../../store/testing/fakeData')).fakeDataModule,
-  nextSessionChange: () => null,
 }));
 
 const trading = () => useTradingStore.getState();
@@ -48,7 +47,7 @@ describe('header', () => {
     const panel = screen.getByRole('region', { name: 'Paper trading' });
     expect(within(panel).getByRole('heading', { level: 2, name: 'Paper trading' })).toBeInTheDocument();
     expect(within(panel).getByText('Pretend money')).toBeInTheDocument();
-    expect(within(panel).getByText('Yahoo Finance · 15 s refresh')).toBeInTheDocument();
+    expect(within(panel).getByText('Binance Spot · 3 s refresh')).toBeInTheDocument();
   });
 
   it('explains the rules of paper trading on request', async () => {
@@ -79,18 +78,18 @@ describe('trading from the panel', () => {
 
     expect(screen.getByText('No open positions')).toBeInTheDocument();
     await user.type(quantity(), '10');
-    await user.click(screen.getByRole('button', { name: 'Buy 10 AAPL at market' }));
+    await user.click(screen.getByRole('button', { name: 'Buy 10 BTCUSDT at market' }));
 
     expect(tab(/positions/i)).toHaveTextContent('1');
     expect(tab(/history/i)).toHaveTextContent('1');
-    const position = rowOf('AAPL');
+    const position = rowOf('BTCUSDT');
     expect(position).toHaveAttribute('aria-current', 'true');
-    expect(cells(position).slice(0, 5)).toEqual(['AAPLStock', 'Long 10', '200.01', '199.99', '$1,999.90']);
+    expect(cells(position).slice(0, 5)).toEqual(['BTCUSDTCrypto', 'Long 10', '200.01', '199.99', '$1,999.90']);
     expect(cells(position)[5]).toContain(formatMoneySigned(-0.2));
     expect(cells(position)[5]).toContain(formatPercent(-0.01));
 
     // The summary shows exactly what the engine computes for this ledger at these quotes.
-    const expected = accountSummary(trading(), { AAPL: makeQuote('AAPL') });
+    const expected = accountSummary(trading(), { BTCUSDT: makeQuote('BTCUSDT') });
     expect(expected.cash).toBeCloseTo(97_999.9, 2);
     expect(stat('equity')).toBe(formatMoney(expected.equity));
     expect(stat('cash')).toBe(formatMoney(expected.cash));
@@ -100,22 +99,22 @@ describe('trading from the panel', () => {
     expect(stat('return')).toContain(formatPercent(expected.returnPct));
 
     await user.click(tab(/history/i));
-    const fill = rowOf('AAPL');
-    expect(cells(fill).slice(1, 5)).toEqual(['AAPL', 'Buy', '10', '200.01']);
+    const fill = rowOf('BTCUSDT');
+    expect(cells(fill).slice(1, 5)).toEqual(['BTCUSDT', 'Buy', '10', '200.01']);
     expect(screen.getByText('Total realised P&L')).toBeInTheDocument();
   });
 
   it('revalues the account when a held symbol is quoted differently', () => {
-    seedOrder({ symbol: 'AAPL', side: 'buy', type: 'market', qty: 10 });
-    fakeMarket.setQuote('AAPL', { price: 210 });
+    seedOrder({ symbol: 'BTCUSDT', side: 'buy', type: 'market', qty: 10 });
+    fakeMarket.setQuote('BTCUSDT', { price: 210 });
     resetQuoteService();
     render(<TradingPanel />);
 
-    const expected = accountSummary(trading(), { AAPL: makeQuote('AAPL', { price: 210 }) });
+    const expected = accountSummary(trading(), { BTCUSDT: makeQuote('BTCUSDT', { price: 210 }) });
     expect(expected.unrealizedPnl).toBeCloseTo(99.8, 2);
     expect(stat('equity')).toBe(formatMoney(expected.equity));
     expect(stat('unrealised')).toContain(formatMoneySigned(expected.unrealizedPnl));
-    expect(cells(rowOf('AAPL'))[3]).toBe('209.99');
+    expect(cells(rowOf('BTCUSDT'))[3]).toBe('209.99');
   });
 
   it('lists limit and stop orders as working orders and cancels one', async () => {
@@ -124,36 +123,36 @@ describe('trading from the panel', () => {
 
     await user.type(quantity(), '5');
     await user.click(screen.getByRole('radio', { name: 'Limit' }));
-    await user.click(screen.getByRole('button', { name: 'Buy 5 AAPL limit 199.99' }));
+    await user.click(screen.getByRole('button', { name: 'Buy 5 BTCUSDT limit 199.99' }));
     await user.click(screen.getByRole('radio', { name: 'Stop' }));
-    await user.click(screen.getByRole('button', { name: 'Buy 5 AAPL stop 200.02' }));
+    await user.click(screen.getByRole('button', { name: 'Buy 5 BTCUSDT stop 200.02' }));
 
     expect(tab(/orders/i)).toHaveTextContent('2');
     expect(tab(/positions/i)).toHaveTextContent('0');
     await user.click(tab(/orders/i));
 
     const table = screen.getByRole('table');
-    const rows = within(table).getAllByRole('button', { name: 'Chart AAPL' }).map((button) => cells(button.closest('tr') as HTMLElement));
+    const rows = within(table).getAllByRole('button', { name: 'Chart BTCUSDT' }).map((button) => cells(button.closest('tr') as HTMLElement));
     // Newest first: the stop was placed last.
-    expect(rows[0].slice(1, 6)).toEqual(['AAPL', 'Buy', 'Stop', '5', '200.02']);
-    expect(rows[1].slice(1, 6)).toEqual(['AAPL', 'Buy', 'Limit', '5', '199.99']);
+    expect(rows[0].slice(1, 6)).toEqual(['BTCUSDT', 'Buy', 'Stop', '5', '200.02']);
+    expect(rows[1].slice(1, 6)).toEqual(['BTCUSDT', 'Buy', 'Limit', '5', '199.99']);
     expect(within(table).getAllByText('Working')).toHaveLength(2);
 
-    await user.click(screen.getByRole('button', { name: 'Cancel limit buy order for AAPL' }));
+    await user.click(screen.getByRole('button', { name: 'Cancel limit buy order for BTCUSDT' }));
 
     expect(tab(/orders/i)).toHaveTextContent('1');
     expect(selectWorkingOrders(trading())).toMatchObject([{ type: 'stop' }]);
-    expect(screen.queryByRole('button', { name: 'Cancel limit buy order for AAPL' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Cancel limit buy order for BTCUSDT' })).not.toBeInTheDocument();
 
     // Cancelled orders come back on request, without a cancel button.
     await user.click(screen.getByRole('checkbox', { name: 'Show cancelled and rejected' }));
     expect(screen.getByText('Cancelled')).toBeInTheDocument();
-    expect(screen.getAllByRole('button', { name: /^Cancel .* order for AAPL$/ })).toHaveLength(1);
+    expect(screen.getAllByRole('button', { name: /^Cancel .* order for BTCUSDT$/ })).toHaveLength(1);
   });
 
   it('cancels a single working order without a second question', async () => {
     const user = userEvent.setup();
-    seedOrder({ symbol: 'AAPL', side: 'buy', type: 'limit', qty: 5, limitPrice: 150 });
+    seedOrder({ symbol: 'BTCUSDT', side: 'buy', type: 'limit', qty: 5, limitPrice: 150 });
     act(() => {
       useUiStore.getState().setBottomPanelTab('orders');
     });
@@ -169,8 +168,8 @@ describe('trading from the panel', () => {
 
   it('asks before cancelling several working orders', async () => {
     const user = userEvent.setup();
-    seedOrder({ symbol: 'AAPL', side: 'buy', type: 'limit', qty: 5, limitPrice: 150 });
-    seedOrder({ symbol: 'MSFT', side: 'buy', type: 'limit', qty: 2, limitPrice: 300 });
+    seedOrder({ symbol: 'BTCUSDT', side: 'buy', type: 'limit', qty: 5, limitPrice: 150 });
+    seedOrder({ symbol: 'ETHUSDT', side: 'buy', type: 'limit', qty: 2, limitPrice: 300 });
     render(<TradingPanel />);
 
     await user.click(screen.getByRole('button', { name: 'Paper account actions' }));
@@ -199,10 +198,10 @@ describe('trading from the panel', () => {
 
   it('closes a position at market and records the realised result', async () => {
     const user = userEvent.setup();
-    seedOrder({ symbol: 'AAPL', side: 'buy', type: 'market', qty: 10 });
+    seedOrder({ symbol: 'BTCUSDT', side: 'buy', type: 'market', qty: 10 });
     render(<TradingPanel />);
 
-    await user.click(screen.getByRole('button', { name: 'Close AAPL position' }));
+    await user.click(screen.getByRole('button', { name: 'Close BTCUSDT position' }));
 
     expect(trading().positions).toEqual({});
     expect(screen.getByText('No open positions')).toBeInTheDocument();
@@ -213,66 +212,66 @@ describe('trading from the panel', () => {
 
     await user.click(tab(/history/i));
     const table = screen.getByRole('table');
-    const newest = cells(within(table).getAllByRole('button', { name: 'Chart AAPL' })[0].closest('tr') as HTMLElement);
-    expect(newest.slice(1, 5)).toEqual(['AAPL', 'Sell', '10', '199.99']);
+    const newest = cells(within(table).getAllByRole('button', { name: 'Chart BTCUSDT' })[0].closest('tr') as HTMLElement);
+    expect(newest.slice(1, 5)).toEqual(['BTCUSDT', 'Sell', '10', '199.99']);
     expect(newest[5]).toContain(formatMoneySigned(-0.2));
   });
 
   it('queues the closing order while the session is closed, and says so once', async () => {
     const user = userEvent.setup();
-    seedOrder({ symbol: 'AAPL', side: 'buy', type: 'market', qty: 10 });
-    fakeMarket.setQuote('AAPL', { marketOpen: false });
+    seedOrder({ symbol: 'BTCUSDT', side: 'buy', type: 'market', qty: 10 });
+    fakeMarket.setQuote('BTCUSDT', { marketOpen: false });
     resetQuoteService();
     render(<TradingPanel />);
 
-    await user.click(screen.getByRole('button', { name: 'Close AAPL position' }));
-    expect(screen.getByText('The closing order for AAPL is waiting. It will fill when the market opens.')).toBeInTheDocument();
-    expect(trading().positions.AAPL).toMatchObject({ qty: 10 });
-    expect(selectWorkingOrders(trading())).toMatchObject([{ symbol: 'AAPL', side: 'sell', type: 'market', qty: 10 }]);
+    await user.click(screen.getByRole('button', { name: 'Close BTCUSDT position' }));
+    expect(screen.getByText('The closing order for BTCUSDT is waiting. It will fill when the market opens.')).toBeInTheDocument();
+    expect(trading().positions.BTCUSDT).toMatchObject({ qty: 10 });
+    expect(selectWorkingOrders(trading())).toMatchObject([{ symbol: 'BTCUSDT', side: 'sell', type: 'market', qty: 10 }]);
 
-    await user.click(screen.getByRole('button', { name: 'Close AAPL position' }));
-    expect(screen.getByText('A closing order for AAPL is already waiting to fill.')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Close BTCUSDT position' }));
+    expect(screen.getByText('A closing order for BTCUSDT is already waiting to fill.')).toBeInTheDocument();
     expect(selectWorkingOrders(trading())).toHaveLength(1);
 
     await user.click(tab(/orders/i));
     expect(screen.getByText('Waiting for open')).toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: 'Dismiss message' }));
-    expect(screen.queryByText('A closing order for AAPL is already waiting to fill.')).not.toBeInTheDocument();
+    expect(screen.queryByText('A closing order for BTCUSDT is already waiting to fill.')).not.toBeInTheDocument();
   });
 
   it('sends a position to the ticket as its closing order', async () => {
     const user = userEvent.setup();
-    seedOrder({ symbol: 'MSFT', side: 'buy', type: 'market', qty: 7 });
+    seedOrder({ symbol: 'ETHUSDT', side: 'buy', type: 'market', qty: 7 });
     render(<TradingPanel />);
 
-    await user.click(screen.getByRole('button', { name: 'Trade MSFT' }));
+    await user.click(screen.getByRole('button', { name: 'Trade ETHUSDT' }));
 
-    expect(useChartStore.getState().symbol).toBe('MSFT');
+    expect(useChartStore.getState().symbol).toBe('ETHUSDT');
     expect(screen.getByRole('radio', { name: 'Sell' })).toBeChecked();
     expect(quantity()).toHaveValue('7');
     expect(quantity()).toHaveFocus();
-    expect(screen.getByRole('button', { name: 'Sell 7 MSFT at market' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Sell 7 ETHUSDT at market' })).toBeInTheDocument();
   });
 
   it('charts the symbol of an activated row', async () => {
     const user = userEvent.setup();
-    seedOrder({ symbol: 'MSFT', side: 'buy', type: 'market', qty: 7 });
+    seedOrder({ symbol: 'ETHUSDT', side: 'buy', type: 'market', qty: 7 });
     render(<TradingPanel />);
 
-    expect(rowOf('MSFT')).not.toHaveAttribute('aria-current');
-    await user.click(screen.getByRole('button', { name: 'Chart MSFT' }));
+    expect(rowOf('ETHUSDT')).not.toHaveAttribute('aria-current');
+    await user.click(screen.getByRole('button', { name: 'Chart ETHUSDT' }));
 
-    expect(useChartStore.getState().symbol).toBe('MSFT');
-    expect(rowOf('MSFT')).toHaveAttribute('aria-current', 'true');
+    expect(useChartStore.getState().symbol).toBe('ETHUSDT');
+    expect(rowOf('ETHUSDT')).toHaveAttribute('aria-current', 'true');
   });
 });
 
 describe('resetting the paper account', () => {
   it('asks first, keeps everything on cancel and erases everything on confirm', async () => {
     const user = userEvent.setup();
-    seedOrder({ symbol: 'AAPL', side: 'buy', type: 'market', qty: 10 });
-    seedOrder({ symbol: 'MSFT', side: 'buy', type: 'limit', qty: 2, limitPrice: 300 });
+    seedOrder({ symbol: 'BTCUSDT', side: 'buy', type: 'market', qty: 10 });
+    seedOrder({ symbol: 'ETHUSDT', side: 'buy', type: 'limit', qty: 2, limitPrice: 300 });
     render(<TradingPanel />);
 
     await user.click(screen.getByRole('button', { name: 'Paper account actions' }));
@@ -285,7 +284,7 @@ describe('resetting the paper account', () => {
 
     await user.click(within(question).getByRole('button', { name: 'Cancel' }));
     expect(screen.queryByText('Reset paper account?')).not.toBeInTheDocument();
-    expect(trading().positions.AAPL).toMatchObject({ qty: 10 });
+    expect(trading().positions.BTCUSDT).toMatchObject({ qty: 10 });
     expect(trading().orders).toHaveLength(2);
 
     await user.click(screen.getByRole('button', { name: 'Paper account actions' }));
@@ -341,8 +340,8 @@ describe('tabs', () => {
 
 describe('layout by variant and room', () => {
   beforeEach(() => {
-    seedOrder({ symbol: 'AAPL', side: 'buy', type: 'market', qty: 10 });
-    seedOrder({ symbol: 'MSFT', side: 'buy', type: 'limit', qty: 2, limitPrice: 300 });
+    seedOrder({ symbol: 'BTCUSDT', side: 'buy', type: 'market', qty: 10 });
+    seedOrder({ symbol: 'ETHUSDT', side: 'buy', type: 'limit', qty: 2, limitPrice: 300 });
   });
 
   it('renders tables and an inline ticket in a roomy dock', async () => {
@@ -374,13 +373,13 @@ describe('layout by variant and room', () => {
 
     const positions = screen.getByRole('list', { name: 'Open positions' });
     expect(within(positions).getByText('Market value')).toBeInTheDocument();
-    expect(within(positions).getByRole('button', { name: 'Close AAPL position' })).toHaveTextContent('Close position');
+    expect(within(positions).getByRole('button', { name: 'Close BTCUSDT position' })).toHaveTextContent('Close position');
     // The ticket comes before the tables in reading order.
     expect(quantity().compareDocumentPosition(positions) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
 
     await user.click(tab(/orders/i));
     const orders = screen.getByRole('list', { name: 'Orders' });
-    expect(within(orders).getByRole('button', { name: 'Cancel limit buy order for MSFT' })).toHaveTextContent('Cancel order');
+    expect(within(orders).getByRole('button', { name: 'Cancel limit buy order for ETHUSDT' })).toHaveTextContent('Cancel order');
     expect(screen.getByRole('checkbox', { name: 'Show cancelled and rejected' })).toBeInTheDocument();
 
     await user.click(tab(/history/i));
@@ -395,7 +394,7 @@ describe('layout by variant and room', () => {
     expect(screen.getByRole('region', { name: 'Paper trading' })).toHaveAttribute('data-density', 'compact');
     expect(screen.getByRole('table', { name: /open positions/i })).toBeInTheDocument();
     expect(screen.queryByRole('columnheader', { name: 'Market value' })).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Trade AAPL' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Trade BTCUSDT' })).toBeInTheDocument();
   });
 
   it('moves the ticket into a drawer when the dock is too narrow for it', async () => {
@@ -413,9 +412,9 @@ describe('layout by variant and room', () => {
     expect(within(drawer).getByRole('spinbutton', { name: /quantity/i })).toHaveFocus();
 
     await user.type(within(drawer).getByRole('spinbutton', { name: /quantity/i }), '3');
-    await user.click(within(drawer).getByRole('button', { name: 'Buy 3 AAPL at market' }));
-    expect(trading().positions.AAPL).toMatchObject({ qty: 13 });
-    expect(within(drawer).getByRole('status')).toHaveTextContent('Paper order filled: bought 3 AAPL at 200.01.');
+    await user.click(within(drawer).getByRole('button', { name: 'Buy 3 BTCUSDT at market' }));
+    expect(trading().positions.BTCUSDT).toMatchObject({ qty: 13 });
+    expect(within(drawer).getByRole('status')).toHaveTextContent('Paper order filled: bought 3 BTCUSDT at 200.01.');
   });
 
   it('opens the drawer for a prefill and uses cards when the dock is very narrow', async () => {
@@ -424,7 +423,7 @@ describe('layout by variant and room', () => {
     render(<TradingPanel />);
 
     expect(screen.queryByRole('table')).not.toBeInTheDocument();
-    await user.click(within(screen.getByRole('list', { name: 'Open positions' })).getByRole('button', { name: 'Trade AAPL' }));
+    await user.click(within(screen.getByRole('list', { name: 'Open positions' })).getByRole('button', { name: 'Trade BTCUSDT' }));
 
     const drawer = dialog('Order ticket');
     expect(within(drawer).getByRole('radio', { name: 'Sell' })).toBeChecked();

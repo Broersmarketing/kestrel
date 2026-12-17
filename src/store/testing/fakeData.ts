@@ -8,9 +8,8 @@
  */
 // The real descriptions of the data sources: plain constants, so the labels in tests match the app's.
 import { coinOfBase } from '../../data/coinCodes';
-import { getSessionSpec } from '../../data/sessions';
 import { DATA_SOURCES } from '../../data/sources';
-import type { AssetClass, DataSourceId, DataSourceInfo, Quote, SessionId, SymbolInfo } from '../../types';
+import type { AssetClass, DataSourceId, DataSourceInfo, Quote, SymbolInfo } from '../../types';
 
 function info(
   symbol: string,
@@ -18,60 +17,59 @@ function info(
   assetClass: AssetClass,
   overrides: Partial<SymbolInfo> = {},
 ): SymbolInfo {
-  const session: SessionId = assetClass === 'crypto' || assetClass === 'perp' ? 'crypto' : assetClass === 'forex' ? 'fx' : 'us-equity';
   return {
     symbol,
     name,
     assetClass,
-    exchange: assetClass === 'forex' ? 'FX' : assetClass === 'crypto' ? 'CRYPTO' : assetClass === 'index' ? 'INDEX' : 'NASDAQ',
-    currency: 'USD',
+    exchange: 'BINANCE',
+    currency: 'USDT',
     pricePrecision: 2,
     minTick: 0.01,
-    session,
-    tradable: assetClass !== 'index',
     qtyPrecision: 0,
-    category: assetClass === 'stock' ? 'Technology' : 'Other',
+    category: assetClass === 'perp' ? 'USDT-margined perpetual' : 'Spot pair',
     ...overrides,
   };
 }
 
-/** The fake universe, in display order. */
+/** The fake universe, in display order. Quantity and price decimals are chosen to suit the tests. */
 export const FAKE_SYMBOLS: readonly SymbolInfo[] = [
-  info('AAPL', 'Apple Inc.', 'stock'),
-  info('MSFT', 'Microsoft Corporation', 'stock'),
-  info('NVDA', 'NVIDIA Corporation', 'stock'),
-  info('GOOGL', 'Alphabet Inc.', 'stock'),
-  info('AMZN', 'Amazon.com, Inc.', 'stock'),
-  info('JPM', 'JPMorgan Chase & Co.', 'stock', { category: 'Financials' }),
-  info('SPY', 'S&P 500 ETF', 'etf'),
-  info('QQQ', 'Nasdaq 100 ETF', 'etf'),
-  info('GLD', 'Gold ETF', 'etf'),
-  info('TLT', '20+ Year Treasury ETF', 'etf'),
-  info('EURUSD', 'Euro / US Dollar', 'forex', { pricePrecision: 5, minTick: 0.00001 }),
-  info('USDJPY', 'US Dollar / Japanese Yen', 'forex', { pricePrecision: 3, minTick: 0.001, currency: 'JPY' }),
-  info('BTCUSD', 'Bitcoin', 'crypto', { qtyPrecision: 4 }),
-  info('ETHUSD', 'Ethereum', 'crypto', { qtyPrecision: 4 }),
-  info('SPX', 'S&P 500 Index', 'index'),
-  info('NDX', 'Nasdaq 100 Index', 'index'),
+  info('BTCUSDT', 'Bitcoin / TetherUS', 'crypto'),
+  info('ETHUSDT', 'Ethereum / TetherUS', 'crypto'),
+  info('SOLUSDT', 'Solana / TetherUS', 'crypto'),
+  info('BNBUSDT', 'BNB / TetherUS', 'crypto'),
+  info('ADAUSDT', 'Cardano / TetherUS', 'crypto'),
+  info('XRPUSDT', 'XRP / TetherUS', 'crypto'),
+  info('LTCUSDT', 'Litecoin / TetherUS', 'crypto'),
+  info('BTC-PERP', 'Bitcoin USDT Perpetual', 'perp'),
+  info('ETH-PERP', 'Ethereum USDT Perpetual', 'perp'),
+  info('SOL-PERP', 'Solana USDT Perpetual', 'perp'),
+  info('XRP-PERP', 'XRP USDT Perpetual', 'perp'),
+  info('DOGEUSDT', 'Dogecoin / TetherUS', 'crypto', { pricePrecision: 5, minTick: 0.00001 }),
+  info('LINKUSDT', 'Chainlink / TetherUS', 'crypto', { pricePrecision: 3, minTick: 0.001 }),
+  info('AVAXUSDT', 'Avalanche / TetherUS', 'crypto', { qtyPrecision: 4 }),
+  info('DOTUSDT', 'Polkadot / TetherUS', 'crypto', { qtyPrecision: 4 }),
+  info('BNB-PERP', 'BNB USDT Perpetual', 'perp'),
+  info('DOGE-PERP', 'Dogecoin USDT Perpetual', 'perp'),
 ];
 
 const BASE_PRICES: Record<string, number> = {
-  AAPL: 200,
-  MSFT: 400,
-  NVDA: 120,
-  GOOGL: 170,
-  AMZN: 190,
-  JPM: 210,
-  SPY: 550,
-  QQQ: 480,
-  GLD: 230,
-  TLT: 95,
-  EURUSD: 1.085,
-  USDJPY: 151.25,
-  BTCUSD: 65000,
-  ETHUSD: 3200,
-  SPX: 5500,
-  NDX: 19500,
+  BTCUSDT: 200,
+  ETHUSDT: 400,
+  SOLUSDT: 120,
+  BNBUSDT: 310,
+  ADAUSDT: 170,
+  XRPUSDT: 190,
+  LTCUSDT: 210,
+  'BTC-PERP': 550,
+  'ETH-PERP': 480,
+  'SOL-PERP': 230,
+  'XRP-PERP': 95,
+  DOGEUSDT: 1.085,
+  LINKUSDT: 151.25,
+  AVAXUSDT: 65000,
+  DOTUSDT: 3200,
+  'BNB-PERP': 5500,
+  'DOGE-PERP': 19500,
 };
 
 interface QuoteOverride {
@@ -86,7 +84,6 @@ interface QuoteOverride {
 const overrides = new Map<string, QuoteOverride>();
 let failing = false;
 let quoteCalls: string[] = [];
-let keptReports: string[][] = [];
 
 /** Builds a complete Quote around a price; `bid` / `ask` default to one cent either side. */
 export function makeQuote(symbol: string, partial: QuoteOverride = {}): Quote {
@@ -126,15 +123,10 @@ export const fakeMarket = {
   clearCalls(): void {
     quoteCalls = [];
   },
-  /** Every set of symbols reported to `keepSymbolsInUse` since the last `reset`, oldest first. */
-  keptReports(): string[][] {
-    return keptReports;
-  },
   reset(): void {
     overrides.clear();
     failing = false;
     quoteCalls = [];
-    keptReports = [];
   },
 };
 
@@ -164,11 +156,11 @@ function getSymbolQuietly(symbol: string): SymbolInfo | undefined {
  */
 export const fakeDataModule = {
   DATA_SOURCES,
-  listDataSources: (): DataSourceInfo[] => [DATA_SOURCES.yahoo, DATA_SOURCES.binance],
+  listDataSources: (): DataSourceInfo[] => [DATA_SOURCES['binance-spot'], DATA_SOURCES.binance],
   // Every instrument of the fake universe is served by the default source.
-  getDataSource: (_symbol: string): DataSourceInfo => DATA_SOURCES.yahoo,
-  dataSourcesOf: (symbols: Iterable<string>): DataSourceInfo[] => (Array.from(symbols).some((symbol) => getSymbolQuietly(symbol)) ? [DATA_SOURCES.yahoo] : []),
-  dataSourcesOfClass: (): DataSourceInfo[] => [DATA_SOURCES.yahoo],
+  getDataSource: (_symbol: string): DataSourceInfo => DATA_SOURCES['binance-spot'],
+  dataSourcesOf: (symbols: Iterable<string>): DataSourceInfo[] => (Array.from(symbols).some((symbol) => getSymbolQuietly(symbol)) ? [DATA_SOURCES['binance-spot']] : []),
+  dataSourcesOfClass: (): DataSourceInfo[] => [DATA_SOURCES['binance-spot']],
   subscribeDataSources: (): (() => void) => () => {},
   getDataSourcesVersion: (): number => 0,
   isStreamLive: (): boolean => false,
@@ -179,23 +171,10 @@ export const fakeDataModule = {
   getDataStatus: (_source?: DataSourceId): { state: 'idle' | 'ok' | 'error'; lastSuccessAt: number | null; message: string | null } => IDLE_STATUS,
   subscribeDataStatus: (): (() => void) => () => {},
   retryQuotesNow: (): void => {},
-  // The real exchange calendar: plain data, no network.
-  getSessionSpec,
   // No logos: rows show their letter.
   logoUrl: (): string | null => null,
   // Plain string handling: the real one.
   coinOfBase,
-  // The fake universe never grows: the worldwide search finds nothing.
-  getUniverseVersion: (): number => 0,
-  subscribeUniverse: (): (() => void) => () => {},
-  canSearchWorldwide: (): boolean => false,
-  isListingAbroad: (): boolean => false,
-  searchWorldwide: async (): Promise<SymbolInfo[]> => [],
-  adoptSymbol: async (): Promise<void> => {},
-  keepSymbolsInUse: (symbols: Iterable<string>): void => {
-    keptReports.push(Array.from(symbols));
-  },
-  forgetKeptSymbols: (): void => {},
   listSymbols(): SymbolInfo[] {
     guard();
     return [...FAKE_SYMBOLS];

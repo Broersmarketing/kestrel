@@ -28,32 +28,29 @@ beforeEach(() => {
 });
 
 describe('seed watchlists', () => {
-  it('starts with the four seed lists and the first one active', () => {
-    expect(names()).toEqual(['Favourites', 'US Tech', 'Crypto', 'FX & Macro']);
+  it('starts with the three seed lists and the first one active', () => {
+    expect(names()).toEqual(['Favourites', 'Crypto', 'Perps']);
     expect(store().activeListId).toBe(store().lists[0].id);
     expect(selectActiveList(store()).name).toBe('Favourites');
   });
 
   it('builds the seeds from the instrument universe', () => {
-    expect(listNamed('Favourites').symbols).toEqual([
-      'AAPL', 'MSFT', 'NVDA', 'SPY', 'QQQ', 'EURUSD', 'USDJPY', 'BTCUSD', 'ETHUSD', 'SPX',
-    ]);
-    expect(listNamed('US Tech').symbols).toEqual(['AAPL', 'MSFT', 'NVDA', 'GOOGL', 'AMZN', 'QQQ']);
-    expect(listNamed('Crypto').symbols).toEqual(['BTCUSD', 'ETHUSD']);
-    expect(listNamed('FX & Macro').symbols).toEqual(['EURUSD', 'USDJPY', 'SPX', 'NDX', 'GLD', 'TLT']);
+    expect(listNamed('Favourites').symbols).toEqual(['BTCUSDT', 'ETHUSDT', 'SOLUSDT', 'BNBUSDT', 'XRPUSDT', 'BTC-PERP', 'ETH-PERP', 'SOL-PERP']);
+    expect(listNamed('Crypto').symbols).toEqual(['BTCUSDT', 'ETHUSDT', 'SOLUSDT', 'BNBUSDT', 'XRPUSDT', 'DOGEUSDT', 'ADAUSDT', 'LINKUSDT', 'LTCUSDT']);
+    expect(listNamed('Perps').symbols).toEqual(['BTC-PERP', 'ETH-PERP', 'SOL-PERP', 'BNB-PERP', 'XRP-PERP', 'DOGE-PERP']);
   });
 
   it('gives every seed list a unique id, fresh on each call', () => {
     const first = createDefaultWatchlists();
     const second = createDefaultWatchlists();
     const ids = [...first, ...second].map((list) => list.id);
-    expect(new Set(ids).size).toBe(8);
+    expect(new Set(ids).size).toBe(6);
   });
 
   it('falls back to a static selection when the universe cannot be read', () => {
     fakeMarket.setFailing(true);
     const lists = createDefaultWatchlists();
-    expect(lists.map((list) => list.name)).toEqual(['Favourites', 'US Tech', 'Crypto', 'FX & Macro']);
+    expect(lists.map((list) => list.name)).toEqual(['Favourites', 'Crypto']);
     expect(lists.every((list) => list.symbols.length > 0)).toBe(true);
   });
 });
@@ -63,7 +60,7 @@ describe('createList', () => {
     const result = store().createList('  Swing   ideas ');
     expect(result.ok).toBe(true);
     if (!result.ok) return;
-    expect(names()).toEqual(['Favourites', 'US Tech', 'Crypto', 'FX & Macro', 'Swing ideas']);
+    expect(names()).toEqual(['Favourites', 'Crypto', 'Perps', 'Swing ideas']);
     expect(store().activeListId).toBe(result.id);
     expect(selectActiveList(store()).symbols).toEqual([]);
   });
@@ -74,7 +71,7 @@ describe('createList', () => {
     ['a non-string name', 42 as unknown as string],
   ])('rejects %s', (_label, name) => {
     expect(store().createList(name)).toEqual({ ok: false, error: 'Watchlist name is required.' });
-    expect(store().lists).toHaveLength(4);
+    expect(store().lists).toHaveLength(3);
   });
 
   it('accepts 32 characters and rejects 33', () => {
@@ -84,8 +81,8 @@ describe('createList', () => {
 
   it('rejects a duplicate name regardless of case', () => {
     expect(store().createList('crypto')).toEqual({ ok: false, error: 'A watchlist named "crypto" already exists.' });
-    expect(store().createList('  US  TECH ')).toMatchObject({ ok: false });
-    expect(store().lists).toHaveLength(4);
+    expect(store().createList('  PERPS ')).toMatchObject({ ok: false });
+    expect(store().lists).toHaveLength(3);
   });
 
   it('allows at most 20 lists', () => {
@@ -102,7 +99,7 @@ describe('renameList', () => {
   it('renames a list', () => {
     const id = listNamed('Crypto').id;
     expect(store().renameList(id, ' Coins ')).toEqual({ ok: true });
-    expect(names()).toEqual(['Favourites', 'US Tech', 'Coins', 'FX & Macro']);
+    expect(names()).toEqual(['Favourites', 'Coins', 'Perps']);
   });
 
   it('allows keeping the name or changing only its case', () => {
@@ -126,24 +123,24 @@ describe('deleteList', () => {
   it('deletes an inactive list without changing the active one', () => {
     const active = store().activeListId;
     expect(store().deleteList(listNamed('Crypto').id)).toEqual({ ok: true });
-    expect(names()).toEqual(['Favourites', 'US Tech', 'FX & Macro']);
+    expect(names()).toEqual(['Favourites', 'Perps']);
     expect(store().activeListId).toBe(active);
   });
 
   it('moves the active list to the neighbour that takes its place', () => {
-    store().setActiveList(listNamed('US Tech').id);
-    store().deleteList(listNamed('US Tech').id);
-    expect(selectActiveList(store()).name).toBe('Crypto');
+    store().setActiveList(listNamed('Crypto').id);
+    store().deleteList(listNamed('Crypto').id);
+    expect(selectActiveList(store()).name).toBe('Perps');
   });
 
   it('moves the active list to the previous neighbour when the last list is deleted', () => {
-    store().setActiveList(listNamed('FX & Macro').id);
-    store().deleteList(listNamed('FX & Macro').id);
+    store().setActiveList(listNamed('Perps').id);
+    store().deleteList(listNamed('Perps').id);
     expect(selectActiveList(store()).name).toBe('Crypto');
   });
 
   it('cannot delete the last remaining list', () => {
-    for (const name of ['US Tech', 'Crypto', 'FX & Macro']) store().deleteList(listNamed(name).id);
+    for (const name of ['Crypto', 'Perps']) store().deleteList(listNamed(name).id);
     expect(store().deleteList(listNamed('Favourites').id)).toEqual({ ok: false, error: 'You need at least one watchlist.' });
     expect(names()).toEqual(['Favourites']);
   });
@@ -159,7 +156,7 @@ describe('duplicateList', () => {
     const result = store().duplicateList(source.id);
     expect(result.ok).toBe(true);
     if (!result.ok) return;
-    expect(names()).toEqual(['Favourites', 'US Tech', 'Crypto', 'Crypto copy', 'FX & Macro']);
+    expect(names()).toEqual(['Favourites', 'Crypto', 'Crypto copy', 'Perps']);
     expect(listNamed('Crypto copy').symbols).toEqual(source.symbols);
     expect(listNamed('Crypto copy').symbols).not.toBe(source.symbols);
     expect(store().activeListId).toBe(result.id);
@@ -198,22 +195,22 @@ describe('setActiveList', () => {
 describe('symbols', () => {
   it('adds a symbol by canonical ticker, case-insensitively', () => {
     const id = listNamed('Crypto').id;
-    expect(store().addSymbol(id, ' aapl ')).toEqual({ ok: true });
-    expect(listNamed('Crypto').symbols).toEqual(['BTCUSD', 'ETHUSD', 'AAPL']);
+    expect(store().addSymbol(id, ' avaxusdt ')).toEqual({ ok: true });
+    expect(listNamed('Crypto').symbols).toEqual(['BTCUSDT', 'ETHUSDT', 'SOLUSDT', 'BNBUSDT', 'XRPUSDT', 'DOGEUSDT', 'ADAUSDT', 'LINKUSDT', 'LTCUSDT', 'AVAXUSDT']);
   });
 
   it('rejects unknown symbols, duplicates and unknown lists', () => {
     const id = listNamed('Crypto').id;
     expect(store().addSymbol(id, 'NOPE')).toEqual({ ok: false, error: '"NOPE" is not a known symbol.' });
     expect(store().addSymbol(id, '')).toEqual({ ok: false, error: 'Choose a symbol to add.' });
-    expect(store().addSymbol(id, 'btcusd')).toEqual({ ok: false, error: 'BTCUSD is already in "Crypto".' });
-    expect(store().addSymbol('missing', 'AAPL')).toEqual({ ok: false, error: 'That watchlist no longer exists.' });
-    expect(listNamed('Crypto').symbols).toEqual(['BTCUSD', 'ETHUSD']);
+    expect(store().addSymbol(id, 'btcusdt')).toEqual({ ok: false, error: 'BTCUSDT is already in "Crypto".' });
+    expect(store().addSymbol('missing', 'AVAXUSDT')).toEqual({ ok: false, error: 'That watchlist no longer exists.' });
+    expect(listNamed('Crypto').symbols).toEqual(['BTCUSDT', 'ETHUSDT', 'SOLUSDT', 'BNBUSDT', 'XRPUSDT', 'DOGEUSDT', 'ADAUSDT', 'LINKUSDT', 'LTCUSDT']);
   });
 
   it('fails cleanly when the data layer is unavailable', () => {
     fakeMarket.setFailing(true);
-    expect(store().addSymbol(listNamed('Crypto').id, 'AAPL')).toMatchObject({ ok: false });
+    expect(store().addSymbol(listNamed('Crypto').id, 'AVAXUSDT')).toMatchObject({ ok: false });
   });
 
   it('holds at most 100 symbols per list', () => {
@@ -222,33 +219,33 @@ describe('symbols', () => {
     useWatchlistStore.setState({
       lists: store().lists.map((list) => (list.id === id ? { ...list, symbols: filler } : list)),
     });
-    expect(store().addSymbol(id, 'AAPL')).toEqual({ ok: false, error: 'A watchlist can hold up to 100 symbols.' });
+    expect(store().addSymbol(id, 'BTCUSDT')).toEqual({ ok: false, error: 'A watchlist can hold up to 100 symbols.' });
   });
 
   it('removes a symbol case-insensitively and ignores absent ones', () => {
     const id = listNamed('Crypto').id;
-    store().removeSymbol(id, 'ethusd');
-    expect(listNamed('Crypto').symbols).toEqual(['BTCUSD']);
+    store().removeSymbol(id, 'ethusdt');
+    expect(listNamed('Crypto').symbols).toEqual(['BTCUSDT', 'SOLUSDT', 'BNBUSDT', 'XRPUSDT', 'DOGEUSDT', 'ADAUSDT', 'LINKUSDT', 'LTCUSDT']);
     const before = store().lists;
-    store().removeSymbol(id, 'AAPL');
-    store().removeSymbol('missing', 'BTCUSD');
+    store().removeSymbol(id, 'AVAXUSDT');
+    store().removeSymbol('missing', 'BTCUSDT');
     expect(store().lists).toBe(before);
   });
 
   it('reorders symbols and clamps the target index', () => {
-    const id = listNamed('FX & Macro').id;
+    const id = listNamed('Perps').id;
     store().moveSymbol(id, 0, 2);
-    expect(listNamed('FX & Macro').symbols).toEqual(['USDJPY', 'SPX', 'EURUSD', 'NDX', 'GLD', 'TLT']);
+    expect(listNamed('Perps').symbols).toEqual(['ETH-PERP', 'SOL-PERP', 'BTC-PERP', 'BNB-PERP', 'XRP-PERP', 'DOGE-PERP']);
     store().moveSymbol(id, 5, 0);
-    expect(listNamed('FX & Macro').symbols).toEqual(['TLT', 'USDJPY', 'SPX', 'EURUSD', 'NDX', 'GLD']);
+    expect(listNamed('Perps').symbols).toEqual(['DOGE-PERP', 'ETH-PERP', 'SOL-PERP', 'BTC-PERP', 'BNB-PERP', 'XRP-PERP']);
     store().moveSymbol(id, 0, 99);
-    expect(listNamed('FX & Macro').symbols).toEqual(['USDJPY', 'SPX', 'EURUSD', 'NDX', 'GLD', 'TLT']);
+    expect(listNamed('Perps').symbols).toEqual(['ETH-PERP', 'SOL-PERP', 'BTC-PERP', 'BNB-PERP', 'XRP-PERP', 'DOGE-PERP']);
     store().moveSymbol(id, 1, -5);
-    expect(listNamed('FX & Macro').symbols[0]).toBe('SPX');
+    expect(listNamed('Perps').symbols[0]).toBe('SOL-PERP');
   });
 
   it('ignores moves that change nothing or start out of range', () => {
-    const id = listNamed('FX & Macro').id;
+    const id = listNamed('Perps').id;
     const before = store().lists;
     store().moveSymbol(id, 2, 2);
     store().moveSymbol(id, -1, 0);
@@ -260,19 +257,19 @@ describe('symbols', () => {
 
   it('toggles a symbol in and out', () => {
     const id = listNamed('Crypto').id;
-    expect(store().toggleSymbol(id, 'aapl')).toEqual({ ok: true, added: true });
-    expect(isInList(store(), id, 'AAPL')).toBe(true);
-    expect(store().toggleSymbol(id, 'AAPL')).toEqual({ ok: true, added: false });
-    expect(isInList(store(), id, 'AAPL')).toBe(false);
+    expect(store().toggleSymbol(id, 'avaxusdt')).toEqual({ ok: true, added: true });
+    expect(isInList(store(), id, 'AVAXUSDT')).toBe(true);
+    expect(store().toggleSymbol(id, 'AVAXUSDT')).toEqual({ ok: true, added: false });
+    expect(isInList(store(), id, 'AVAXUSDT')).toBe(false);
     expect(store().toggleSymbol(id, 'NOPE')).toMatchObject({ ok: false });
   });
 
   it('answers membership questions', () => {
     const id = listNamed('Crypto').id;
-    expect(isInList(store(), id, 'btcusd')).toBe(true);
-    expect(isInList(store(), id, 'AAPL')).toBe(false);
-    expect(isInList(store(), 'missing', 'BTCUSD')).toBe(false);
-    expect(selectIsInList(id, 'ETHUSD')(store())).toBe(true);
+    expect(isInList(store(), id, 'btcusdt')).toBe(true);
+    expect(isInList(store(), id, 'AVAXUSDT')).toBe(false);
+    expect(isInList(store(), 'missing', 'BTCUSDT')).toBe(false);
+    expect(selectIsInList(id, 'ETHUSDT')(store())).toBe(true);
   });
 });
 
@@ -287,10 +284,10 @@ describe('sanitizeWatchlists', () => {
 
   it('drops unknown symbols and repeats, and canonicalises tickers', () => {
     const result = sanitizeWatchlists(
-      { lists: [{ id: 'a', name: 'Mine', symbols: ['aapl', 'AAPL', 'NOPE', 7, null, 'msft'] }], activeListId: 'a' },
+      { lists: [{ id: 'a', name: 'Mine', symbols: ['btcusdt', 'BTCUSDT', 'NOPE', 7, null, 'ethusdt'] }], activeListId: 'a' },
       fallback,
     );
-    expect(result).toEqual({ lists: [{ id: 'a', name: 'Mine', symbols: ['AAPL', 'MSFT'] }], activeListId: 'a' });
+    expect(result).toEqual({ lists: [{ id: 'a', name: 'Mine', symbols: ['BTCUSDT', 'ETHUSDT'] }], activeListId: 'a' });
   });
 
   it('repairs ids, names and the active id', () => {
@@ -326,9 +323,9 @@ describe('sanitizeWatchlists', () => {
   it('keeps ticker-shaped symbols when the universe cannot be consulted', () => {
     fakeMarket.setFailing(true);
     const result = sanitizeWatchlists(
-      { lists: [{ id: 'a', name: 'Mine', symbols: ['aapl', 'not a ticker!', '<script>'] }] },
+      { lists: [{ id: 'a', name: 'Mine', symbols: ['btcusdt', 'not a ticker!', '<script>'] }] },
       fallback,
     );
-    expect(result.lists[0].symbols).toEqual(['AAPL']);
+    expect(result.lists[0].symbols).toEqual(['BTCUSDT']);
   });
 });

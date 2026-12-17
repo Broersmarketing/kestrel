@@ -146,20 +146,9 @@ export interface WatchlistState extends WatchlistData {
   toggleSymbol(listId: string, symbol: string): ActionResult<{ added: boolean }>;
 }
 
-const FAVOURITE_PICKS = ['AAPL', 'MSFT', 'NVDA', 'SPY', 'QQQ', 'EURUSD', 'USDJPY', 'BTCUSD', 'ETHUSD', 'SPX'];
-const TECH_PICKS = ['AAPL', 'MSFT', 'NVDA', 'GOOGL', 'AMZN', 'META', 'TSLA', 'AMD', 'NFLX', 'QQQ'];
-const CRYPTO_PICKS = ['BTCUSD', 'ETHUSD', 'SOLUSD'];
+const FAVOURITE_PICKS = ['BTCUSDT', 'ETHUSDT', 'SOLUSDT', 'BNBUSDT', 'XRPUSDT', 'BTC-PERP', 'ETH-PERP', 'SOL-PERP'];
 /** The seed "Crypto" list. */
-const CRYPTO_SEED = ['BTCUSD', 'ETHUSD', 'SOLUSD', 'XRPUSD', 'ADAUSD', 'DOGEUSD', 'LINKUSD', 'LTCUSD'];
-const MACRO_PICKS = ['EURUSD', 'GBPUSD', 'USDJPY', 'SPX', 'NDX', 'GLD', 'TLT'];
-const MACRO_ETFS = ['GLD', 'TLT'];
-
-function pushUnique(target: string[], symbols: readonly string[], limit: number): void {
-  for (const symbol of symbols) {
-    if (target.length >= limit) return;
-    if (!target.includes(symbol)) target.push(symbol);
-  }
-}
+const CRYPTO_SEED = ['BTCUSDT', 'ETHUSDT', 'SOLUSDT', 'BNBUSDT', 'XRPUSDT', 'DOGEUSDT', 'ADAUSDT', 'LINKUSDT', 'LTCUSDT'];
 
 function known(picks: readonly string[], universe: readonly SymbolInfo[]): string[] {
   const byTicker = new Set(universe.map((info) => info.symbol));
@@ -167,57 +156,23 @@ function known(picks: readonly string[], universe: readonly SymbolInfo[]): strin
 }
 
 /**
- * The seed watchlists of a first run, with fresh ids: "Favourites" (a cross-asset mix of about
- * ten), "US Tech", "Crypto", "Perps" (crypto perpetuals, when the universe has any) and
- * "FX & Macro" (currency pairs, indices and the gold / long-bond ETFs). They are built from the instrument universe, so only symbols that exist are included and
- * a thin list is topped up from the matching asset class. If the universe cannot be read, a
+ * The seed watchlists of a first run, with fresh ids: "Favourites" (the major coins and their
+ * perpetuals), "Crypto" (spot pairs) and "Perps" (crypto perpetuals). They are built from the
+ * instrument universe, so only symbols that exist are included. If the universe cannot be read, a
  * static selection is used instead.
  */
 export function createDefaultWatchlists(): Watchlist[] {
   const universe = symbolUniverse();
   const list = (name: string, symbols: string[]): Watchlist => ({ id: uid('wl'), name, symbols });
   if (universe.length === 0) {
-    return [
-      list('Favourites', [...FAVOURITE_PICKS]),
-      list('US Tech', [...TECH_PICKS]),
-      list('Crypto', [...CRYPTO_PICKS]),
-      list('FX & Macro', [...MACRO_PICKS]),
-    ];
+    return [list('Favourites', [...FAVOURITE_PICKS]), list('Crypto', [...CRYPTO_SEED])];
   }
-  const ofClass = (assetClass: SymbolInfo['assetClass']) =>
-    universe.filter((info) => info.assetClass === assetClass).map((info) => info.symbol);
-
-  const favourites = known(FAVOURITE_PICKS, universe);
-  if (favourites.length < 6) {
-    for (const assetClass of ['stock', 'etf', 'forex', 'crypto', 'index'] as const) {
-      pushUnique(favourites, ofClass(assetClass).slice(0, 2), 10);
-    }
-  }
-
-  const tech = known(TECH_PICKS, universe);
-  if (tech.length < 4) {
-    const stocks = universe.filter((info) => info.assetClass === 'stock');
-    pushUnique(tech, stocks.filter((info) => /tech/i.test(info.category)).map((info) => info.symbol), 10);
-    pushUnique(tech, stocks.map((info) => info.symbol), 10);
-  }
-
-  // The universe also holds hundreds of Binance spot pairs: start with the major coins only.
-  const crypto = known(CRYPTO_SEED, universe);
-  if (crypto.length < 3) pushUnique(crypto, ofClass('crypto'), CRYPTO_SEED.length);
-
-  const macro: string[] = [];
-  pushUnique(macro, ofClass('forex'), MAX_WATCHLIST_SYMBOLS);
-  pushUnique(macro, ofClass('index'), MAX_WATCHLIST_SYMBOLS);
-  pushUnique(macro, known(MACRO_ETFS, universe), MAX_WATCHLIST_SYMBOLS);
-
   const perps = perpSymbols();
-
   return [
-    list('Favourites', favourites),
-    list('US Tech', tech),
-    list('Crypto', crypto),
+    list('Favourites', known(FAVOURITE_PICKS, universe)),
+    // The universe also holds hundreds of spot pairs: the major coins only.
+    list('Crypto', known(CRYPTO_SEED, universe)),
     ...(perps.length > 0 ? [list(PERPS_LIST_NAME, perps)] : []),
-    list('FX & Macro', macro),
   ];
 }
 

@@ -77,17 +77,6 @@
   line-height: var(--leading-tight);
 }
 
-.k-ticket__session {
-  display: flex;
-  flex: 1 0 100%;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-1) var(--space-2);
-  margin: 0;
-  color: var(--text-muted);
-  font-size: var(--text-xs);
-}
-
 .k-ticket__market {
   display: flex;
   flex: none;
@@ -251,7 +240,7 @@
   flex-direction: column;
 }
 
-/* A long label ("Sell 0.2500 BTCUSD limit 104,250.00") wraps onto a second line; it is never cut off. */
+/* A long label ("Sell 0.2500 BTCUSDT limit 104,250.00") wraps onto a second line; it is never cut off. */
 .k-ticket__submit .k-btn {
   block-size: auto;
   min-block-size: var(--control-h-lg);

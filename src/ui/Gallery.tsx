@@ -191,7 +191,7 @@ export function UiGallery() {
         <div className="k-gallery__brand">
           <h1 className="k-gallery__h1">Kestrel UI kit</h1>
           <Badge tone="info" icon="clock">
-            Delayed data
+            Real data
           </Badge>
           <Badge>{breakpoint}</Badge>
         </div>
@@ -355,8 +355,8 @@ export function UiGallery() {
             </Popover>
             <Popover trigger={<IconButton icon="info" label="About the prices" />} placement="right" aria-label="About the prices" className="k-gallery__popover">
               <p className="k-gallery__note">
-                Prices in Kestrel are real market data from Yahoo Finance and Binance, each labelled with how fresh it is: real-time while a stream delivers it,
-                refreshed every few seconds otherwise, and delayed for exchanges outside the US.
+                Prices in Kestrel are real market data from Binance, each labelled with how fresh it is: real-time while a stream delivers it, and
+                refreshed every few seconds otherwise.
               </p>
             </Popover>
           </Row>
@@ -613,9 +613,8 @@ export function UiGallery() {
               onValueChange={setExchange}
               options={[
                 { value: 'all', label: 'All asset classes' },
-                { value: 'stock', label: 'Stocks' },
-                { value: 'forex', label: 'Forex' },
                 { value: 'crypto', label: 'Crypto' },
+                { value: 'perp', label: 'Perps' },
               ]}
             />
             <Select label="Time in force" placeholder="Choose…" defaultValue="" error="Pick how long the order stays active." options={[{ value: 'day', label: 'Day' }, { value: 'gtc', label: 'Until cancelled' }]} />
@@ -670,7 +669,7 @@ export function UiGallery() {
               Working
             </Badge>
             <Badge tone="info" icon="clock">
-              Delayed
+              Real-time
             </Badge>
             <Badge tone="accent" icon="check">
               Filled

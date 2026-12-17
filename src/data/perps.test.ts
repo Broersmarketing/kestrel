@@ -47,11 +47,10 @@ afterEach(() => {
 });
 
 describe('data sources', () => {
-  it('names the provider of each symbol without calling either one live', () => {
-    expect(getDataSource('AAPL')).toMatchObject({ id: 'yahoo', kind: 'polled', label: 'Yahoo Finance · 15 s refresh' });
-    expect(getDataSource('BTCUSD').id).toBe('yahoo');
+  it('names the market of each symbol without calling either one live', () => {
+    expect(getDataSource('BTCUSDT')).toMatchObject({ id: 'binance-spot', kind: 'polled', name: 'Binance Spot' });
     expect(getDataSource('btc-perp')).toMatchObject({ id: 'binance', kind: 'polled', name: 'Binance', refreshMs: PERP_QUOTE_POLL_MS });
-    expect(getDataSource('NOPE').id).toBe('yahoo');
+    expect(getDataSource('NOPE').id).toBe('binance-spot');
     for (const source of listDataSources()) {
       expect(source.label).toBe(`${source.name} · ${source.note}`);
       expect(`${source.label} ${source.description}`).not.toMatch(/\blive\b|real-time|realtime/i);
@@ -59,10 +58,10 @@ describe('data sources', () => {
     expect(getDataSource('BTC-PERP').description).toMatch(/fetched every 3 seconds rather than streamed/);
   });
 
-  it('lists the providers behind a set of symbols', () => {
-    expect(dataSourcesOf(['AAPL', 'EURUSD']).map((source) => source.id)).toEqual(['yahoo']);
+  it('lists the markets behind a set of symbols', () => {
+    expect(dataSourcesOf(['BTCUSDT', 'ETHUSDT']).map((source) => source.id)).toEqual(['binance-spot']);
     expect(dataSourcesOf(['ETH-PERP']).map((source) => source.id)).toEqual(['binance']);
-    expect(dataSourcesOf(['SOL-PERP', 'NOPE', 'AAPL']).map((source) => source.id)).toEqual(['yahoo', 'binance']);
+    expect(dataSourcesOf(['SOL-PERP', 'NOPE', 'BTCUSDT']).map((source) => source.id)).toEqual(['binance-spot', 'binance']);
     expect(dataSourcesOf([])).toEqual([]);
   });
 });
@@ -111,10 +110,10 @@ describe('perpetual bars', () => {
     expect(fake.requests).toHaveLength(requests);
   });
 
-  it('has no fixed history window, unlike the intraday bars of Yahoo Finance', () => {
+  it('has no fixed history window on either market', () => {
     expect(getHistoryStart('BTC-PERP', '1m')).toBe(0);
     expect(getHistoryStart('BTC-PERP', '1D')).toBe(0);
-    expect(getHistoryStart('BTCUSD', '1m')).toBeGreaterThan(NOW_OPEN - 30 * DAY);
+    expect(getHistoryStart('BTCUSDT', '1m')).toBe(0);
   });
 
   it('re-reads the newest bars every few seconds while the series is being read', async () => {
@@ -175,12 +174,12 @@ describe('perpetual bars', () => {
     expect(bars[0].close).toBe(fakeCandles('BTC-PERP', '1h', 1)[0].close);
   });
 
-  it('rejects when Binance cannot be reached, while Yahoo Finance symbols keep working', async () => {
+  it('rejects when Binance cannot be reached, while spot pairs keep working', async () => {
     fake.failWith('network', 'binance');
     await expect(fetchCandles('BTC-PERP', '1D', { count: 10 })).rejects.toMatchObject({ kind: 'network' });
     expect(getDataStatus('binance').state).toBe('error');
-    await expect(fetchCandles('BTCUSD', '1D', { count: 10 })).resolves.toHaveLength(10);
-    expect(getDataStatus('yahoo').state).toBe('ok');
+    await expect(fetchCandles('BTCUSDT', '1D', { count: 10 })).resolves.toHaveLength(10);
+    expect(getDataStatus('binance-spot').state).toBe('ok');
     // Together: something that was asked for is failing.
     expect(getDataStatus()).toMatchObject({ state: 'error', lastSuccessAt: NOW_OPEN });
 
@@ -251,16 +250,15 @@ describe('perpetual quotes', () => {
     expect(quoteRequests().slice(4)).toEqual(['/fapi/v1/klines?symbol=BTCUSDT&interval=1d&limit=2']);
   });
 
-  it('does not ask Yahoo Finance about a perpetual, nor Binance about a spot symbol', async () => {
+  it('asks the futures API about a perpetual and the spot API about a spot pair', async () => {
     getQuote('BTC-PERP');
-    getQuote('BTCUSD');
+    getQuote('ETHUSDT');
     await poll();
-    const yahoo = fake.requests.filter((path) => !path.startsWith('/fapi/'));
-    expect(yahoo).toHaveLength(1);
-    expect(yahoo[0]).toContain('BTC-USD');
-    expect(yahoo[0]).not.toContain('USDT');
+    const spot = fake.requests.filter((path) => path.startsWith('/api/'));
+    expect(spot.length).toBeGreaterThan(0);
+    expect(spot.every((path) => path.includes('symbol=ETHUSDT'))).toBe(true);
     expect(binanceRequests().every((path) => path.includes('symbol=BTCUSDT'))).toBe(true);
-    expect(getQuote('BTCUSD')?.price).toBeGreaterThan(0);
+    expect(getQuote('ETHUSDT')?.price).toBeGreaterThan(0);
     expect(getQuote('BTC-PERP')?.price).toBeGreaterThan(0);
   });
 
@@ -364,8 +362,8 @@ describe('getPerpInfo', () => {
   });
 
   it('answers null for anything that is not a perpetual, without a request, and throws for unknown symbols', async () => {
-    expect(getPerpInfo('BTCUSD')).toBeNull();
-    expect(getPerpInfo('AAPL')).toBeNull();
+    expect(getPerpInfo('BTCUSDT')).toBeNull();
+    expect(getPerpInfo('ETHUSDT')).toBeNull();
     await poll();
     expect(fake.requests).toEqual([]);
     expect(() => getPerpInfo('NOPE')).toThrow(/NOPE/);

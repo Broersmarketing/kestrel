@@ -11,7 +11,7 @@ import type { AssetClass, Interval } from '../types';
 import { INTERVALS } from '../types';
 
 /** A market someone can say they follow. */
-export type MarketId = 'stocks' | 'etfs' | 'indices' | 'forex' | 'crypto' | 'perps';
+export type MarketId = 'crypto' | 'perps';
 
 /** One market of the sign-up choice. */
 export interface MarketDef {
@@ -26,11 +26,7 @@ export interface MarketDef {
 
 /** Every market, in display order. */
 export const MARKETS: readonly MarketDef[] = [
-  { id: 'stocks', label: 'US stocks', blurb: 'Shares on Nasdaq and the NYSE', assetClass: 'stock', picks: ['AAPL', 'MSFT', 'NVDA', 'AMZN', 'GOOGL', 'META', 'TSLA'] },
-  { id: 'etfs', label: 'ETFs', blurb: 'Funds that track an index, a sector or a commodity', assetClass: 'etf', picks: ['SPY', 'QQQ', 'IWM', 'GLD', 'TLT'] },
-  { id: 'indices', label: 'Indices', blurb: 'The S&P 500, the Nasdaq-100, the Dow', assetClass: 'index', picks: ['SPX', 'NDX', 'DJI', 'VIX'] },
-  { id: 'forex', label: 'Forex', blurb: 'Currency pairs, around the clock on weekdays', assetClass: 'forex', picks: ['EURUSD', 'GBPUSD', 'USDJPY', 'AUDUSD', 'USDCHF'] },
-  { id: 'crypto', label: 'Crypto', blurb: 'Coins priced in dollars, open every day', assetClass: 'crypto', picks: ['BTCUSD', 'ETHUSD', 'SOLUSD', 'XRPUSD', 'DOGEUSD'] },
+  { id: 'crypto', label: 'Spot crypto', blurb: 'Coins priced in USDT, open every day', assetClass: 'crypto', picks: ['BTCUSDT', 'ETHUSDT', 'SOLUSDT', 'XRPUSDT', 'DOGEUSDT'] },
   { id: 'perps', label: 'Crypto perpetuals', blurb: 'Binance perpetual futures', assetClass: 'perp', picks: ['BTC-PERP', 'ETH-PERP', 'SOL-PERP', 'XRP-PERP', 'DOGE-PERP'] },
 ];
 
@@ -39,7 +35,7 @@ export const MARKET_IDS: readonly MarketId[] = MARKETS.map((market) => market.id
 
 /** The chart someone starts with. */
 export interface ChartDefaults {
-  /** A canonical ticker. Not necessarily known to this browser: listings found abroad are kept per browser. */
+  /** A canonical ticker. Not necessarily known to this browser: a newer version of the app may list more. */
   symbol: string;
   interval: Interval;
   chartType: ChartType;
