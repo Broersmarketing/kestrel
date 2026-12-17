@@ -68,7 +68,6 @@ function Workspace() {
         <GlobalHotkeys />
       </ErrorBoundary>
       <DocumentTitle />
-      <CanonicalLink />
     </>
   );
 }
@@ -119,6 +118,7 @@ function Kestrel() {
       <TradeToasts />
       <AlertToasts />
       <Toaster />
+      <CanonicalLink />
     </>
   );
 }

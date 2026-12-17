@@ -513,6 +513,11 @@ describe('other pages', () => {
     expect(document.title).toMatch(/Kestrel$/);
   });
 
+  it('names its own address as the canonical one, on every page', async () => {
+    await open('/privacy');
+    expect(document.head.querySelector<HTMLLinkElement>('link[rel="canonical"]')?.href).toBe('https://kestrel-sigma-rosy.vercel.app/privacy');
+  });
+
   it('follows the Back button between pages', async () => {
     const user = await open('/');
     await user.click(screen.getAllByRole('link', { name: 'Log in' })[0]);
