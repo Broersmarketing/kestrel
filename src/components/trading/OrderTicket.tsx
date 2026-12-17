@@ -1,8 +1,8 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import type { FormEvent, ReactNode, RefObject } from 'react';
 import { useShallow } from 'zustand/react/shallow';
-import { getSymbol } from '../../data';
-import { formatMoney, formatPrice, formatQty } from '../../lib/format';
+import { getSymbol, nextSessionChange } from '../../data';
+import { formatDateTime, formatMoney, formatPrice, formatQty } from '../../lib/format';
 import {
   ORDER_TYPES,
   ORDER_TYPE_LABELS,
@@ -33,6 +33,7 @@ import {
   submitLabel,
   suggestedPrice,
   tickAdjusted,
+  tradableAlternative,
 } from './ticketModel';
 import { useTicketStore } from './ticketStore';
 import './OrderTicket.css';
@@ -63,7 +64,8 @@ const EM_DASH = '—';
  * The paper-trading order ticket for the charted symbol: side, order type, quantity with quick
  * sizes, limit / stop price, a live estimate and inline validation. Every check and every figure
  * comes from the paper-trading engine, evaluated against the same quotes the ticket
- * shows.
+ * shows. View-only instruments (indices, and listings abroad in other currencies) get an
+ * explanation and a tradable alternative instead of the form.
  *
  * It also consumes `orderTicketPrefill` from the interface store: the values are applied, the
  * request is cleared and focus moves to the quantity field.
@@ -86,7 +88,8 @@ export function OrderTicket({ hideHeading = false, quantityRef, className }: Ord
     focusPending.current = true;
   }, [prefill]);
 
-  // A prefill may change the charted symbol, which replaces the form. The focus request is therefore honoured on the first render that shows
+  // A prefill may change the charted symbol, which replaces the form (or creates it, coming from
+  // a view-only symbol). The focus request is therefore honoured on the first render that shows
   // the symbol the store has settled on and has a quantity field.
   useEffect(() => {
     if (!focusPending.current || !qtyRef.current) return;
@@ -102,6 +105,11 @@ export function OrderTicket({ hideHeading = false, quantityRef, className }: Ord
       </h3>
       {!info ? (
         <EmptyState size="sm" icon="search" title="No symbol to trade" description="Choose a symbol on the chart to open a paper order for it." />
+      ) : !info.tradable ? (
+        <>
+          <TicketInstrument info={info} />
+          <ViewOnlyNotice info={info} />
+        </>
       ) : (
         <TicketForm key={info.symbol} info={info} headingId={headingId} qtyRef={qtyRefs} qtyInput={qtyRef} />
       )}
@@ -111,9 +119,22 @@ export function OrderTicket({ hideHeading = false, quantityRef, className }: Ord
 
 /* ---------- Instrument header ---------- */
 
+/** 'Closes 22:00' when the session changes today, 'Opens Dec 14, 15:30' otherwise (local time). */
+function sessionNote(info: SymbolInfo, open: boolean): string {
+  const change = nextSessionChange(info.session);
+  if (!change) return open ? 'Trades around the clock' : '';
+  const when = formatDateTime(change.at);
+  const [day, time] = when.split(', ');
+  const today = formatDateTime(Date.now()).split(', ')[0];
+  return `${change.opens ? 'Opens' : 'Closes'} ${time && day === today ? time : when}`;
+}
+
 function TicketInstrument({ info }: { info: SymbolInfo }) {
   const quote = useQuote(info.symbol);
   const sourceLabel = useDataSource(info.symbol).label;
+  const open = quote?.marketOpen ?? false;
+  // Recomputed when the session flips; between flips the next change does not move.
+  const note = useMemo(() => sessionNote(info, open), [info, open]);
   return (
     <div className="k-ticket__instrument">
       <div className="k-ticket__identity">
@@ -132,7 +153,52 @@ function TicketInstrument({ info }: { info: SymbolInfo }) {
         </dl>
         <span className="k-ticket__source">{sourceLabel}</span>
       </div>
+      <p className="k-ticket__session">
+        {quote ? (
+          <Badge tone={open ? 'info' : 'warn'} dot>
+            {open ? 'Session open' : 'Session closed'}
+          </Badge>
+        ) : null}
+        {note ? <span className="k-ticket__session-note">{note}</span> : null}
+      </p>
     </div>
+  );
+}
+
+/* ---------- View-only instruments ---------- */
+
+function ViewOnlyNotice({ info }: { info: SymbolInfo }) {
+  const alternative = useMemo(() => tradableAlternative(info), [info]);
+  const reason =
+    info.assetClass === 'index'
+      ? 'Indices can be charted but not paper-traded.'
+      : info.currency !== 'USD'
+        ? `${info.symbol} is priced in ${info.currency}, and the paper account counts every price as US dollars, so it can be charted but not paper-traded.`
+        : `${info.symbol} can be charted but not paper-traded.`;
+  const suggestion = !alternative
+    ? ''
+    : alternative.related
+      ? info.assetClass === 'index'
+        ? ` ${alternative.symbol.symbol} (${alternative.symbol.name}) is a tradable fund that follows the same market.`
+        : ` ${alternative.symbol.symbol} is the same company listed in US dollars on ${alternative.symbol.exchange}, and can be paper-traded.`
+      : ` To practise, try ${alternative.symbol.symbol} (${alternative.symbol.name}), a tradable fund.`;
+  return (
+    <EmptyState
+      size="sm"
+      title={`${info.symbol} is view-only`}
+      description={reason + suggestion}
+      action={
+        alternative
+          ? {
+              label: `Chart ${alternative.symbol.symbol}`,
+              icon: 'chart',
+              onClick: () => {
+                useChartStore.getState().setSymbol(alternative.symbol.symbol);
+              },
+            }
+          : undefined
+      }
+    />
   );
 }
 
@@ -234,7 +300,7 @@ function TicketForm({ info, headingId, qtyRef, qtyInput }: TicketFormProps) {
 
   const position = Object.hasOwn(positions, info.symbol) ? positions[info.symbol] : undefined;
   const closesPosition = position !== undefined && (position.qty > 0 ? side === 'sell' : side === 'buy');
-  const unit = quantityUnit(qty ?? 2);
+  const unit = quantityUnit(info.assetClass, qty ?? 2);
 
   const activePrice = type === 'limit' ? limitPrice : type === 'stop' ? stopPrice : null;
   const priceField = type === 'limit' ? 'limitPrice' : 'stopPrice';
@@ -363,7 +429,7 @@ function TicketForm({ info, headingId, qtyRef, qtyInput }: TicketFormProps) {
                 <Button
                   size="sm"
                   className="k-ticket__chip"
-                  aria-label={`Position size: ${formatQty(Math.abs(position.qty), info.qtyPrecision)} ${quantityUnit(position.qty)}`}
+                  aria-label={`Position size: ${formatQty(Math.abs(position.qty), info.qtyPrecision)} ${quantityUnit(info.assetClass, position.qty)}`}
                   onClick={() => setQuantity(Math.abs(position.qty))}
                 >
                   Position

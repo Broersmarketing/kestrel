@@ -32,8 +32,8 @@ vi.mock('../chart/ChartToolbar', () => ({
 vi.mock('../watchlist/WatchlistPanel', () => ({
   WatchlistPanel: ({ onSymbolChosen }: { onSymbolChosen?: (symbol: string) => void }) => (
     <section aria-label="Watchlist">
-      <button type="button" onClick={() => onSymbolChosen?.('ETHUSDT')}>
-        Chart ETHUSDT
+      <button type="button" onClick={() => onSymbolChosen?.('MSFT')}>
+        Chart MSFT
       </button>
     </section>
   ),
@@ -96,7 +96,7 @@ describe('AppShell on desktop', () => {
     expect(within(dock).getByRole('region', { name: 'Paper trading' })).toHaveAttribute('data-variant', 'dock');
     expect(within(dock).getByRole('separator', { name: 'Resize paper trading panel' })).toBeInTheDocument();
 
-    expect(screen.getByRole('contentinfo')).toHaveTextContent('Binance Spot polled every 3 s · Binance polled every 3 s – not real-time');
+    expect(screen.getByRole('contentinfo')).toHaveTextContent('Yahoo Finance polled every 15 s · Binance Spot polled every 3 s · Binance polled every 3 s – not real-time');
     expect(screen.queryByRole('navigation')).not.toBeInTheDocument();
   });
 
@@ -112,8 +112,8 @@ describe('AppShell on desktop', () => {
   it('shows the charted symbol, the data-source badge and pressed panel toggles in the top bar', async () => {
     const { user } = setup('desktop');
     const banner = screen.getByRole('banner');
-    expect(within(banner).getByRole('button', { name: /Symbol:\s*BTCUSDT/ })).toHaveTextContent('Bitcoin / TetherUS');
-    expect(within(banner).getByRole('button', { name: /Binance Spot · 3 s refresh/ })).toBeInTheDocument();
+    expect(within(banner).getByRole('button', { name: /Symbol:\s*AAPL/ })).toHaveTextContent('Apple Inc.');
+    expect(within(banner).getByRole('button', { name: /Yahoo Finance · 15 s refresh/ })).toBeInTheDocument();
 
     const sidebarToggle = within(banner).getByRole('button', { name: 'Watchlist and details' });
     const tradingToggle = within(banner).getByRole('button', { name: 'Trade' });
@@ -168,7 +168,7 @@ describe('AppShell on a tablet', () => {
     const { user } = setup('tablet');
     const banner = screen.getByRole('banner');
     expect(within(banner).getByRole('toolbar', { name: 'Chart controls' })).toHaveAttribute('data-compact', 'true');
-    expect(within(banner).getByRole('button', { name: /3 s refresh/ })).toBeInTheDocument();
+    expect(within(banner).getByRole('button', { name: /15 s refresh/ })).toBeInTheDocument();
     expect(screen.queryByRole('complementary', { name: 'Watchlist and symbol details' })).not.toBeInTheDocument();
     expect(screen.queryByRole('region', { name: 'Watchlist' })).not.toBeInTheDocument();
     expect(screen.getByRole('contentinfo')).toBeInTheDocument();
@@ -187,7 +187,7 @@ describe('AppShell on a tablet', () => {
     expect(within(drawer).getByRole('region', { name: 'Watchlist' })).toBeInTheDocument();
 
     // Choosing a symbol closes the drawer.
-    await user.click(within(drawer).getByRole('button', { name: 'Chart ETHUSDT' }));
+    await user.click(within(drawer).getByRole('button', { name: 'Chart MSFT' }));
     expect(screen.queryByRole('dialog', { name: 'Watchlist and symbol details' })).not.toBeInTheDocument();
     // The desktop preference was not touched.
     expect(useUiStore.getState().sidebarOpen).toBe(true);
@@ -206,7 +206,7 @@ describe('AppShell on a tablet', () => {
 
   it('reveals the dock when anything prefills the order ticket', () => {
     setup('tablet');
-    act(() => useUiStore.getState().prefillOrderTicket({ symbol: 'BTCUSDT', side: 'buy' }));
+    act(() => useUiStore.getState().prefillOrderTicket({ symbol: 'AAPL', side: 'buy' }));
     expect(screen.getByRole('region', { name: 'Paper trading' })).toBeInTheDocument();
   });
 });
@@ -215,8 +215,8 @@ describe('AppShell on a phone', () => {
   it('shows a compact top bar, the chart controls row and a four-destination navigation', () => {
     setup('phone');
     const banner = screen.getByRole('banner');
-    expect(within(banner).getByRole('button', { name: /Symbol:\s*BTCUSDT/ })).toBeInTheDocument();
-    expect(within(banner).getByRole('button', { name: /3 s refresh/ })).toHaveTextContent('3 s refresh');
+    expect(within(banner).getByRole('button', { name: /Symbol:\s*AAPL/ })).toBeInTheDocument();
+    expect(within(banner).getByRole('button', { name: /15 s refresh/ })).toHaveTextContent('15 s refresh');
     expect(within(banner).getByRole('button', { name: 'More' })).toBeInTheDocument();
     expect(within(banner).queryByRole('toolbar')).not.toBeInTheDocument();
     expect(screen.getByRole('toolbar', { name: 'Chart controls' })).toHaveAttribute('data-compact', 'true');
@@ -264,7 +264,7 @@ describe('AppShell on a phone', () => {
     const { user } = setup('phone');
     const nav = screen.getByRole('navigation', { name: 'Views' });
     await user.click(within(nav).getByRole('button', { name: 'Watchlist' }));
-    await user.click(screen.getByRole('button', { name: 'Chart ETHUSDT' }));
+    await user.click(screen.getByRole('button', { name: 'Chart MSFT' }));
     expect(useUiStore.getState().mobileView).toBe('chart');
 
     await user.click(within(nav).getByRole('button', { name: 'Details' }));

@@ -40,19 +40,19 @@ describe('useAlertsStore', () => {
   });
 
   it('adds alerts newest first and refuses unknown symbols and bad prices', () => {
-    expect(alerts().addAlert({ symbol: 'btcusdt', condition: 'crossing', price: 200 }).ok).toBe(true);
-    expect(alerts().addAlert({ symbol: 'ETHUSDT', condition: 'above', price: 400, message: '  breakout  ' }).ok).toBe(true);
+    expect(alerts().addAlert({ symbol: 'aapl', condition: 'crossing', price: 200 }).ok).toBe(true);
+    expect(alerts().addAlert({ symbol: 'MSFT', condition: 'above', price: 400, message: '  breakout  ' }).ok).toBe(true);
     expect(alerts().alerts.map((alert) => [alert.symbol, alert.message])).toEqual([
-      ['ETHUSDT', 'breakout'],
-      ['BTCUSDT', ''],
+      ['MSFT', 'breakout'],
+      ['AAPL', ''],
     ]);
     expect(alerts().addAlert({ symbol: 'NOPE', condition: 'crossing', price: 1 })).toMatchObject({ ok: false });
-    expect(alerts().addAlert({ symbol: 'BTCUSDT', condition: 'crossing', price: 0 })).toMatchObject({ ok: false, error: 'Enter a price above zero.' });
+    expect(alerts().addAlert({ symbol: 'AAPL', condition: 'crossing', price: 0 })).toMatchObject({ ok: false, error: 'Enter a price above zero.' });
     expect(selectActiveAlertCount(alerts())).toBe(2);
   });
 
   it('marks, re-arms, removes and clears alerts', () => {
-    const result = alerts().addAlert({ symbol: 'BTCUSDT', condition: 'crossing', price: 200, basePrice: 190 });
+    const result = alerts().addAlert({ symbol: 'AAPL', condition: 'crossing', price: 200, basePrice: 190 });
     if (!result.ok) throw new Error('not added');
     alerts().markTriggered(result.id, 201, 1000);
     expect(alerts().alerts[0]).toMatchObject({ status: 'triggered', triggeredAt: 1000, triggeredPrice: 201 });
@@ -65,21 +65,21 @@ describe('useAlertsStore', () => {
     alerts().clearTriggered();
     expect(alerts().alerts).toEqual([]);
 
-    const again = alerts().addAlert({ symbol: 'BTCUSDT', condition: 'crossing', price: 200 });
+    const again = alerts().addAlert({ symbol: 'AAPL', condition: 'crossing', price: 200 });
     if (!again.ok) throw new Error('not added');
     alerts().removeAlert(again.id);
     expect(alerts().alerts).toEqual([]);
   });
 
   it('caps the number of alerts', () => {
-    for (let i = 0; i < MAX_ALERTS; i++) alerts().addAlert({ symbol: 'BTCUSDT', condition: 'above', price: 100 + i });
-    expect(alerts().addAlert({ symbol: 'BTCUSDT', condition: 'above', price: 1 })).toMatchObject({ ok: false });
+    for (let i = 0; i < MAX_ALERTS; i++) alerts().addAlert({ symbol: 'AAPL', condition: 'above', price: 100 + i });
+    expect(alerts().addAlert({ symbol: 'AAPL', condition: 'above', price: 1 })).toMatchObject({ ok: false });
   });
 
   it('repairs persisted alerts', () => {
     const good: PriceAlert = {
       id: 'a1',
-      symbol: 'BTCUSDT',
+      symbol: 'AAPL',
       condition: 'crossing-up',
       price: 200,
       message: 'hi',
@@ -121,49 +121,49 @@ describe('startAlertMonitoring', () => {
   it('fires a crossing alert once when the quote crosses its level, and tells listeners', () => {
     const fired: [string, number][] = [];
     stops.push(onAlertTriggered((alert, price) => fired.push([alert.symbol, price])));
-    fakeMarket.setQuote('BTCUSDT', { price: 190 });
-    alerts().addAlert({ symbol: 'BTCUSDT', condition: 'crossing-up', price: 200, basePrice: 190 });
+    fakeMarket.setQuote('AAPL', { price: 190 });
+    alerts().addAlert({ symbol: 'AAPL', condition: 'crossing-up', price: 200, basePrice: 190 });
     stops.push(startAlertMonitoring());
 
-    fakeMarket.setQuote('BTCUSDT', { price: 195 });
+    fakeMarket.setQuote('AAPL', { price: 195 });
     tick();
     expect(alerts().alerts[0].status).toBe('active');
 
-    fakeMarket.setQuote('BTCUSDT', { price: 200.5 });
+    fakeMarket.setQuote('AAPL', { price: 200.5 });
     tick();
     expect(alerts().alerts[0]).toMatchObject({ status: 'triggered', triggeredPrice: 200.5 });
-    expect(fired).toEqual([['BTCUSDT', 200.5]]);
+    expect(fired).toEqual([['AAPL', 200.5]]);
 
     // Fired alerts stay fired.
-    fakeMarket.setQuote('BTCUSDT', { price: 190 });
+    fakeMarket.setQuote('AAPL', { price: 190 });
     tick();
-    fakeMarket.setQuote('BTCUSDT', { price: 205 });
+    fakeMarket.setQuote('AAPL', { price: 205 });
     tick();
     expect(fired).toHaveLength(1);
   });
 
   it('fires a level alert at start-up when the price is already past it', () => {
-    fakeMarket.setQuote('ETHUSDT', { price: 420 });
-    alerts().addAlert({ symbol: 'ETHUSDT', condition: 'above', price: 400 });
+    fakeMarket.setQuote('MSFT', { price: 420 });
+    alerts().addAlert({ symbol: 'MSFT', condition: 'above', price: 400 });
     stops.push(startAlertMonitoring());
     expect(alerts().alerts[0].status).toBe('triggered');
   });
 
   it('watches alerts added later and starts a re-armed alert from its new base price', () => {
-    fakeMarket.setQuote('SOLUSDT', { price: 100 });
+    fakeMarket.setQuote('NVDA', { price: 100 });
     stops.push(startAlertMonitoring());
-    const result = alerts().addAlert({ symbol: 'SOLUSDT', condition: 'crossing', price: 110, basePrice: 100 });
+    const result = alerts().addAlert({ symbol: 'NVDA', condition: 'crossing', price: 110, basePrice: 100 });
     if (!result.ok) throw new Error('not added');
 
-    fakeMarket.setQuote('SOLUSDT', { price: 111 });
+    fakeMarket.setQuote('NVDA', { price: 111 });
     tick();
     expect(alerts().alerts[0].status).toBe('triggered');
 
     alerts().rearmAlert(result.id, 111);
-    fakeMarket.setQuote('SOLUSDT', { price: 112 });
+    fakeMarket.setQuote('NVDA', { price: 112 });
     tick();
     expect(alerts().alerts[0].status).toBe('active');
-    fakeMarket.setQuote('SOLUSDT', { price: 109 });
+    fakeMarket.setQuote('NVDA', { price: 109 });
     tick();
     expect(alerts().alerts[0].status).toBe('triggered');
   });

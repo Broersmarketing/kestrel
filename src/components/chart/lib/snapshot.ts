@@ -17,7 +17,7 @@ function canvasesOf(host: HTMLElement): HTMLCanvasElement[] {
   return Array.from(host.querySelectorAll('canvas')).filter((canvas) => canvas.width > 0 && canvas.height > 0);
 }
 
-/** File name for a screenshot taken now, e.g. "BTCUSDT_1D_2026-12-14_0942.png". */
+/** File name for a screenshot taken now, e.g. "AAPL_1D_2026-12-14_0942.png". */
 export function snapshotFileName(symbol: string, interval: string, at: Date = new Date()): string {
   const pad = (value: number): string => String(value).padStart(2, '0');
   const stamp = `${at.getFullYear()}-${pad(at.getMonth() + 1)}-${pad(at.getDate())}_${pad(at.getHours())}${pad(at.getMinutes())}`;

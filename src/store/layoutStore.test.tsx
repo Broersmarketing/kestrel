@@ -59,8 +59,8 @@ afterEach(() => {
 
 describe('saving', () => {
   it('saves the current chart as a named, active layout', () => {
-    chart().setSymbol('ETHUSDT');
-    chart().setDrawings('ETHUSDT', [line('a')]);
+    chart().setSymbol('MSFT');
+    chart().setDrawings('MSFT', [line('a')]);
     const id = saveAs('  Swing  setup ');
     const saved = layouts().layouts[0];
     expect(saved).toMatchObject({
@@ -85,16 +85,16 @@ describe('saving', () => {
   });
 
   it('stores a deep copy that later chart edits cannot reach', () => {
-    chart().setDrawings('BTCUSDT', [line('a')]);
+    chart().setDrawings('AAPL', [line('a')]);
     saveAs('Mine');
     const snapshot = layouts().layouts[0].snapshot;
-    expect(snapshot.drawingsBySymbol.BTCUSDT).not.toBe(chart().drawingsBySymbol.BTCUSDT);
+    expect(snapshot.drawingsBySymbol.AAPL).not.toBe(chart().drawingsBySymbol.AAPL);
     expect(snapshot.indicators).not.toBe(chart().indicators);
     expect(snapshot.indicators[0]).not.toBe(chart().indicators[0]);
 
-    chart().updateDrawing('BTCUSDT', 'a', { lineWidth: 4 });
+    chart().updateDrawing('AAPL', 'a', { lineWidth: 4 });
     chart().updateIndicator(chart().indicators[0].id, { params: { period: 7 } });
-    expect(snapshot.drawingsBySymbol.BTCUSDT[0].lineWidth).toBe(2);
+    expect(snapshot.drawingsBySymbol.AAPL[0].lineWidth).toBe(2);
     expect(snapshot.indicators[0].params.period).toBe(20);
   });
 
@@ -137,27 +137,27 @@ describe('saving', () => {
 
 describe('loading', () => {
   it('round-trips a layout: save, change everything, load', () => {
-    chart().setSymbol('ETHUSDT');
+    chart().setSymbol('MSFT');
     chart().setInterval('4h');
     chart().setChartType('bars');
     chart().toggleVolume();
     chart().toggleMagnet();
     chart().toggleDrawingsVisible();
     chart().addIndicator('macd');
-    chart().setDrawings('ETHUSDT', [line('m1')]);
-    chart().setDrawings('SOLUSDT', [line('n1'), line('n2')]);
+    chart().setDrawings('MSFT', [line('m1')]);
+    chart().setDrawings('NVDA', [line('n1'), line('n2')]);
     const expected = captureSnapshot();
     const id = saveAs('Round trip');
 
-    chart().setSymbol('BTCUSDT');
+    chart().setSymbol('AAPL');
     chart().setInterval('1m');
     chart().setChartType('line');
     chart().toggleVolume();
     chart().toggleMagnet();
     chart().toggleDrawingsVisible();
     for (const instance of chart().indicators) chart().removeIndicator(instance.id);
-    chart().clearDrawings('SOLUSDT');
-    chart().setDrawings('BTCUSDT', [line('a1')]);
+    chart().clearDrawings('NVDA');
+    chart().setDrawings('AAPL', [line('a1')]);
     layouts().detachLayout();
 
     expect(layouts().loadLayout(id)).toEqual({ ok: true });
@@ -167,9 +167,9 @@ describe('loading', () => {
   });
 
   it('applies the snapshot in a single chart update and clears undo history', () => {
-    chart().setDrawings('BTCUSDT', [line('a')]);
+    chart().setDrawings('AAPL', [line('a')]);
     const id = saveAs('Mine');
-    chart().setDrawings('BTCUSDT', [line('a'), line('b')]);
+    chart().setDrawings('AAPL', [line('a'), line('b')]);
     expect(chart().canUndo).toBe(true);
 
     let updates = 0;
@@ -180,15 +180,15 @@ describe('loading', () => {
     unsubscribe();
     expect(updates).toBe(1);
     expect(chart().canUndo).toBe(false);
-    expect(chart().drawingsBySymbol.BTCUSDT).toHaveLength(1);
+    expect(chart().drawingsBySymbol.AAPL).toHaveLength(1);
   });
 
   it('gives the chart its own copy, so chart edits do not change the saved layout', () => {
-    chart().setDrawings('BTCUSDT', [line('a')]);
+    chart().setDrawings('AAPL', [line('a')]);
     const id = saveAs('Mine');
     layouts().loadLayout(id);
-    chart().updateDrawing('BTCUSDT', 'a', { color: '#e5645a' });
-    expect(layouts().layouts[0].snapshot.drawingsBySymbol.BTCUSDT[0].color).toBe('#4f8ff7');
+    chart().updateDrawing('AAPL', 'a', { color: '#e5645a' });
+    expect(layouts().layouts[0].snapshot.drawingsBySymbol.AAPL[0].color).toBe('#4f8ff7');
     expect(isLayoutDirty()).toBe(true);
   });
 
@@ -250,13 +250,13 @@ describe('dirty detection', () => {
   it('turns true for every layout-relevant change and false again when reverted', () => {
     saveAs('Mine');
     const edits: [string, () => void, () => void][] = [
-      ['symbol', () => chart().setSymbol('ETHUSDT'), () => chart().setSymbol('BTCUSDT')],
+      ['symbol', () => chart().setSymbol('MSFT'), () => chart().setSymbol('AAPL')],
       ['interval', () => chart().setInterval('1h'), () => chart().setInterval('1D')],
       ['chart type', () => chart().setChartType('line'), () => chart().setChartType('candles')],
       ['volume', () => chart().toggleVolume(), () => chart().toggleVolume()],
       ['magnet', () => chart().toggleMagnet(), () => chart().toggleMagnet()],
       ['drawing visibility', () => chart().toggleDrawingsVisible(), () => chart().toggleDrawingsVisible()],
-      ['drawings', () => chart().setDrawings('BTCUSDT', [line('a')]), () => chart().clearDrawings('BTCUSDT')],
+      ['drawings', () => chart().setDrawings('AAPL', [line('a')]), () => chart().clearDrawings('AAPL')],
       [
         'indicator parameters',
         () => chart().updateIndicator(chart().indicators[0].id, { params: { period: 9 } }),
@@ -272,7 +272,7 @@ describe('dirty detection', () => {
   });
 
   it('ignores state that is not part of a layout', () => {
-    chart().setDrawings('BTCUSDT', [line('a')]);
+    chart().setDrawings('AAPL', [line('a')]);
     saveAs('Mine');
     chart().setActiveTool('fib');
     chart().selectDrawing('a');
@@ -298,7 +298,7 @@ describe('dirty detection', () => {
   });
 
   it('compares structurally, not by reference or key order', () => {
-    chart().setDrawings('BTCUSDT', [line('a')]);
+    chart().setDrawings('AAPL', [line('a')]);
     const snapshot = captureSnapshot();
     const reordered = cloneJson(snapshot);
     reordered.indicators = reordered.indicators.map((instance) => ({
@@ -309,15 +309,15 @@ describe('dirty detection', () => {
       id: instance.id,
     }));
     expect(snapshotsEqual(snapshot, reordered)).toBe(true);
-    reordered.drawingsBySymbol.BTCUSDT[0].points[1].price += 1;
+    reordered.drawingsBySymbol.AAPL[0].points[1].price += 1;
     expect(snapshotsEqual(snapshot, reordered)).toBe(false);
   });
 
   it('does not report a saved layout as edited because a drawing sits at a price of negative zero', () => {
     // Rounding a small negative price to the tick grid yields -0, which JSON stores as 0.
     const level: Drawing = { id: 'zero', type: 'hline', points: [{ time: 1_000, price: -0 }], color: '#4f8ff7', lineWidth: 2, lineStyle: 'solid' };
-    chart().setDrawings('BTCUSDT', [level]);
-    expect(Object.is(chart().drawingsBySymbol.BTCUSDT[0].points[0].price, -0)).toBe(true);
+    chart().setDrawings('AAPL', [level]);
+    expect(Object.is(chart().drawingsBySymbol.AAPL[0].points[0].price, -0)).toBe(true);
     const id = saveAs('Zero line');
     expect(isLayoutDirty()).toBe(false);
     expect(snapshotsEqual(snapshotOfChart(), selectActiveLayout(layouts())!.snapshot)).toBe(true);
@@ -438,7 +438,7 @@ describe('sanitizeLayouts', () => {
     expect(result.layouts[0].snapshot).toEqual(snapshot);
     expect(result.layouts[1].id).not.toBe('a');
     expect(result.layouts[1]).toMatchObject({ createdAt: 0, updatedAt: 0 });
-    expect(result.layouts[1].snapshot).toMatchObject({ symbol: 'BTCUSDT', interval: '1W', chartType: 'candles', drawingsBySymbol: {} });
+    expect(result.layouts[1].snapshot).toMatchObject({ symbol: 'AAPL', interval: '1W', chartType: 'candles', drawingsBySymbol: {} });
     expect(result.activeLayoutId).toBeNull();
   });
 

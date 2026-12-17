@@ -31,6 +31,11 @@
   color: transparent;
 }
 
+/* Some company logos have a transparent background: they sit on white, as on their own sites. */
+.k-symbol-avatar[data-logo][data-kind='company'] {
+  background: #ffffff;
+}
+
 .k-symbol-avatar[data-logo] .k-symbol-avatar__logo {
   opacity: 1;
 }

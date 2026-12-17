@@ -126,7 +126,9 @@ function Kestrel() {
 /**
  * Root of Kestrel. Renders the page of the current address (the home page, the workspace at
  * '/charts', the account pages), or the UI kit gallery when the URL has `?gallery`.
- * Prices come from Binance, for its spot pairs and perpetuals. Each is labelled with its source and how fresh it is (see src/data/sources.ts).
+ * Prices come from Yahoo Finance (US markets streamed in real time while its stream delivers them,
+ * polled otherwise; exchanges abroad delayed) and from Binance for its spot pairs and perpetuals.
+ * Each is labelled with its source and how fresh it is (see src/data/sources.ts).
  */
 export function App() {
   return wantsGallery() ? <UiGallery /> : <Kestrel />;

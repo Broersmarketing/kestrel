@@ -54,7 +54,7 @@ async function open(path: string): Promise<ReturnType<typeof userEvent.setup>> {
 /** An account that has answered the questions, signed in in this browser. */
 async function signedIn(): Promise<void> {
   await signUp(ROBIN);
-  await saveProfile({ preferences: { theme: 'dark', palette: 'classic', markets: ['crypto', 'perps'], chart: { symbol: 'BTCUSDT', interval: '1D', chartType: 'candles' } } }, { apply: true });
+  await saveProfile({ preferences: { theme: 'dark', palette: 'classic', markets: ['stocks', 'forex'], chart: { symbol: 'AAPL', interval: '1D', chartType: 'candles' } } }, { apply: true });
 }
 
 const path = () => window.location.pathname;
@@ -77,20 +77,20 @@ describe('the home page', () => {
     const tape = screen.getByRole('region', { name: 'Prices right now' });
     // One copy of the tape is for people; the copy that closes the loop is hidden from them.
     expect(within(tape).getAllByRole('button').map((button) => button.textContent?.match(/^[A-Z-]+/)?.[0])).toContain('BTC-PERP');
-    expect(within(tape).getAllByRole('button', { name: /^BTCUSDT/ })).toHaveLength(1);
+    expect(within(tape).getAllByRole('button', { name: /^AAPL/ })).toHaveLength(1);
 
     expect(screen.getByRole('heading', { name: '5 chart types, 7 timeframes' })).toBeInTheDocument();
     await user.click(screen.getByRole('radio', { name: 'Candles' }));
     await user.click(screen.getByRole('radio', { name: '1 hour' }));
-    expect(screen.getByText(/Bitcoin.*1 hour bars/)).toBeInTheDocument();
+    expect(screen.getByText(/S&P 500.*1 hour bars/)).toBeInTheDocument();
 
     const pitch = screen.getByRole('region', { name: 'An account remembers how you like it' });
     await user.click(within(pitch).getByRole('radio', { name: 'Light' }));
     expect(useUiStore.getState().theme).toBe('light');
 
-    await user.click(within(tape).getByRole('button', { name: /^SOLUSDT/ }));
+    await user.click(within(tape).getByRole('button', { name: /^NVDA/ }));
     expect(path()).toBe('/charts');
-    expect(useChartStore.getState().symbol).toBe('SOLUSDT');
+    expect(useChartStore.getState().symbol).toBe('NVDA');
   });
 
   it('leaves the account offers out on a site without an account database', async () => {
@@ -110,14 +110,14 @@ describe('the home page', () => {
 
     const watchlist = screen.getByRole('region', { name: 'Watchlist' });
     expect(within(watchlist).getByRole('combobox', { name: 'Watchlist to show' })).toHaveTextContent(MY_MARKETS_LIST);
-    expect(within(watchlist).getByRole('button', { name: /DOGEUSDT/ })).toBeInTheDocument();
+    expect(within(watchlist).getByRole('button', { name: /EURUSD/ })).toBeInTheDocument();
 
     const followed = screen.getByRole('region', { name: 'Markets you follow' });
-    expect(within(followed).getAllByRole('listitem').map((item) => item.textContent)).toEqual(['Spot crypto', 'Crypto perpetuals']);
+    expect(within(followed).getAllByRole('listitem').map((item) => item.textContent)).toEqual(['US stocks', 'Forex']);
 
-    await user.click(within(watchlist).getByRole('button', { name: /ETHUSDT/ }));
+    await user.click(within(watchlist).getByRole('button', { name: /MSFT/ }));
     expect(path()).toBe('/charts');
-    expect(useChartStore.getState().symbol).toBe('ETHUSDT');
+    expect(useChartStore.getState().symbol).toBe('MSFT');
   });
 
   it('logs out from the menu under the name', async () => {
@@ -163,10 +163,10 @@ describe('signing up', () => {
 
     await user.click(screen.getByRole('radio', { name: 'Light' }));
     await user.click(screen.getByRole('radio', { name: /Colour-blind safe/ }));
-    await user.click(screen.getByRole('checkbox', { name: /Spot crypto/ }));
+    await user.click(screen.getByRole('checkbox', { name: /Forex/ }));
     await user.click(screen.getByRole('checkbox', { name: /Crypto perpetuals/ }));
     await user.click(screen.getByRole('radio', { name: '1 hour' }));
-    expect(screen.getByRole('complementary', { name: 'Preview of your starting chart' })).toHaveTextContent('BTCUSDT');
+    expect(screen.getByRole('complementary', { name: 'Preview of your starting chart' })).toHaveTextContent('AAPL');
 
     await user.click(screen.getByRole('button', { name: 'Save and open the charts' }));
     expect(await screen.findByRole('main', { name: 'Workspace' })).toBeInTheDocument();
@@ -175,13 +175,13 @@ describe('signing up', () => {
     expect(useAccountStore.getState().user?.preferences).toEqual({
       theme: 'light',
       palette: 'cb',
-      markets: ['crypto', 'perps'],
-      chart: { symbol: 'BTCUSDT', interval: '1h', chartType: 'candles' },
+      markets: ['forex', 'perps'],
+      chart: { symbol: 'AAPL', interval: '1h', chartType: 'candles' },
     });
     expect(useChartStore.getState().interval).toBe('1h');
     expect(useUiStore.getState()).toMatchObject({ theme: 'light', palette: 'cb' });
     const list = useWatchlistStore.getState().lists.find((entry) => entry.name === MY_MARKETS_LIST);
-    expect(list?.symbols).toEqual(expect.arrayContaining(['DOGEUSDT', 'BTC-PERP']));
+    expect(list?.symbols).toEqual(expect.arrayContaining(['EURUSD', 'BTC-PERP']));
   });
 
   it('says so under the email field when the address already has an account', async () => {
@@ -455,12 +455,12 @@ describe('preferences and account', () => {
     const user = await open('/account');
     const save = screen.getByRole('button', { name: 'Save markets and chart' });
     expect(save).toBeDisabled();
-    await user.click(screen.getByRole('checkbox', { name: /Crypto perpetuals/ }));
+    await user.click(screen.getByRole('checkbox', { name: /Indices/ }));
     await user.click(screen.getByRole('radio', { name: '15 minutes' }));
     expect(screen.getByText('Not saved yet')).toBeInTheDocument();
     await user.click(save);
     expect(await screen.findByText('Preferences saved')).toBeInTheDocument();
-    expect(useAccountStore.getState().user?.preferences).toMatchObject({ markets: ['crypto'], chart: { interval: '15m' } });
+    expect(useAccountStore.getState().user?.preferences).toMatchObject({ markets: ['stocks', 'indices', 'forex'], chart: { interval: '15m' } });
     expect(useChartStore.getState().interval).toBe('15m');
     expect(screen.queryByText('Not saved yet')).not.toBeInTheDocument();
   });

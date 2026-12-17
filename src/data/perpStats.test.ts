@@ -96,7 +96,7 @@ describe('getPerpMarketStats', () => {
 
   it('answers null for anything that is not a perpetual, without a request, and throws for unknown symbols', async () => {
     expect(getPerpMarketStats('BTCUSDT')).toBeNull();
-    expect(getPerpMarketStats('ETHUSDT')).toBeNull();
+    expect(getPerpMarketStats('AAPL')).toBeNull();
     await poll();
     expect(fake.requests).toEqual([]);
     expect(() => getPerpMarketStats('NOPE')).toThrow(/NOPE/);

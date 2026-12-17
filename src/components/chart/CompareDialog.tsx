@@ -130,7 +130,7 @@ export function CompareDialog() {
           onSelect={onSelect}
           renderAction={(info) => <CompareToggle symbol={info.symbol} onToggle={toggle} />}
           label="Search symbols to compare"
-          placeholder="Ticker or name, for example ethereum or SOLUSDT"
+          placeholder="Ticker or name, for example SPY or bitcoin"
         />
       </div>
     </Dialog>

@@ -750,7 +750,7 @@ describe('chart engine: robustness', () => {
     ['two bars', makeCandles(2), META],
     ['flat prices', makeCandles(200).map((c) => ({ ...c, open: 50, high: 50, low: 50, close: 50, volume: 0 })), META],
     ['all-zero prices', makeCandles(50).map((c) => ({ ...c, open: 0, high: 0, low: 0, close: 0 })), META],
-    ['very large prices', makeCandles(300, { price: 100_000 }), { ...META, symbol: 'BTCUSD' }],
+    ['very large prices', makeCandles(300, { price: 100_000 }), { ...META, symbol: 'BTCUSDT' }],
     [
       'very small prices',
       makeCandles(300).map((c) => ({

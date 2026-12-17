@@ -8,8 +8,8 @@ const precisionOf = (symbol: string): number | undefined =>
   FAKE_SYMBOLS.find((entry) => entry.symbol === symbol)?.qtyPrecision;
 
 const account = { startingCash: 100_000, cash: 100_000, realizedPnl: 0 };
-const order = (id: string) => ({ id, symbol: 'BTCUSDT', side: 'buy', type: 'market', qty: 1, status: 'cancelled', createdAt: 1, updatedAt: 1 });
-const fill = (id: string) => ({ id, orderId: 'ord-1', symbol: 'BTCUSDT', side: 'buy', qty: 1, price: 10, time: 1, realizedPnl: 0 });
+const order = (id: string) => ({ id, symbol: 'AAPL', side: 'buy', type: 'market', qty: 1, status: 'cancelled', createdAt: 1, updatedAt: 1 });
+const fill = (id: string) => ({ id, orderId: 'ord-1', symbol: 'AAPL', side: 'buy', qty: 1, price: 10, time: 1, realizedPnl: 0 });
 
 describe('sanitizeTradingState: id counter', () => {
   it('continues after the largest id suffix in use', () => {
@@ -33,8 +33,8 @@ describe('sanitizeTradingState: id counter', () => {
     for (let i = 0; i < 6; i += 1) {
       const placed = placeOrder(
         current,
-        { symbol: 'BTCUSDT', side: 'buy', type: 'market', qty: 1 },
-        { symbol: FAKE_SYMBOLS[0], quotes: { BTCUSDT: makeQuote('BTCUSDT') }, now: 10 + i },
+        { symbol: 'AAPL', side: 'buy', type: 'market', qty: 1 },
+        { symbol: FAKE_SYMBOLS[0], quotes: { AAPL: makeQuote('AAPL') }, now: 10 + i },
       );
       if (!placed.ok) throw new Error(placed.message);
       issued.push(placed.order.id, ...placed.fills.map((entry) => entry.id));

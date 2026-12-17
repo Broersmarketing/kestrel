@@ -121,7 +121,7 @@ describe('ChartToolbar', () => {
     const redo = within(toolbar()).getByRole('button', { name: 'Redo drawing change' });
 
     act(() => {
-      store().setDrawings('BTCUSDT', [LEVEL]);
+      store().setDrawings('AAPL', [LEVEL]);
     });
     expect(undo).toBeEnabled();
     expect(redo).toBeDisabled();
@@ -161,14 +161,14 @@ describe('ChartToolbar', () => {
     expect(useUiStore.getState().compareOpen).toBe(true);
 
     act(() => {
-      useAlertsStore.getState().addAlert({ symbol: 'BTCUSDT', condition: 'crossing', price: 100 });
+      useAlertsStore.getState().addAlert({ symbol: 'AAPL', condition: 'crossing', price: 100 });
     });
     await user.click(within(toolbar()).getByRole('button', { name: 'Alert, 1 active' }));
     expect(useUiStore.getState().alertsOpen).toBe(true);
     expect(useUiStore.getState().compareOpen).toBe(false);
 
     act(() => {
-      useChartPrefsStore.getState().addCompareSymbol('ETHUSDT');
+      useChartPrefsStore.getState().addCompareSymbol('MSFT');
     });
     expect(within(toolbar()).getByRole('button', { name: 'Compare symbols, 1 added' })).toBeInTheDocument();
   });

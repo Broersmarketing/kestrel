@@ -8,6 +8,12 @@
 .k-source-logo > svg {
   display: block;
 }
+.k-source-logo__tile--yahoo {
+  fill: #6001d2;
+}
+.k-source-logo__glyph--yahoo {
+  fill: #ffffff;
+}
 .k-source-logo__tile--binance {
   fill: #1e2026;
 }

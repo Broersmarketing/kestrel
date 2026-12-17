@@ -81,7 +81,7 @@ function SourceNotice() {
           <span key={source.id}>
             {index > 0 ? ' · ' : ''}
             <strong>{source.name}</strong>{' '}
-            {source.kind === 'live' ? 'real-time stream' : `polled every ${Math.round(source.refreshMs / 1000)} s`}
+            {source.kind === 'live' ? 'real-time stream' : `${source.kind === 'delayed' ? 'delayed, ' : ''}polled every ${Math.round(source.refreshMs / 1000)} s`}
           </span>
         ))}
         {anyLive ? '' : ' – not real-time'}

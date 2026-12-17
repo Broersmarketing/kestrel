@@ -4,11 +4,9 @@ import userEvent from '@testing-library/user-event';
 import type { ChartIndicator, ChartSeriesMeta, CrosshairState, PriceLine } from '../../chart';
 import type { Drawing } from '../../chart/drawings/types';
 import { DRAWING_TOOL_META } from '../../chart/drawings/types';
-import { formatPrice } from '../../lib/format';
 import { NOW_OPEN, fakeCandles, installFakeSources, loadFakeQuotes } from '../../data/testing';
 import type { FakeSources } from '../../data/testing';
 import { resetChartStore, resetToolsStore, resetTradingStore, resetUiStore, selectDrawings, useChartStore, useToolsStore, useTradingStore } from '../../store';
-import { INTERVAL_MS } from '../../types';
 import type { Candle, Interval } from '../../types';
 import { Toaster, dismissToast } from '../../ui';
 import { ChartArea } from './ChartArea';
@@ -21,7 +19,7 @@ type FetchCandles = (typeof import('../../data'))['fetchCandles'];
 
 /**
  * Lets a test replace `fetchCandles` and see how it was called; everything else is the real data
- * layer, connected to the fake Binance source instead of the network.
+ * layer, connected to the fake Yahoo source instead of the network.
  */
 const data = vi.hoisted(() => ({
   fetch: null as FetchCandles | null,
@@ -150,9 +148,9 @@ describe('ChartArea: engine lifecycle', () => {
     const chart = currentFakeChart();
     expect(chart.options).toMatchObject({ chartType: 'line', showVolume: true, magnet: false });
     expect(chart.container).toHaveClass('k-chart-stage__canvas');
-    expect(screen.getByRole('application')).toHaveAttribute('aria-label', 'BTCUSDT price chart, 1 day bars, data refreshed every 3 seconds');
+    expect(screen.getByRole('application')).toHaveAttribute('aria-label', 'AAPL price chart, 1 day bars, data refreshed every 15 seconds');
     expect(screen.getByRole('region', { name: 'Chart' })).toBeInTheDocument();
-    expect(screen.getByRole('heading', { level: 2, name: 'BTCUSDT chart, 1 day bars' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 2, name: 'AAPL chart, 1 day bars' })).toBeInTheDocument();
     expect(chart.listenerCount('needHistory')).toBe(1);
 
     unmount();
@@ -196,17 +194,17 @@ describe('ChartArea: data', () => {
     const chart = await renderLoaded();
 
     const [candles, meta] = dataLoads(chart)[0];
-    expect(meta).toEqual({ symbol: 'BTCUSDT', interval: '1D', pricePrecision: 2, minTick: 0.01 });
+    expect(meta).toEqual({ symbol: 'AAPL', interval: '1D', pricePrecision: 2, minTick: 0.01 });
     expect(candles.length).toBeGreaterThan(100);
-    expect(candles).toEqual(bars('BTCUSDT', '1D', candles.length));
-    expect(data.calls).toEqual([{ symbol: 'BTCUSDT', interval: '1D', before: undefined, count: 600 }]);
+    expect(candles).toEqual(bars('AAPL', '1D', candles.length));
+    expect(data.calls).toEqual([{ symbol: 'AAPL', interval: '1D', before: undefined, count: 600 }]);
 
     // The legend shows the newest bar and the data-source label is next to it.
     const legend = screen.getByRole('group', { name: 'Chart legend' });
     const last = candles[candles.length - 1];
-    expect(within(legend).getByText('BTCUSDT')).toBeInTheDocument();
-    expect(within(legend).getByText(formatPrice(last.close))).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Binance Spot · 3 s refresh' })).toBeInTheDocument();
+    expect(within(legend).getByText('AAPL')).toBeInTheDocument();
+    expect(within(legend).getByText(last.close.toFixed(2))).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Yahoo Finance · 15 s refresh' })).toBeInTheDocument();
     expect(screen.queryByRole('status', { name: /loading/i })).not.toBeInTheDocument();
   });
 
@@ -216,13 +214,13 @@ describe('ChartArea: data', () => {
     renderChart();
     await flush();
 
-    expect(screen.getByText('Loading BTCUSDT 1 day bars…')).toBeInTheDocument();
+    expect(screen.getByText('Loading AAPL 1 day bars…')).toBeInTheDocument();
     expect(screen.queryByRole('group', { name: 'Zoom and view' })).not.toBeInTheDocument();
     expect(dataLoads(currentFakeChart())).toHaveLength(0);
 
-    pending.resolve(bars('BTCUSDT', '1D', 600));
+    pending.resolve(bars('AAPL', '1D', 600));
     await flush();
-    expect(screen.queryByText('Loading BTCUSDT 1 day bars…')).not.toBeInTheDocument();
+    expect(screen.queryByText('Loading AAPL 1 day bars…')).not.toBeInTheDocument();
     expect(dataLoads(currentFakeChart())).toHaveLength(1);
     expect(screen.getByRole('group', { name: 'Zoom and view' })).toBeInTheDocument();
   });
@@ -233,16 +231,16 @@ describe('ChartArea: data', () => {
     renderChart();
     await flush();
 
-    expect(screen.getByText('BTCUSDT could not be loaded')).toBeInTheDocument();
+    expect(screen.getByText('AAPL could not be loaded')).toBeInTheDocument();
     // The technical message is replaced by a plain one that names the source.
-    expect(screen.getByText('Binance Spot could not be reached. Check your connection, then try again.')).toBeInTheDocument();
+    expect(screen.getByText('Yahoo Finance could not be reached. Check your connection, then try again.')).toBeInTheDocument();
     expect(screen.queryByText('socket hang up')).not.toBeInTheDocument();
     expect(dataLoads(currentFakeChart())).toHaveLength(0);
 
     data.fetch = null;
     await user.click(screen.getByRole('button', { name: 'Retry' }));
     await flush();
-    expect(screen.queryByText('BTCUSDT could not be loaded')).not.toBeInTheDocument();
+    expect(screen.queryByText('AAPL could not be loaded')).not.toBeInTheDocument();
     expect(dataLoads(currentFakeChart())).toHaveLength(1);
     expect(data.calls).toHaveLength(2);
   });
@@ -250,35 +248,35 @@ describe('ChartArea: data', () => {
   it('explains an empty series and offers a way out', async () => {
     const user = userEvent.setup();
     store().setInterval('1m');
-    data.fetch = (_symbol, interval) => Promise.resolve(interval === '1m' ? [] : bars('BTCUSDT', interval, 600));
+    data.fetch = (_symbol, interval) => Promise.resolve(interval === '1m' ? [] : bars('AAPL', interval, 600));
     renderChart();
     await flush();
 
-    expect(screen.getByText('No 1 minute bars for BTCUSDT')).toBeInTheDocument();
+    expect(screen.getByText('No 1 minute bars for AAPL')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Reload' })).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Show 1 day bars' }));
     await flush();
     expect(store().interval).toBe('1D');
-    expect(screen.queryByText('No 1 minute bars for BTCUSDT')).not.toBeInTheDocument();
+    expect(screen.queryByText('No 1 minute bars for AAPL')).not.toBeInTheDocument();
     expect(dataLoads(currentFakeChart())).toHaveLength(1);
   });
 
   it('clears the chart at once on a symbol change and ignores the slower, older response', async () => {
     const slow = deferred<Candle[]>();
-    data.fetch = (symbol, interval) => (symbol === 'BTCUSDT' ? slow.promise : Promise.resolve(bars(symbol, interval, 600)));
+    data.fetch = (symbol, interval) => (symbol === 'AAPL' ? slow.promise : Promise.resolve(bars(symbol, interval, 600)));
     renderChart();
     await flush();
     const chart = currentFakeChart();
 
-    emit(() => store().setSymbol('ETHUSDT'));
+    emit(() => store().setSymbol('MSFT'));
     await flush();
-    expect(dataLoads(chart).map(([, meta]) => meta.symbol)).toEqual(['ETHUSDT']);
+    expect(dataLoads(chart).map(([, meta]) => meta.symbol)).toEqual(['MSFT']);
 
-    slow.resolve(bars('BTCUSDT', '1D', 600));
+    slow.resolve(bars('AAPL', '1D', 600));
     await flush();
-    expect(dataLoads(chart).map(([, meta]) => meta.symbol)).toEqual(['ETHUSDT']);
-    expect(screen.getByRole('application')).toHaveAttribute('aria-label', 'ETHUSDT price chart, 1 day bars, data refreshed every 3 seconds');
-    expect(within(screen.getByRole('group', { name: 'Chart legend' })).getByText('ETHUSDT')).toBeInTheDocument();
+    expect(dataLoads(chart).map(([, meta]) => meta.symbol)).toEqual(['MSFT']);
+    expect(screen.getByRole('application')).toHaveAttribute('aria-label', 'MSFT price chart, 1 day bars, data refreshed every 15 seconds');
+    expect(within(screen.getByRole('group', { name: 'Chart legend' })).getByText('MSFT')).toBeInTheDocument();
   });
 
   it('empties the engine before the bars of a new symbol arrive', async () => {
@@ -287,12 +285,12 @@ describe('ChartArea: data', () => {
     data.fetch = () => pending.promise;
     chart.clearCalls();
 
-    emit(() => store().setSymbol('SOLUSDT'));
+    emit(() => store().setSymbol('NVDA'));
     await flush();
-    expect(chart.callsTo('setData')).toEqual([[[], expect.objectContaining({ symbol: 'SOLUSDT' })]]);
-    expect(screen.getByText('Loading SOLUSDT 1 day bars…')).toBeInTheDocument();
+    expect(chart.callsTo('setData')).toEqual([[[], expect.objectContaining({ symbol: 'NVDA' })]]);
+    expect(screen.getByText('Loading NVDA 1 day bars…')).toBeInTheDocument();
 
-    pending.resolve(bars('SOLUSDT', '1D', 600));
+    pending.resolve(bars('NVDA', '1D', 600));
     await flush();
     expect(dataLoads(chart)).toHaveLength(1);
   });
@@ -308,14 +306,13 @@ describe('ChartArea: data', () => {
     expect(chart.callsTo('setData')).toHaveLength(0);
     expect(document.querySelector('.k-chart-stage')).toHaveAttribute('data-dimmed');
 
-    pending.resolve(bars('BTCUSDT', '1h', 600));
+    pending.resolve(bars('AAPL', '1h', 600));
     await flush();
     expect(dataLoads(chart).map(([, meta]) => meta.interval)).toEqual(['1h']);
     expect(document.querySelector('.k-chart-stage')).not.toHaveAttribute('data-dimmed');
   });
 
   it('prepends older bars when the engine asks for history and reports when it is exhausted', async () => {
-    store().setInterval('1h');
     const chart = await renderLoaded();
     const loaded = dataLoads(chart)[0][0];
     const oldest = loaded[0].time;
@@ -325,7 +322,7 @@ describe('ChartArea: data', () => {
     expect(screen.getByText('Loading earlier bars')).toBeInTheDocument();
     await flush();
 
-    expect(data.calls[1]).toEqual({ symbol: 'BTCUSDT', interval: '1h', before: oldest, count: HISTORY_PAGE_SIZE });
+    expect(data.calls[1]).toEqual({ symbol: 'AAPL', interval: '1D', before: oldest, count: HISTORY_PAGE_SIZE });
     const [page] = chart.callsTo('prependData')[0] as [Candle[]];
     expect(page).toHaveLength(HISTORY_PAGE_SIZE);
     expect(page[page.length - 1].time).toBeLessThan(oldest);
@@ -354,12 +351,12 @@ describe('ChartArea: data', () => {
     emit(() => chart.emit('needHistory', oldest));
     expect(data.calls.filter((call) => call.before !== undefined)).toHaveLength(1);
 
-    emit(() => store().setSymbol('ETHUSDT'));
+    emit(() => store().setSymbol('MSFT'));
     await flush();
-    page.resolve(bars('BTCUSDT', '1D', 600, oldest));
+    page.resolve(bars('AAPL', '1D', 600, oldest));
     await flush();
     expect(chart.callsTo('prependData')).toHaveLength(0);
-    expect(dataLoads(chart)[dataLoads(chart).length - 1][1].symbol).toBe('ETHUSDT');
+    expect(dataLoads(chart)[dataLoads(chart).length - 1][1].symbol).toBe('MSFT');
   });
 
   it('tells the user when earlier bars fail to load and lets the engine ask again', async () => {
@@ -415,12 +412,6 @@ describe('ChartArea: range presets', () => {
   it('fetches the older bars first when "All" is asked for on a partly loaded series', async () => {
     const user = userEvent.setup();
     store().setInterval('1W');
-    // A long weekly history (the fake source's own is shorter than one page): a full first page,
-    // then a short older one, which means there is nothing before it.
-    const [newest] = bars('BTCUSDT', '1W', 1);
-    const weeks = (count: number, before: number): Candle[] => Array.from({ length: count }, (_, i) => ({ ...newest, time: before - (count - i) * INTERVAL_MS['1W'] }));
-    data.fetch = (_symbol, _interval, req) =>
-      Promise.resolve(req?.before === undefined ? weeks(600, newest.time + INTERVAL_MS['1W']) : weeks(100, req.before));
     const chart = await renderLoaded();
     const loaded = dataLoads(chart)[0][0];
     expect(loaded).toHaveLength(600);
@@ -542,7 +533,6 @@ describe('ChartArea: indicators', () => {
   });
 
   it('recomputes indicators when a new price or a history page changes the bars', async () => {
-    store().setInterval('1h');
     const chart = await renderLoaded();
     const before = sent(chart)[0].result.plots[0].values.length;
 
@@ -557,7 +547,7 @@ describe('ChartArea: indicators', () => {
     const legend = screen.getByRole('group', { name: 'Chart legend' });
     const ema20 = sent(chart)[0];
     const latest = ema20.result.plots[0].values[candles.length - 1] as number;
-    expect(within(legend).getByText(formatPrice(latest))).toBeInTheDocument();
+    expect(within(legend).getByText(latest.toFixed(2))).toBeInTheDocument();
 
     const state: CrosshairState = {
       index: 10,
@@ -570,12 +560,12 @@ describe('ChartArea: indicators', () => {
     for (const text of ['111.11', '133.33', '99.99', '122.22', '77.77']) {
       expect(within(legend).getByText(text)).toBeInTheDocument();
     }
-    expect(within(legend).queryByText(formatPrice(latest))).not.toBeInTheDocument();
+    expect(within(legend).queryByText(latest.toFixed(2))).not.toBeInTheDocument();
     // Direction is spelled out by the change component, not by colour alone.
     expect(legend.querySelector('.k-change')).toHaveAttribute('data-direction', 'up');
 
     emit(() => chart.emit('crosshair', null));
-    expect(within(legend).getByText(formatPrice(latest))).toBeInTheDocument();
+    expect(within(legend).getByText(latest.toFixed(2))).toBeInTheDocument();
     expect(within(legend).queryByText('111.11')).not.toBeInTheDocument();
   });
 });
@@ -675,7 +665,7 @@ describe('ChartArea: drawings', () => {
     expect(screen.getByRole('toolbar', { name: 'Selected drawing: Trend line' })).toBeInTheDocument();
 
     await user.click(within(rail()).getByRole('button', { name: 'Drawings list' }));
-    const list = await screen.findByRole('dialog', { name: 'Drawings on BTCUSDT' });
+    const list = await screen.findByRole('dialog', { name: 'Drawings on AAPL' });
     expect(within(list).getAllByRole('listitem')).toHaveLength(1);
     await user.click(within(list).getByRole('button', { name: /^Delete / }));
     expect(selectDrawings(store())).toEqual([]);
@@ -735,7 +725,7 @@ describe('ChartArea: drawings', () => {
     const third = trendline('d3', dataLoads(chart)[0][0]);
     emit(() => chart.emit('drawingsChange', [first, second, third], { kind: 'add', id: 'd3' }));
 
-    act(() => store().updateDrawing('BTCUSDT', 'd2', { hidden: true }));
+    act(() => store().updateDrawing('AAPL', 'd2', { hidden: true }));
     const hidden = selectDrawings(store())[1];
     expect(chart.lastCall('setDrawings')).toEqual([[first, third]]);
 
@@ -744,12 +734,12 @@ describe('ChartArea: drawings', () => {
     expect(selectDrawings(store())).toEqual([first, hidden]);
 
     // Limited to another interval: left out here too.
-    act(() => store().updateDrawing('BTCUSDT', 'd1', { intervals: store().interval === '5m' ? ['1D'] : ['5m'] }));
+    act(() => store().updateDrawing('AAPL', 'd1', { intervals: store().interval === '5m' ? ['1D'] : ['5m'] }));
     expect(chart.lastCall('setDrawings')).toEqual([[]]);
 
     // The drawings list still has both, and shows the hidden one again.
     await user.click(within(rail()).getByRole('button', { name: 'Drawings list' }));
-    const list = await screen.findByRole('dialog', { name: 'Drawings on BTCUSDT' });
+    const list = await screen.findByRole('dialog', { name: 'Drawings on AAPL' });
     expect(within(list).getAllByRole('listitem')).toHaveLength(2);
     await user.click(within(list).getAllByRole('button', { name: /^Hide / })[1]);
     expect(selectDrawings(store())[1]).not.toHaveProperty('hidden');
@@ -787,8 +777,8 @@ describe('ChartArea: drawings', () => {
     emit(() => chart.emit('drawingsChange', [trendline('d1', candles)], { kind: 'add', id: 'd1' }));
     emit(() => chart.emit('drawingsChange', [trendline('d1', candles), trendline('d2', candles)], { kind: 'add', id: 'd2' }));
 
-    await user.click(within(rail()).getByRole('button', { name: 'Remove all drawings on BTCUSDT' }));
-    const confirm = screen.getByRole('dialog', { name: 'Remove all drawings on BTCUSDT?' });
+    await user.click(within(rail()).getByRole('button', { name: 'Remove all drawings on AAPL' }));
+    const confirm = screen.getByRole('dialog', { name: 'Remove all drawings on AAPL?' });
     await user.click(within(confirm).getByRole('button', { name: 'Remove all' }));
     expect(selectDrawings(store())).toEqual([]);
 
@@ -913,7 +903,7 @@ describe('ChartArea: trading overlay and view controls', () => {
   const lines = (chart: FakeChart): PriceLine[] => (chart.lastCall('setPriceLines') as [PriceLine[]])[0];
 
   it('draws the open position and working orders of the charted symbol as price lines', async () => {
-    await loadFakeQuotes(['BTCUSDT', 'ETHUSDT']);
+    await loadFakeQuotes(['AAPL', 'MSFT']);
     const chart = await renderLoaded();
     expect(lines(chart)).toEqual([]);
     const last = dataLoads(chart)[0][0].slice(-1)[0].close;
@@ -921,29 +911,29 @@ describe('ChartArea: trading overlay and view controls', () => {
 
     let outcome = { ok: false } as { ok: boolean };
     emit(() => {
-      outcome = useTradingStore.getState().placeOrder({ symbol: 'BTCUSDT', side: 'buy', type: 'limit', qty: 0.1, limitPrice: limit });
+      outcome = useTradingStore.getState().placeOrder({ symbol: 'AAPL', side: 'buy', type: 'limit', qty: 5, limitPrice: limit });
     });
     expect(outcome.ok).toBe(true);
     expect(lines(chart)).toEqual([
-      { id: expect.stringMatching(/^order:/), price: limit, color: expect.any(String), label: 'Buy limit 0.1', lineStyle: 'dashed' },
+      { id: expect.stringMatching(/^order:/), price: limit, color: expect.any(String), label: 'Buy limit 5', lineStyle: 'dashed' },
     ]);
 
     emit(() => {
-      outcome = useTradingStore.getState().placeOrder({ symbol: 'BTCUSDT', side: 'buy', type: 'market', qty: 0.2 });
+      outcome = useTradingStore.getState().placeOrder({ symbol: 'AAPL', side: 'buy', type: 'market', qty: 10 });
     });
     expect(outcome.ok).toBe(true);
-    const position = useTradingStore.getState().positions.BTCUSDT;
+    const position = useTradingStore.getState().positions.AAPL;
     expect(lines(chart)[0]).toEqual({
-      id: 'position:BTCUSDT',
+      id: 'position:AAPL',
       price: position.avgPrice,
       color: expect.any(String),
-      label: `Long 0.2 @ ${formatPrice(position.avgPrice)}`,
+      label: `Long 10 @ ${position.avgPrice.toFixed(2)}`,
       lineStyle: 'solid',
     });
     expect(lines(chart)).toHaveLength(2);
 
     // Lines belong to the charted symbol only.
-    emit(() => store().setSymbol('ETHUSDT'));
+    emit(() => store().setSymbol('MSFT'));
     await flush();
     expect(lines(chart)).toEqual([]);
   });
@@ -1000,11 +990,14 @@ describe('ChartArea: trading overlay and view controls', () => {
     expect(screen.queryByRole('button', { name: 'Latest' })).not.toBeInTheDocument();
   });
 
-  it('names the data source in the footer, which explains it', async () => {
+  it('says whether the market is open and names the data source', async () => {
     const user = userEvent.setup();
     await renderLoaded();
     const footer = screen.getByRole('contentinfo');
-    await user.click(within(footer).getByRole('button', { name: 'Binance Spot · 3 s refresh' }));
+    expect(within(footer).getByText('Open')).toBeInTheDocument();
+    expect(within(footer).getByText(/closes in/)).toBeInTheDocument();
+
+    await user.click(within(footer).getByRole('button', { name: 'Yahoo Finance · 15 s refresh' }));
     expect(await screen.findByRole('dialog', { name: 'About the data' })).toBeInTheDocument();
   });
 });
@@ -1038,7 +1031,7 @@ describe('ChartArea: following the data source', () => {
     expect(updates.every((candle) => candle.time === last.time)).toBe(true);
     const newest = updates[updates.length - 1];
     expect(newest).not.toEqual(last);
-    expect(within(screen.getByRole('group', { name: 'Chart legend' })).getByText(formatPrice(newest.close))).toBeInTheDocument();
+    expect(within(screen.getByRole('group', { name: 'Chart legend' })).getByText(newest.close.toFixed(2))).toBeInTheDocument();
     // Indicators follow the tick: the engine gets values for the changed bar.
     const indicators = (chart.lastCall('setIndicators') as [ChartIndicator[]])[0];
     expect(indicators[0].result.plots[0].values).toHaveLength(loaded.length);
@@ -1059,10 +1052,37 @@ describe('ChartArea: following the data source', () => {
     expect(times).toEqual([last.time, last.time + 60_000]);
     // The bar that finished was sent once more with its final values before the new one.
     const finalOfLast = updates.filter((candle) => candle.time === last.time).pop();
-    expect(finalOfLast).toEqual(fakeCandles('BTCUSDT', '1m', 2)[0]);
+    expect(finalOfLast).toEqual(fakeCandles('AAPL', '1m', 2)[0]);
     expect(dataLoads(chart)).toHaveLength(1);
     const indicators = (chart.lastCall('setIndicators') as [ChartIndicator[]])[0];
     expect(indicators[0].result.plots[0].values).toHaveLength(loaded.length + 1);
+  });
+
+  it('loads the bars again when a listing abroad turns out to have other decimals than it was drawn with', async () => {
+    const { adoptSymbol, searchWorldwide } = await import('../../data');
+    await searchWorldwide('toyota');
+    // The check of its decimals fails, and the chart is opened within the minute before the next one.
+    source.failWith('network', 'yahoo');
+    await adoptSymbol('7203.T');
+    source.failWith(null);
+    store().setSymbol('7203.T');
+    renderChart();
+    await flush();
+    const chart = currentFakeChart();
+    expect(dataLoads(chart)).toHaveLength(1);
+    expect(dataLoads(chart)[0][1]).toMatchObject({ symbol: '7203.T', pricePrecision: 2 });
+
+    // Picked again: Yahoo Finance now says one decimal. The data layer lets the bars go, and the chart follows.
+    await act(async () => {
+      await adoptSymbol('7203.T');
+    });
+    await advance(4_000);
+    const loads = dataLoads(chart);
+    expect(loads).toHaveLength(2);
+    expect(loads[1][1]).toMatchObject({ symbol: '7203.T', pricePrecision: 1, minTick: 0.1 });
+    expect(loads[1][0]).toHaveLength(loads[0][0].length);
+    for (const candle of loads[1][0]) expect(Math.round(candle.close * 10) / 10).toBe(candle.close);
+    expect(screen.queryByRole('button', { name: /retry/i })).not.toBeInTheDocument();
   });
 
   it('ignores new prices while another series is loading', async () => {

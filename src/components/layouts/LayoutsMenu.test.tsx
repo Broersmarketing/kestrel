@@ -57,7 +57,7 @@ describe('LayoutsMenu', () => {
     await user.click(screen.getByRole('menuitem', { name: 'Save layout' }));
     const dialog = screen.getByRole('dialog', { name: 'Save layout as' });
     const field = within(dialog).getByRole('textbox', { name: 'Layout name' });
-    expect(field).toHaveValue('BTCUSDT 1D');
+    expect(field).toHaveValue('AAPL 1D');
     expect(field).toHaveFocus();
     expect(dialog).toHaveTextContent('symbol, interval, chart type, indicators and drawings');
   });
@@ -110,7 +110,7 @@ describe('LayoutsMenu', () => {
     await saveAs(user, 'Daily');
     act(() => {
       chart().setInterval('5m');
-      chart().setSymbol('ETHUSDT');
+      chart().setSymbol('MSFT');
     });
     await saveAs(user, 'Scalp');
     expect(trigger()).toHaveTextContent('Scalp');
@@ -121,7 +121,7 @@ describe('LayoutsMenu', () => {
     expect(screen.getByRole('menuitemradio', { name: 'Scalp' })).toHaveAttribute('aria-checked', 'true');
     await user.click(daily);
 
-    expect(chart().symbol).toBe('BTCUSDT');
+    expect(chart().symbol).toBe('AAPL');
     expect(chart().interval).toBe('1D');
     expect(trigger()).toHaveTextContent('Daily');
     expect(screen.getByText('Layout “Daily” loaded')).toBeInTheDocument();
@@ -189,16 +189,16 @@ describe('Manage layouts dialog', () => {
   it('lists layouts with symbol, interval and save time, and renames with inline validation', async () => {
     const { user } = setup();
     await saveAs(user, 'Daily');
-    act(() => chart().setSymbol('AVAXUSDT'));
+    act(() => chart().setSymbol('BTCUSDT'));
     await saveAs(user, 'Crypto');
     const dialog = await openManage(user);
     const rows = within(within(dialog).getByRole('list', { name: 'Saved layouts' })).getAllByRole('listitem');
     expect(rows).toHaveLength(2);
     expect(rows[0]).toHaveTextContent('Daily');
-    expect(rows[0]).toHaveTextContent('BTCUSDT');
+    expect(rows[0]).toHaveTextContent('AAPL');
     expect(rows[0]).toHaveTextContent('1D');
     expect(rows[0]).toHaveTextContent(/Saved \w{3} \d+, \d{2}:\d{2}/);
-    expect(rows[1]).toHaveTextContent('AVAXUSDT');
+    expect(rows[1]).toHaveTextContent('BTCUSDT');
     expect(rows[1]).toHaveTextContent('Active');
 
     await user.click(within(dialog).getByRole('button', { name: 'Rename Daily' }));

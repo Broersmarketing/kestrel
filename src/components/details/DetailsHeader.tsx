@@ -6,8 +6,12 @@ import { SymbolAvatar } from '../common/SymbolAvatar';
 
 /** Singular label per asset class for the header badge. */
 export const ASSET_CLASS_NAMES: Record<AssetClass, string> = {
+  stock: 'Stock',
+  etf: 'ETF',
+  forex: 'Forex',
   crypto: 'Crypto',
-  perp: 'Perp',
+  perp: 'Perpetual',
+  index: 'Index',
 };
 
 /** Props for {@link DetailsHeader}. */

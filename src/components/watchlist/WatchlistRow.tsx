@@ -9,8 +9,12 @@ import { SymbolAvatar } from '../common/SymbolAvatar';
 
 /** Short singular tag per asset class, shown next to the ticker. */
 export const ASSET_TAGS: Record<AssetClass, string> = {
+  stock: 'Stock',
+  etf: 'ETF',
+  forex: 'FX',
   crypto: 'Crypto',
   perp: 'Perp',
+  index: 'Index',
 };
 
 /** Props for {@link WatchlistRow}. */

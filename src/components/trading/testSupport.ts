@@ -3,9 +3,12 @@
  * application code.
  *
  * Each test file replaces the market-data layer with the store's test double, so that every
- * quote is under the test's control (BTCUSDT is quoted 199.99 / 200.01 unless a test changes it):
+ * quote is under the test's control (AAPL is quoted 199.99 / 200.01 unless a test changes it):
  *
- *   vi.mock('../../data', async () => (await import('../../store/testing/fakeData')).fakeDataModule);
+ *   vi.mock('../../data', async () => ({
+ *     ...(await import('../../store/testing/fakeData')).fakeDataModule,
+ *     nextSessionChange: () => null,
+ *   }));
  */
 import { resetChartStore, resetTradingStore, resetUiStore, useTradingStore } from '../../store';
 import type { OrderDraft } from '../../store';

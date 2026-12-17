@@ -14,11 +14,13 @@ import {
   submitLabel,
   suggestedPrice,
   tickAdjusted,
+  tradableAlternative,
 } from './ticketModel';
 import { resetTicketStore, useTicketStore } from './ticketStore';
 
 vi.mock('../../data', async () => ({
   ...(await import('../../store/testing/fakeData')).fakeDataModule,
+  nextSessionChange: () => null,
 }));
 
 function symbol(ticker: string): SymbolInfo {
@@ -27,21 +29,22 @@ function symbol(ticker: string): SymbolInfo {
   return found;
 }
 
-const BTCUSDT = symbol('BTCUSDT');
-const BTC = symbol('AVAXUSDT');
-const EUR = symbol('DOGEUSDT');
+const AAPL = symbol('AAPL');
+const BTC = symbol('BTCUSDT');
+const EUR = symbol('EURUSD');
 
 describe('quantity helpers', () => {
   it('names what a quantity counts, singular at one', () => {
-    expect(quantityUnit(10)).toBe('coins');
-    expect(quantityUnit(1)).toBe('coin');
-    expect(quantityUnit(-0.5)).toBe('coins');
-    expect(quantityUnit()).toBe('coins');
+    expect(quantityUnit('stock', 10)).toBe('shares');
+    expect(quantityUnit('etf', 1)).toBe('share');
+    expect(quantityUnit('forex', 1000)).toBe('units');
+    expect(quantityUnit('crypto', 1)).toBe('coin');
+    expect(quantityUnit('crypto', -0.5)).toBe('coins');
   });
 
-  it('steps by the power of ten worth about 100 of quote currency', () => {
-    expect(quantityStep(BTCUSDT, 200)).toBe(1);
-    expect(quantityStep(EUR, 1.08)).toBe(100);
+  it('steps shares by one, forex by a thousand and crypto by about 100 of quote currency', () => {
+    expect(quantityStep(AAPL, 200)).toBe(1);
+    expect(quantityStep(EUR, 1.08)).toBe(1000);
     expect(quantityStep(BTC, 65_000)).toBe(0.001);
     expect(quantityStep(BTC, 0.5)).toBe(100);
     // Never finer than the instrument's precision, with or without a reference price.
@@ -60,19 +63,19 @@ describe('quantity helpers', () => {
 });
 
 describe('price helpers', () => {
-  const quote = makeQuote('BTCUSDT');
+  const quote = makeQuote('AAPL');
 
   it('suggests a resting price: limits join their own side, stops sit one tick beyond the trigger', () => {
-    expect(suggestedPrice('limit', 'buy', quote, BTCUSDT)).toBe(199.99);
-    expect(suggestedPrice('limit', 'sell', quote, BTCUSDT)).toBe(200.01);
-    expect(suggestedPrice('stop', 'buy', quote, BTCUSDT)).toBe(200.02);
-    expect(suggestedPrice('stop', 'sell', quote, BTCUSDT)).toBe(199.98);
+    expect(suggestedPrice('limit', 'buy', quote, AAPL)).toBe(199.99);
+    expect(suggestedPrice('limit', 'sell', quote, AAPL)).toBe(200.01);
+    expect(suggestedPrice('stop', 'buy', quote, AAPL)).toBe(200.02);
+    expect(suggestedPrice('stop', 'sell', quote, AAPL)).toBe(199.98);
   });
 
   it('never suggests a price that would execute at once', () => {
     for (const type of ['limit', 'stop'] as const) {
       for (const side of ['buy', 'sell'] as const) {
-        const price = suggestedPrice(type, side, quote, BTCUSDT);
+        const price = suggestedPrice(type, side, quote, AAPL);
         expect(price).not.toBeNull();
         const order = type === 'limit' ? { side, type, limitPrice: price ?? 0 } : { side, type, stopPrice: price ?? 0 };
         expect(immediateFillPrice(order, quote)).toBeNull();
@@ -82,64 +85,71 @@ describe('price helpers', () => {
 
   it('reports the price a marketable order would fill at, whatever the session state', () => {
     expect(immediateFillPrice({ side: 'buy', type: 'limit', limitPrice: 250 }, quote)).toBe(200.01);
-    expect(immediateFillPrice({ side: 'sell', type: 'stop', stopPrice: 205 }, makeQuote('BTCUSDT', { marketOpen: false }))).toBe(199.99);
+    expect(immediateFillPrice({ side: 'sell', type: 'stop', stopPrice: 205 }, makeQuote('AAPL', { marketOpen: false }))).toBe(199.99);
     expect(immediateFillPrice({ side: 'buy', type: 'market' }, quote)).toBeNull();
   });
 
   it('reports the tick-aligned price only when it differs from what was typed', () => {
-    expect(tickAdjusted(199.994, BTCUSDT)).toBe(199.99);
-    expect(tickAdjusted(199.99, BTCUSDT)).toBeNull();
-    expect(tickAdjusted(null, BTCUSDT)).toBeNull();
-    expect(tickAdjusted(-1, BTCUSDT)).toBeNull();
+    expect(tickAdjusted(199.994, AAPL)).toBe(199.99);
+    expect(tickAdjusted(199.99, AAPL)).toBeNull();
+    expect(tickAdjusted(null, AAPL)).toBeNull();
+    expect(tickAdjusted(-1, AAPL)).toBeNull();
   });
 });
 
 describe('copy helpers', () => {
   it('explains each order type in terms of the side it compares with', () => {
     expect(orderTypeHelp('market', 'buy')).toContain('at the last price');
-    expect(orderTypeHelp('market', 'sell')).toContain('right away');
+    expect(orderTypeHelp('market', 'sell')).toContain('while the market is open');
     expect(orderTypeHelp('limit', 'buy')).toContain('at or below your limit');
     expect(orderTypeHelp('stop', 'sell')).toContain('falls to your stop');
   });
 
   it('labels the submit button with exactly what will be sent', () => {
-    expect(submitLabel('buy', 'market', 10, null, BTCUSDT)).toBe('Buy 10 BTCUSDT at market');
-    expect(submitLabel('sell', 'limit', 0.5, 98_400, BTC)).toBe('Sell 0.5 AVAXUSDT limit 98,400.00');
-    expect(submitLabel('buy', 'stop', 3, 200.016, BTCUSDT)).toBe('Buy 3 BTCUSDT stop 200.02');
-    expect(submitLabel('buy', 'market', null, null, BTCUSDT)).toBe('Buy BTCUSDT at market');
-    expect(submitLabel('sell', 'limit', 0, null, BTCUSDT)).toBe('Sell BTCUSDT limit');
+    expect(submitLabel('buy', 'market', 10, null, AAPL)).toBe('Buy 10 AAPL at market');
+    expect(submitLabel('sell', 'limit', 0.5, 98_400, BTC)).toBe('Sell 0.5 BTCUSDT limit 98,400.00');
+    expect(submitLabel('buy', 'stop', 3, 200.016, AAPL)).toBe('Buy 3 AAPL stop 200.02');
+    expect(submitLabel('buy', 'market', null, null, AAPL)).toBe('Buy AAPL at market');
+    expect(submitLabel('sell', 'limit', 0, null, AAPL)).toBe('Sell AAPL limit');
   });
 
   it('describes a position', () => {
-    expect(positionLabel(10, BTCUSDT)).toBe('Long 10 coins');
-    expect(positionLabel(1, BTCUSDT)).toBe('Long 1 coin');
+    expect(positionLabel(10, AAPL)).toBe('Long 10 shares');
+    expect(positionLabel(1, AAPL)).toBe('Long 1 share');
     expect(positionLabel(-0.5, BTC)).toBe('Short 0.5 coins');
-    expect(positionLabel(0, BTCUSDT)).toBe('Flat');
+    expect(positionLabel(0, AAPL)).toBe('Flat');
+  });
+
+  it('offers the fund that follows a view-only index', () => {
+    expect(tradableAlternative({ symbol: 'SPX' })).toMatchObject({ related: true, symbol: { symbol: 'SPY' } });
+    expect(tradableAlternative({ symbol: 'NDX' })).toMatchObject({ related: true, symbol: { symbol: 'QQQ' } });
+    // No fund follows this one in the universe: fall back to a broad fund, flagged as unrelated.
+    expect(tradableAlternative({ symbol: 'RUT' })).toMatchObject({ related: false, symbol: { symbol: 'SPY' } });
   });
 });
 
 describe('projectOrder', () => {
   const account = { cash: STARTING_CASH, startingCash: STARTING_CASH, realizedPnl: 0 };
-  const quotes = { BTCUSDT: makeQuote('BTCUSDT') };
+  const quotes = { AAPL: makeQuote('AAPL') };
 
   it('projects an opening buy: cash is spent and the position is valued at the bid', () => {
-    const projection = projectOrder({ account, positions: {} }, { symbol: 'BTCUSDT', side: 'buy', qty: 10 }, 200.01, quotes);
+    const projection = projectOrder({ account, positions: {} }, { symbol: 'AAPL', side: 'buy', qty: 10 }, 200.01, quotes);
     expect(projection.resultingQty).toBe(10);
     expect(projection.buyingPowerAfter).toBeCloseTo(97_999.9, 2);
   });
 
   it('projects a full close back to flat', () => {
-    const held: Position = { symbol: 'BTCUSDT', qty: 10, avgPrice: 200.01, openedAt: 0, cost: 2000.1 };
-    const state = { account: { ...account, cash: 97_999.9 }, positions: { BTCUSDT: held } };
-    const projection = projectOrder(state, { symbol: 'BTCUSDT', side: 'sell', qty: 10 }, 199.99, quotes);
+    const held: Position = { symbol: 'AAPL', qty: 10, avgPrice: 200.01, openedAt: 0, cost: 2000.1 };
+    const state = { account: { ...account, cash: 97_999.9 }, positions: { AAPL: held } };
+    const projection = projectOrder(state, { symbol: 'AAPL', side: 'sell', qty: 10 }, 199.99, quotes);
     expect(projection.resultingQty).toBe(0);
     expect(projection.buyingPowerAfter).toBeCloseTo(99_999.8, 2);
   });
 
   it('projects a sell larger than the position as a short', () => {
-    const held: Position = { symbol: 'BTCUSDT', qty: 10, avgPrice: 200.01, openedAt: 0, cost: 2000.1 };
-    const state = { account: { ...account, cash: 97_999.9 }, positions: { BTCUSDT: held } };
-    expect(projectOrder(state, { symbol: 'BTCUSDT', side: 'sell', qty: 15 }, 199.99, quotes).resultingQty).toBe(-5);
+    const held: Position = { symbol: 'AAPL', qty: 10, avgPrice: 200.01, openedAt: 0, cost: 2000.1 };
+    const state = { account: { ...account, cash: 97_999.9 }, positions: { AAPL: held } };
+    expect(projectOrder(state, { symbol: 'AAPL', side: 'sell', qty: 15 }, 199.99, quotes).resultingQty).toBe(-5);
   });
 });
 

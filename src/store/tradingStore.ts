@@ -1,6 +1,6 @@
 /**
  * The paper-trading account as a store. All rules live in the pure engine (./trading/engine.ts);
- * this file supplies what the engine needs from the outside world (instrument metadata, 
+ * this file supplies what the engine needs from the outside world (instrument metadata, delayed
  * quotes, the clock), commits the resulting state, and emits fill / order events for toasts.
  *
  * Persisted under `kestrel:trading`.
@@ -114,6 +114,14 @@ export function onOrderEvent(listener: (event: OrderEvent) => void): () => void 
 /** The engine's view of the store (without the actions). */
 export function toTradingState(state: TradingState): TradingState {
   return { account: state.account, positions: state.positions, orders: state.orders, fills: state.fills, seq: state.seq };
+}
+
+/** Resolves a stored symbol; unknown and non-tradable instruments are rejected (null). */
+function resolveTradable(raw: unknown): string | null {
+  const symbol = resolveStoredSymbol(raw);
+  if (symbol === null) return null;
+  const info = findSymbol(symbol);
+  return info && !info.tradable ? null : symbol;
 }
 
 /** Decimals allowed in a quantity of `symbol`; undefined when the instrument cannot be looked up. */
@@ -315,7 +323,7 @@ export const useTradingStore = create<TradingStoreState>()(
       merge: (persisted, current) =>
         persisted === undefined || persisted === null
           ? current
-          : { ...current, ...sanitizeTradingState(persisted, resolveStoredSymbol, qtyPrecisionOf) },
+          : { ...current, ...sanitizeTradingState(persisted, resolveTradable, qtyPrecisionOf) },
     },
   ),
 );

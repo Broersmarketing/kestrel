@@ -3,7 +3,7 @@ import { MARKETS } from '../../account';
 import type { ChartDefaults, MarketId } from '../../account';
 import { CHART_TYPES, CHART_TYPE_LABELS } from '../../chart';
 import type { ChartType } from '../../chart';
-import { getSymbol } from '../../data';
+import { adoptSymbol, getSymbol } from '../../data';
 import { PALETTE_IDS, THEME_PREFERENCES, useChartStore, useUiStore } from '../../store';
 import type { PaletteId, ThemePreference } from '../../store';
 import type { SymbolInfo } from '../../types';
@@ -107,6 +107,8 @@ export function ChartFields({ value, onChange }: ChartFieldsProps) {
   const info = getSymbol(value.symbol);
 
   const choose = (chosen: SymbolInfo): void => {
+    // A listing found abroad is kept in this browser, like one chosen in the workspace's search.
+    void adoptSymbol(chosen.symbol);
     onChange({ ...value, symbol: chosen.symbol });
     setPicking(false);
   };

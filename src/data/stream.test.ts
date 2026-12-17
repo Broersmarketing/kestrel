@@ -101,6 +101,14 @@ describe('stream messages', () => {
 });
 
 describe('connection', () => {
+  it('opens no socket for Yahoo Finance symbols', async () => {
+    getQuote('AAPL');
+    await poll();
+    advance(1_000);
+    await poll();
+    expect(stream.sockets).toHaveLength(0);
+  });
+
   it('connects when a contract is wanted and subscribes to its daily bar', async () => {
     getQuote('ETH-PERP');
     expect(stream.sockets).toHaveLength(0);
@@ -132,7 +140,10 @@ describe('connection', () => {
     expect(getDataSource('BTC-PERP')).toBe(getDataSource('ETH-PERP'));
     expect(getDataSource('BTC-PERP').description).toMatch(/streamed from the exchange/);
     // Only the futures stream delivers: Binance spot is still polled.
-    expect(listDataSources().map((source) => source.kind)).toEqual(['polled', 'live']);
+    expect(listDataSources().map((source) => source.kind)).toEqual(['polled', 'polled', 'live']);
+    // Yahoo Finance is never described that way.
+    expect(getDataSource('AAPL')).toMatchObject({ kind: 'polled', label: 'Yahoo Finance · 15 s refresh' });
+    expect(getDataSource('BTCUSDT').kind).toBe('polled');
     stop();
   });
 

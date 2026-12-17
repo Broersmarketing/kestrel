@@ -6,6 +6,10 @@
   "outputDirectory": "dist",
   "rewrites": [
     {
+      "source": "/api/yahoo/(.*)",
+      "destination": "/api/yahoo"
+    },
+    {
       "source": "/api/account/(.*)",
       "destination": "/api/account"
     },

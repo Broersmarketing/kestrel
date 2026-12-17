@@ -147,12 +147,13 @@ export function useCandles(store: ChartViewStore): CandleLoader {
   const ensureHistory = useEvent(async (from: number | null): Promise<boolean> => {
     const series = store.getState().series;
     if (!series) return false;
+    const session = getSymbol(series.symbol)?.session ?? 'crypto';
     for (let round = 0; round < MAX_HISTORY_ROUNDS; round += 1) {
       const state = store.getState();
       if (state.series !== series || state.status !== 'ready' || state.candles.length === 0) return false;
       const oldest = state.candles[0].time;
       if (state.historyExhausted || (from !== null && oldest <= from)) return true;
-      const outcome = await loadOlder(missingBarCount(series.interval, oldest, from));
+      const outcome = await loadOlder(missingBarCount(series.interval, session, oldest, from));
       if (outcome === 'stale') return false;
       if (outcome === 'failed') return true; // show the window as far as the loaded bars reach
     }
@@ -176,7 +177,8 @@ export function useCandles(store: ChartViewStore): CandleLoader {
     store.setState({ status: 'loading', error: null, historyLoading: false });
 
     const pending = useChartStore.getState().rangeRequest;
-    const count = initialBarCount(interval, pending?.preset ?? null, Date.now());
+    const session = getSymbol(symbol)?.session ?? 'crypto';
+    const count = initialBarCount(interval, session, pending?.preset ?? null, Date.now());
 
     fetchCandles(symbol, interval, { count, signal: controller.signal }).then(
       (candles) => {

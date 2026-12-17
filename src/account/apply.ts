@@ -44,7 +44,8 @@ export function applyLook(preferences: Preferences): void {
 }
 
 /**
- * The starting chart. A symbol this version does not list is skipped: the chart keeps its symbol and takes the interval and chart type.
+ * The starting chart. A symbol this browser does not know (a listing found abroad on another
+ * device) is skipped: the chart keeps its symbol and takes the interval and chart type.
  */
 export function applyChartDefaults(preferences: Preferences): void {
   const chart = useChartStore.getState();

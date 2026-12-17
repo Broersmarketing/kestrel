@@ -1,10 +1,11 @@
 /**
- * Symbol search over the instrument universe.
+ * Symbol search over the instrument universe (see world.ts for the worldwide search, which asks
+ * Yahoo Finance).
  */
 import type { AssetClass, SymbolInfo } from '../types';
-import { findInstrument, listSymbols } from './universe';
+import { findInstrument, getUniverseVersion, isBuiltInSymbol, isGeneratedUsListing, listSymbols } from './universe';
 
-/** Lower-case and drop spaces, '/' and '-' so 'btc/usdt', 'BTC USDT' and 'btc-usdt' all match. */
+/** Lower-case and drop spaces, '/' and '-' so 'eur/usd', 'EUR USD' and 'btc-usd' all match. */
 function normalise(text: string): string {
   return text.toLowerCase().replace(/[\s/-]+/g, '');
 }
@@ -18,6 +19,12 @@ interface SearchEntry {
   readonly name: string;
   /** Offsets in `name` at which a word of the original name starts. */
   readonly wordStarts: ReadonlySet<number>;
+  /**
+   * 0 for the hand-picked instruments and Binance's markets, 1 for the thousands of generated US
+   * listings and for symbols found abroad: among equally good matches the hand-picked ones come
+   * first, so "bitcoin" finds the coin before the dozens of funds named after it.
+   */
+  readonly tier: number;
 }
 
 function buildEntry(info: SymbolInfo): SearchEntry {
@@ -32,14 +39,30 @@ function buildEntry(info: SymbolInfo): SearchEntry {
   const ticker = normalise(info.symbol);
   const instrument = findInstrument(info.symbol);
   const alias = instrument && instrument.source === 'binance' ? normalise(instrument.ticker) : null;
-  return { info, ticker, alias: alias === ticker ? null : alias, name, wordStarts };
+  const tier = isGeneratedUsListing(info.symbol) || !isBuiltInSymbol(info.symbol) ? 1 : 0;
+  return { info, ticker, alias: alias === ticker ? null : alias, name, wordStarts, tier };
 }
 
-let entries: readonly SearchEntry[] | null = null;
+let entries: SearchEntry[] = [];
+/** The universe version `entries` was built from. */
+let builtFor = -1;
 
-/** The search entries, one per symbol in display order, built on first use. */
+/**
+ * The search entries, one per symbol in display order. After the universe changed, only the
+ * symbols added or refined since are indexed again (the universe keeps an unchanged symbol's
+ * description object); the thousands of others keep their entry.
+ */
 function index(): readonly SearchEntry[] {
-  entries ??= listSymbols().map(buildEntry);
+  const version = getUniverseVersion();
+  if (builtFor === version) return entries;
+  const symbols = listSymbols();
+  const next: SearchEntry[] = new Array<SearchEntry>(symbols.length);
+  for (let i = 0; i < symbols.length; i += 1) {
+    const old = entries[i];
+    next[i] = old !== undefined && old.info === symbols[i] ? old : buildEntry(symbols[i]);
+  }
+  entries = next;
+  builtFor = version;
   return entries;
 }
 
@@ -59,8 +82,9 @@ function rank(entry: SearchEntry, query: string): number {
 
 /**
  * Ranked search over ticker and name: exact ticker, then ticker prefix, ticker substring, name
- * word prefix, name substring. Ties keep the universe's display order. Matching ignores case,
- * spaces and the characters '/' and '-', so 'btc/usdt' and 'bitcoin cash' work. A
+ * word prefix, name substring. Among equal matches the hand-picked instruments come before the
+ * generated US listings and symbols found abroad; ties after that keep the universe's display order. Matching ignores case,
+ * spaces and the characters '/' and '-', so 'eur/usd', 'btc-usd' and 'bank of' all work. A
  * perpetual is also found by its exchange ticker ('btcusdt' finds BTC-PERP).
  *
  * - An empty (or all-separator) query returns the universe in display order.
@@ -76,13 +100,14 @@ export function searchSymbols(query: string, opts?: { assetClass?: AssetClass | 
   const limit =
     typeof rawLimit === 'number' && !Number.isNaN(rawLimit) ? Math.max(0, Math.floor(rawLimit)) : Number.POSITIVE_INFINITY;
 
-  const matches: { info: SymbolInfo; rank: number; order: number }[] = [];
+  const matches: { info: SymbolInfo; rank: number; tier: number; order: number }[] = [];
   for (let order = 0; order < indexed.length; order++) {
     const entry = indexed[order];
     if (assetClass && assetClass !== 'all' && entry.info.assetClass !== assetClass) continue;
     const score = text ? rank(entry, text) : 0;
-    if (score >= 0) matches.push({ info: entry.info, rank: score, order });
+    // Browsing (no query) keeps the display order as it is.
+    if (score >= 0) matches.push({ info: entry.info, rank: score, tier: text ? entry.tier : 0, order });
   }
-  matches.sort((a, b) => a.rank - b.rank || a.order - b.order);
+  matches.sort((a, b) => a.rank - b.rank || a.tier - b.tier || a.order - b.order);
   return (limit < matches.length ? matches.slice(0, limit) : matches).map((m) => m.info);
 }

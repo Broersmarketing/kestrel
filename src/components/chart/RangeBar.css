@@ -67,7 +67,26 @@
   min-inline-size: 0;
   white-space: nowrap;
 }
+.k-session {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+}
 /* Shape as well as colour tells the two states apart: filled when open, a ring when closed. */
+.k-session__dot {
+  inline-size: 8px;
+  block-size: 8px;
+  border: 2px solid var(--text-faint);
+  border-radius: var(--radius-pill);
+}
+.k-session[data-open] .k-session__dot {
+  border-color: var(--up);
+  background: var(--up);
+}
+.k-session__state {
+  color: var(--text);
+  font-weight: var(--weight-medium);
+}
 .k-rangebar__source {
   display: inline-flex;
   flex: none;
@@ -136,4 +155,7 @@
   }
 }
 @container k-chart-main (max-width: 360px) {
+  .k-session__detail {
+    display: none;
+  }
 }

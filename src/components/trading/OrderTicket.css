@@ -77,6 +77,17 @@
   line-height: var(--leading-tight);
 }
 
+.k-ticket__session {
+  display: flex;
+  flex: 1 0 100%;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-2);
+  margin: 0;
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+}
+
 .k-ticket__market {
   display: flex;
   flex: none;

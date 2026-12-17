@@ -55,7 +55,7 @@ function ChartRuntime({ store, hostRef, shown }: ChartRuntimeProps) {
   return null;
 }
 
-/** Visually hidden heading for the region, e.g. "BTCUSDT chart, 1 day bars". */
+/** Visually hidden heading for the region, e.g. "AAPL chart, 1 day bars". */
 function ChartHeading() {
   const symbol = useChartStore((state) => state.symbol);
   const interval = useChartStore((state) => state.interval);

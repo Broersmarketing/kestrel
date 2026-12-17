@@ -9,7 +9,7 @@ import { DocumentTitle, formatDocumentTitle } from './DocumentTitle';
 
 function quote(overrides: Partial<Quote>): Quote {
   return {
-    symbol: 'BTCUSDT',
+    symbol: 'AAPL',
     price: 231.4,
     bid: 231.39,
     ask: 231.41,
@@ -32,7 +32,7 @@ beforeEach(async () => {
   resetApp();
   resetQuoteService();
   source = installFakeSources();
-  await loadFakeQuotes(['BTCUSDT', 'ETHUSDT']);
+  await loadFakeQuotes(['AAPL', 'MSFT']);
 });
 
 afterEach(() => {
@@ -42,9 +42,9 @@ afterEach(() => {
 
 describe('formatDocumentTitle', () => {
   it('shows ticker, price and signed change, and says how fresh the data is', () => {
-    expect(formatDocumentTitle('BTCUSDT', quote({}))).toBe('BTCUSDT 231.40 +0.52% – Kestrel (3 s refresh)');
-    expect(formatDocumentTitle('DOGEUSDT', quote({ symbol: 'DOGEUSDT', price: 1.15154, changePct: -0.031 }))).toBe('DOGEUSDT 1.15154 −0.03% – Kestrel (3 s refresh)');
-    expect(formatDocumentTitle('BTCUSDT', null)).toBe('BTCUSDT – Kestrel (3 s refresh)');
+    expect(formatDocumentTitle('AAPL', quote({}))).toBe('AAPL 231.40 +0.52% – Kestrel (15 s refresh)');
+    expect(formatDocumentTitle('EURUSD', quote({ symbol: 'EURUSD', price: 1.15154, changePct: -0.031 }))).toBe('EURUSD 1.15154 −0.03% – Kestrel (15 s refresh)');
+    expect(formatDocumentTitle('AAPL', null)).toBe('AAPL – Kestrel (15 s refresh)');
   });
 });
 
@@ -54,18 +54,18 @@ describe('DocumentTitle', () => {
     vi.setSystemTime(new Date('2026-03-02T15:00:00Z'));
     document.title = 'Original';
     const { unmount } = render(<DocumentTitle />);
-    expect(getLatestQuote('BTCUSDT')).not.toBeNull();
-    expect(document.title).toBe(formatDocumentTitle('BTCUSDT', getLatestQuote('BTCUSDT')));
+    expect(getLatestQuote('AAPL')).not.toBeNull();
+    expect(document.title).toBe(formatDocumentTitle('AAPL', getLatestQuote('AAPL')));
 
     // A change right after a write waits for the rest of the second.
     act(() => {
-      useChartStore.getState().setSymbol('ETHUSDT');
+      useChartStore.getState().setSymbol('MSFT');
     });
-    expect(document.title).toMatch(/^BTCUSDT /);
+    expect(document.title).toMatch(/^AAPL /);
     act(() => {
       vi.advanceTimersByTime(1000);
     });
-    expect(document.title).toMatch(/^ETHUSDT [\d,.]+ [+−]?\d+\.\d{2}% – Kestrel \(3 s refresh\)$/);
+    expect(document.title).toMatch(/^MSFT [\d,.]+ [+−]?\d+\.\d{2}% – Kestrel \(15 s refresh\)$/);
 
     unmount();
     expect(document.title).toBe('Original');
@@ -79,7 +79,7 @@ describe('DocumentTitle before any price has arrived', () => {
     source = installFakeSources();
     document.title = 'Original';
     const { unmount } = render(<DocumentTitle />);
-    expect(document.title).toBe('BTCUSDT – Kestrel (3 s refresh)');
+    expect(document.title).toBe('AAPL – Kestrel (15 s refresh)');
     unmount();
   });
 });

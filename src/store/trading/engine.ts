@@ -320,7 +320,7 @@ function validatePrice(
 /**
  * Checks an order draft against the instrument and the account's working-order count. Problems
  * are RETURNED as `{ ok: false, field, message }`, never thrown:
- *  - unknown symbol;
+ *  - unknown symbol, or a non-tradable one ("Indices are view-only and cannot be paper-traded");
  *  - side / type not one of the supported values;
  *  - quantity missing, not finite, <= 0, with more decimals than the instrument's qtyPrecision,
  *    or absurdly large (> MAX_ORDER_QTY);
@@ -340,6 +340,16 @@ export function validateOrder(
   if (!symbol) {
     const label = typeof draft.symbol === 'string' && draft.symbol.trim() ? `"${draft.symbol.trim()}" is not a known symbol.` : 'Choose a symbol.';
     return orderError('symbol', label);
+  }
+  if (!symbol.tradable) {
+    return orderError(
+      'symbol',
+      symbol.assetClass === 'index'
+        ? 'Indices are view-only and cannot be paper-traded.'
+        : symbol.currency !== 'USD'
+          ? `${symbol.symbol} is priced in ${symbol.currency}; the paper account counts prices as US dollars, so it cannot be paper-traded.`
+          : `${symbol.symbol} cannot be paper-traded.`,
+    );
   }
   if (!ORDER_SIDES.includes(draft.side)) return orderError('side', 'Choose buy or sell.');
   if (!ORDER_TYPES.includes(draft.type)) return orderError('type', 'Choose an order type.');

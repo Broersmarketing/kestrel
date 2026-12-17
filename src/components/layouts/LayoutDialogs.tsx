@@ -9,7 +9,7 @@ import { useShellStore } from '../common/shellStore';
 import { LAYOUT_CONTENTS, loadLayoutNow, openSaveLayoutAs, requestLoadLayout } from './layoutActions';
 import './layouts.css';
 
-/** A name for a new layout that is not taken yet: "BTCUSDT 1D", then "BTCUSDT 1D 2", … */
+/** A name for a new layout that is not taken yet: "AAPL 1D", then "AAPL 1D 2", … */
 function suggestLayoutName(): string {
   const { symbol, interval } = useChartStore.getState();
   const taken = new Set(useLayoutStore.getState().layouts.map((layout) => layout.name.toLowerCase()));

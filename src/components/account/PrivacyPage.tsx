@@ -72,7 +72,11 @@ export function PrivacyPage() {
           ) : canReset ? (
             <li>The password reset email is sent through Resend, which gets your email address and the message for that purpose.</li>
           ) : null}
-          <li>Crypto prices come straight from Binance to your browser, and the coin logos from Binance’s image server.</li>
+          <li>
+            Price history and quotes of stocks, funds, indices and currencies are fetched from Yahoo Finance through Kestrel’s server. The real-time stream of US prices is a direct connection from your
+            browser to Yahoo Finance.
+          </li>
+          <li>Crypto prices come straight from Binance to your browser, and the logos of coins, companies and funds from the image servers of Binance and Parqet.</li>
           <li>The post tool of the charts asks X for the text of a post when you paste its link.</li>
           <li>Each of these sees your internet address (IP) and which symbols or post you asked for, as any website you visit does. None of them gets your name or email address from Kestrel.</li>
         </ul>

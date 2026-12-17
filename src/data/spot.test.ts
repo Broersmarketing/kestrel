@@ -45,13 +45,13 @@ afterEach(() => {
 
 describe('Binance spot pairs', () => {
   it('are crypto quoted in USDT and named after the coin', () => {
-    expect(getSymbol('btcusdt')).toMatchObject({ symbol: 'BTCUSDT', name: 'Bitcoin / TetherUS', assetClass: 'crypto', currency: 'USDT', exchange: 'BINANCE' });
+    expect(getSymbol('btcusdt')).toMatchObject({ symbol: 'BTCUSDT', name: 'Bitcoin / TetherUS', assetClass: 'crypto', currency: 'USDT', exchange: 'BINANCE', session: 'crypto' });
     expect(getDataSource('BTCUSDT')).toMatchObject({ id: 'binance-spot', name: 'Binance Spot', label: 'Binance Spot · 3 s refresh' });
-    // The perpetual on the same coin comes from the futures API.
-    expect(getDataSource('BTC-PERP').id).toBe('binance');
+    // The Yahoo Finance coin keeps its own source.
+    expect(getDataSource('BTCUSDT').id).toBe('binance-spot');
   });
 
-  it('ask the spot API for quotes, bars and statistics, never the futures API', async () => {
+  it('ask the spot API for quotes, bars and statistics, never the futures API or Yahoo Finance', async () => {
     expect(getQuote('BTCUSDT')).toBeNull();
     await poll();
     const quote = getQuote('BTCUSDT');

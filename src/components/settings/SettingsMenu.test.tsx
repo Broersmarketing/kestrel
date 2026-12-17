@@ -82,13 +82,20 @@ describe('SettingsMenu', () => {
 
   it('explains the market data from the menu and from the badge', async () => {
     const { user } = setup();
-    await user.click(screen.getByRole('button', { name: /Binance Spot · 3 s refresh/ }));
+    await user.click(screen.getByRole('button', { name: /Yahoo Finance · 15 s refresh/ }));
     const dialog = screen.getByRole('dialog', { name: 'About the market data' });
-    expect(dialog).toHaveTextContent('requested from Binance');
+    expect(dialog).toHaveTextContent('requested from Yahoo Finance');
+    expect(dialog).toHaveTextContent('delay set by each exchange');
     expect(dialog).toHaveTextContent('never invented values');
     expect(dialog).toHaveTextContent('No bid and ask prices');
     expect(dialog).toHaveTextContent('pretend money');
     expect(dialog).not.toHaveTextContent(/simulat/i);
+    const sessions = within(dialog).getByRole('list', { name: 'Regular trading hours' });
+    expect(sessions).toHaveTextContent('Mon–Fri 09:30–16:00');
+    expect(sessions).toHaveTextContent('Sun 17:00 – Fri 17:00');
+    expect(sessions).toHaveTextContent('Always open');
+    expect(sessions).toHaveTextContent('New York time');
+    expect(sessions).toHaveTextContent(/Your time \(UTC/);
     await user.click(within(dialog).getByRole('button', { name: 'Got it' }));
     expect(screen.queryByRole('dialog', { name: 'About the market data' })).not.toBeInTheDocument();
 

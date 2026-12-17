@@ -4,7 +4,7 @@
  * paper-trading engine's own helpers (accountSummary, matchPrice, alignToTick, ...), so the
  * ticket can never disagree with what the engine does when the order is placed.
  */
-import { getSymbol } from '../../data';
+import { getSymbol, listSymbols } from '../../data';
 import { formatPrice, formatQty } from '../../lib/format';
 import { accountSummary, alignToTick, matchPrice, roundMoney, roundQty } from '../../store';
 import type { Order, OrderDraft, OrderSide, OrderType, Position, QuoteMap, TradingState } from '../../store';
@@ -15,8 +15,12 @@ export type PricedOrderType = Exclude<OrderType, 'market'>;
 
 /** Singular tag shown next to a ticker. */
 export const ASSET_CLASS_TAGS: Record<AssetClass, string> = {
+  stock: 'Stock',
+  etf: 'ETF',
+  forex: 'FX',
   crypto: 'Crypto',
   perp: 'Perp',
+  index: 'Index',
 };
 
 /** Fractions of buying power offered as quick sizes. */
@@ -25,17 +29,22 @@ export const QUICK_SIZE_FRACTIONS: readonly number[] = [0.25, 0.5, 1];
 /** Largest number of decimals a quantity can carry (the engine's own quantity resolution). */
 const MAX_QTY_DECIMALS = 8;
 
-/** What a quantity of this instrument counts: coins. */
-export function quantityUnit(qty?: number): string {
-  return qty === 1 ? 'coin' : 'coins';
+/** What a quantity of this instrument counts: shares, units (forex) or coins (crypto, spot or perpetual). */
+export function quantityUnit(assetClass: AssetClass, qty: number = 2): string {
+  const single = Math.abs(qty) === 1;
+  if (assetClass === 'forex') return single ? 'unit' : 'units';
+  if (assetClass === 'crypto' || assetClass === 'perp') return single ? 'coin' : 'coins';
+  return single ? 'share' : 'shares';
 }
 
 /**
- * Amount the quantity steppers move by: the power of ten worth roughly 100 of the quote currency
- * at `referencePrice` (0.001 for a six-figure coin, 1,000 for a sub-dollar one), never finer than
- * the instrument's precision.
+ * Amount the quantity steppers move by. Shares step by 1 and forex by 1,000 units; crypto (spot and perpetual) steps
+ * by the power of ten worth roughly 100 of the quote currency at `referencePrice` (0.001 for a
+ * six-figure coin, 1,000 for a sub-dollar one), never finer than the instrument's precision.
  */
-export function quantityStep(symbol: Pick<SymbolInfo, 'qtyPrecision'>, referencePrice?: number | null): number {
+export function quantityStep(symbol: Pick<SymbolInfo, 'assetClass' | 'qtyPrecision'>, referencePrice?: number | null): number {
+  if (symbol.assetClass === 'forex') return 1000;
+  if (symbol.assetClass !== 'crypto' && symbol.assetClass !== 'perp') return 1;
   const finest = -Math.max(0, Math.round(symbol.qtyPrecision));
   if (referencePrice == null || !Number.isFinite(referencePrice) || referencePrice <= 0) return Number(`1e${finest}`);
   const exponent = Math.min(6, Math.max(finest, Math.round(Math.log10(100 / referencePrice))));
@@ -46,7 +55,7 @@ export function quantityStep(symbol: Pick<SymbolInfo, 'qtyPrecision'>, reference
 export function orderTypeHelp(type: OrderType, side: OrderSide): string {
   const buy = side === 'buy';
   if (type === 'market') {
-    return 'Fills right away at the last price.';
+    return 'Fills right away at the last price while the market is open.';
   }
   if (type === 'limit') {
     return buy
@@ -148,11 +157,11 @@ export function projectOrder(
 export function positionLabel(qty: number, symbol: Pick<SymbolInfo, 'assetClass' | 'qtyPrecision'>): string {
   if (qty === 0) return 'Flat';
   const size = Math.abs(qty);
-  return `${qty > 0 ? 'Long' : 'Short'} ${formatQty(size, symbol.qtyPrecision)} ${quantityUnit(size)}`;
+  return `${qty > 0 ? 'Long' : 'Short'} ${formatQty(size, symbol.qtyPrecision)} ${quantityUnit(symbol.assetClass, size)}`;
 }
 
 /**
- * Explicit label of the submit button: 'Buy 2 ETHUSDT at market', 'Sell 0.5 BTCUSDT limit 98,400.00'.
+ * Explicit label of the submit button: 'Buy 10 AAPL at market', 'Sell 0.5 BTCUSDT limit 98,400.00'.
  * A missing quantity or price is simply left out.
  */
 export function submitLabel(
@@ -168,6 +177,76 @@ export function submitLabel(
   const usable = price !== null && Number.isFinite(price) && price > 0;
   const at = usable ? ` ${formatPrice(alignToTick(price, symbol), symbol.pricePrecision)}` : '';
   return `${verb}${size} ${symbol.symbol} ${type}${at}`;
+}
+
+/** Tradable funds that follow the same market as a view-only index. */
+const INDEX_PROXIES: Readonly<Record<string, string>> = { SPX: 'SPY', NDX: 'QQQ', RUT: 'IWM', DJI: 'SPY' };
+/** Offered when an index has no fund that follows it. */
+const FALLBACK_PROXY = 'SPY';
+
+/** A tradable instrument to offer in place of a view-only one. */
+export interface TradableAlternative {
+  symbol: SymbolInfo;
+  /** True when it follows the same market as the instrument it replaces. */
+  related: boolean;
+}
+
+/**
+ * Words that say how a company is incorporated or listed rather than which company it is, so they
+ * differ between listings of one company: 'Toyota Motor Corporation' and 'Toyota Motor Corp',
+ * 'The Toronto-Dominion Bank' and 'Toronto Dominion Bank (The)', 'Shell plc' and 'Shell PLC ADR'.
+ */
+const NOT_THE_NAME =
+  /\b(the|adrs?|ads|american depositary (shares?|receipts?)|depositary (shares?|receipts?)|sponsored|unsponsored|corporation|corp|incorporated|inc|company|co|plc|limited|ltd|holdings?|n v|nv|s a|sa|s p a|spa|ag|se|a s|asa|ab|oyj|k k|gmbh)\b/g;
+
+/** A company name without those words or punctuation, for matching listings of one company: 'toronto dominion bank'. */
+function companyKey(name: string): string {
+  return name
+    .toLowerCase()
+    .replace(/[.,()/&-]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .replace(NOT_THE_NAME, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+/** The same company's tradable listing in US dollars (ASML for ASML.AS), or undefined. */
+function dollarListing(symbol: Pick<SymbolInfo, 'symbol'>): SymbolInfo | undefined {
+  const info = getSymbol(symbol.symbol);
+  if (!info || info.assetClass === 'index' || info.currency === 'USD') return undefined;
+  const key = companyKey(info.name);
+  if (key === '') return undefined;
+  // Every listing is compared by its own key rather than looked up through the symbol search: that
+  // matches a query against names as they are written, so 'amazon com' would never find
+  // 'Amazon.com, Inc.', nor 'johnson johnson' 'Johnson & Johnson'. A key's first word is a word of
+  // the name it came from, which rules nearly every listing out before its key is worked out.
+  const firstWord = key.split(' ', 1)[0];
+  return listSymbols().find(
+    (candidate) =>
+      candidate.symbol !== info.symbol &&
+      candidate.assetClass === info.assetClass &&
+      candidate.tradable &&
+      candidate.currency === 'USD' &&
+      candidate.name.toLowerCase().includes(firstWord) &&
+      companyKey(candidate.name) === key,
+  );
+}
+
+/**
+ * Suggests a tradable instrument for a view-only one, or null when there is none: the fund that
+ * follows an index (SPY for SPX), the same company's US dollar listing for a share listed abroad
+ * (ASML for ASML.AS), or SPY to practise with.
+ */
+export function tradableAlternative(symbol: Pick<SymbolInfo, 'symbol'>): TradableAlternative | null {
+  const sameCompany = dollarListing(symbol);
+  if (sameCompany) return { symbol: sameCompany, related: true };
+  const mapped = Object.hasOwn(INDEX_PROXIES, symbol.symbol) ? INDEX_PROXIES[symbol.symbol] : undefined;
+  for (const candidate of [mapped, FALLBACK_PROXY]) {
+    if (!candidate) continue;
+    const info = getSymbol(candidate);
+    if (info?.tradable) return { symbol: info, related: candidate === mapped };
+  }
+  return null;
 }
 
 /** Price precision of a ticker (2 when the instrument is unknown). */

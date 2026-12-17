@@ -19,7 +19,7 @@ export interface BadgeProps extends HTMLAttributes<HTMLSpanElement> {
 }
 
 /**
- * Compact status label, e.g. "Working", "Filled", "Long". The tone tints the badge, but
+ * Compact status label, e.g. "Delayed", "Filled", "Market closed". The tone tints the badge, but
  * the text itself must carry the meaning: colour is never the only signal.
  */
 export function Badge({ tone = 'neutral', icon, dot = false, className, children, ref, ...rest }: BadgeProps) {
